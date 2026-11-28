@@ -30,13 +30,14 @@ export async function disableShareSheet(page: Page): Promise<void> {
  */
 export async function fakeShareSheet(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const w = window as unknown as { __shared: { name: string; text: string }[] };
+    const w = window as unknown as { __shared: { name: string; type: string; bytes: number[] }[] };
     w.__shared = [];
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: async (data: { files: File[] }) => {
-        for (const f of data.files) w.__shared.push({ name: f.name, text: await f.text() });
+        // Raw bytes: File.text() would strip a UTF-8 BOM.
+        for (const f of data.files) w.__shared.push({ name: f.name, type: f.type, bytes: [...new Uint8Array(await f.arrayBuffer())] });
       },
     });
   });
@@ -45,11 +46,63 @@ export async function fakeShareSheet(page: Page): Promise<void> {
 /** The most recent file given to the fake share sheet. */
 export async function lastSharedFile(page: Page): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
   const f = await page.evaluate(() => {
-    const list = (window as unknown as { __shared: { name: string; text: string }[] }).__shared;
+    const list = (window as unknown as { __shared: { name: string; type: string; bytes: number[] }[] }).__shared;
     return list[list.length - 1];
   });
   if (!f) throw new Error('nothing was shared');
-  return { name: f.name, mimeType: 'application/json', buffer: Buffer.from(f.text, 'utf8') };
+  return { name: f.name, mimeType: f.type || 'application/json', buffer: Buffer.from(f.bytes) };
+}
+
+export interface CapturedFile {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+}
+
+/**
+ * Android project: force the download fallback. iPhone project: a fake share
+ * sheet (what Safari really uses; Playwright's WebKit can't save blob downloads).
+ * Call before the first page.goto.
+ */
+export async function prepareFileSharing(page: Page, browserName: string): Promise<void> {
+  await (browserName === 'webkit' ? fakeShareSheet(page) : disableShareSheet(page));
+}
+
+/** Runs `trigger` and returns the file it shared or downloaded. */
+export async function captureFile(page: Page, browserName: string, trigger: () => Promise<void>): Promise<CapturedFile> {
+  if (browserName === 'webkit') {
+    const count = () => page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared.length);
+    const before = await count();
+    await trigger();
+    await expect.poll(count).toBe(before + 1);
+    return lastSharedFile(page);
+  }
+  const [download] = await Promise.all([page.waitForEvent('download'), trigger()]);
+  return fileFromDownload(download);
+}
+
+/** All products/orders/items in this phone's database, sorted by id (for equality checks). */
+export async function dumpData(page: Page): Promise<Record<string, unknown[]>> {
+  return page.evaluate(
+    () =>
+      new Promise<Record<string, unknown[]>>((resolve, reject) => {
+        const req = indexedDB.open('talakita');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const names = ['products', 'orders', 'orderItems'];
+          const tx = req.result.transaction(names);
+          const out: Record<string, unknown[]> = {};
+          let pending = names.length;
+          for (const n of names) {
+            const r = tx.objectStore(n).getAll();
+            r.onsuccess = () => {
+              out[n] = (r.result as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id));
+              if (--pending === 0) resolve(out);
+            };
+          }
+        };
+      }),
+  );
 }
 
 export async function addProduct(page: Page, p: ProductSpec): Promise<void> {

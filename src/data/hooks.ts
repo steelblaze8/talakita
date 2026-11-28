@@ -25,5 +25,7 @@ export const useOrdersWithItems = (range?: DayRange) =>
 /** undefined while loading, null when there is no such order. */
 export const useOrder = (id: string) => useLiveQuery(async () => (await getOrderWithItems(getDb(), id)) ?? null, [id]);
 
+export const useOrderCount = () => useLiveQuery(() => getDb().orders.count(), []);
+
 /** null when never backed up. */
 export const useLastBackupAt = () => useLiveQuery(async () => (await getLastBackupAt(getDb())) ?? null, []);

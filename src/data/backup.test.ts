@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { voidOrder, type CartLine } from '../domain/index.ts';
-import { exportBackup, exportMenu, getLastBackupAt, importFile, importMenuFile, markBackupDone } from './backup.ts';
+import {
+  exportBackup,
+  exportCsv,
+  exportMenu,
+  getLastBackupAt,
+  importFile,
+  importMenuFile,
+  markBackupDone,
+  restoreFromFile,
+} from './backup.ts';
 import { listOrders, recordSale, voidOrderById } from './orders.ts';
 import { addProduct, listProducts, updateProduct } from './products.ts';
 import { META_KEYS, getMeta, getSettings } from './settings.ts';
@@ -142,6 +151,47 @@ describe('import (merge)', () => {
     const r = await importFile(other, JSON.stringify(await exportMenu(main, depsMain)));
     expect(r.ok && r.plan.products).toMatchObject({ updated: 1 });
     expect((await listProducts(other))[0]?.priceCentavos).toBe(13_000);
+  });
+
+  it('restoreFromFile on a fresh phone: identical data, adopted settings, own device id', async () => {
+    const deps = testDeps();
+    const a = await onboardedDb(deps, { taxRegime: 'eight', taxBase: 'net' });
+    await addProduct(a, { name: 'Pancit', priceCentavos: 12_000 }, deps);
+    await recordSale(a, { lines: [pancitSenior], beneficiaries: [{ type: 'senior', name: 'Lola' }] }, deps);
+    const file = JSON.stringify(await exportBackup(a, deps));
+
+    const fresh = freshDb();
+    const r = await restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'));
+    expect(r).toMatchObject({ ok: true, restoredSettings: true });
+    expect(await snapshot(fresh)).toEqual(await snapshot(a));
+    const s = await getSettings(fresh);
+    expect(s).toMatchObject({ businessName: "Aling Nena's Carinderia", taxRegime: 'eight', taxBase: 'net', onboardingDone: true });
+    expect(s?.deviceId).toBe('new-1');
+  });
+
+  it('restoreFromFile keeps existing settings and refuses menu files', async () => {
+    const deps = testDeps();
+    const a = await onboardedDb(deps, { staffName: 'A' });
+    const b = await onboardedDb(testDeps('2026-04-10T00:00:00Z', 'b'), { staffName: 'B' });
+    expect(await restoreFromFile(a, JSON.stringify(await exportBackup(b)))).toMatchObject({ ok: true });
+    expect((await getSettings(a))?.staffName).toBe('A');
+    expect(await restoreFromFile(a, JSON.stringify(await exportMenu(b)))).toMatchObject({ ok: false, error: expect.stringMatching(/not a full backup/) });
+    expect(await restoreFromFile(a, 'junk')).toMatchObject({ ok: false });
+  });
+
+  it('exportCsv builds each file for a range; log only when asked', async () => {
+    const deps = testDeps('2026-04-10T02:00:00.000Z');
+    const db = await onboardedDb(deps);
+    await recordSale(db, { lines: [pancitSenior, tea] }, deps);
+    await recordSale(db, { lines: [tea] }, deps);
+    const range = { fromKey: '2026-04-01', toKey: '2026-06-30' };
+    const sales = await exportCsv(db, 'sales', range, '2026-Q2');
+    expect(sales).toMatchObject({ filename: 'talakita-sales-2026-Q2.csv', rows: 3 });
+    expect(sales.content.startsWith('﻿order_id,date,staff,product')).toBe(true);
+    expect(await exportCsv(db, 'orders', range)).toMatchObject({ filename: 'talakita-orders-2026-04-01_to_2026-06-30.csv', rows: 2 });
+    const log = await exportCsv(db, 'senior-pwd-log', range, '2026-Q2');
+    expect(log).toMatchObject({ filename: 'talakita-senior-pwd-log-2026-Q2.csv', rows: 1 });
+    expect(log.content).toContain('Pancit ×1');
   });
 
   it('importMenuFile takes only products, even from a full backup', async () => {

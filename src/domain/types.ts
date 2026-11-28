@@ -52,6 +52,8 @@ export interface OrderItem {
   unitPriceCentavos: number;
   qty: number;
   lineTotalCentavos: number;
+  /** 0-based position in the order as rung up (schema v2). Keeps slip/CSV order stable. */
+  lineNo: number;
   discountType: DiscountType;
   discountCentavos: number;
   createdAt: string;

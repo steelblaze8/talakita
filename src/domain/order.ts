@@ -136,7 +136,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     schemaVersion: SCHEMA_VERSION,
   };
   const items = totals.lines.map(
-    (l): OrderItem => ({
+    (l, lineNo): OrderItem => ({
       id: ctx.newId(),
       orderId,
       ...(l.productId !== undefined ? { productId: l.productId } : {}),
@@ -144,6 +144,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
       unitPriceCentavos: l.unitPriceCentavos,
       qty: l.qty,
       lineTotalCentavos: l.lineTotalCentavos,
+      lineNo,
       discountType: l.discountType,
       discountCentavos: l.discountCentavos,
       createdAt: ctx.now,
@@ -151,6 +152,11 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     }),
   );
   return { order, items };
+}
+
+/** Items grouped by order, each order's items in the order they were rung up. */
+export function sortItems<T extends Pick<OrderItem, 'orderId' | 'lineNo'>>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => a.orderId.localeCompare(b.orderId) || a.lineNo - b.lineNo);
 }
 
 /** Void is one of the only two allowed changes to a saved order. Reason required. */

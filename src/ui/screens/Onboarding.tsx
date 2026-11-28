@@ -3,7 +3,8 @@
  * at the end; products are saved as they're added (and survive a reload).
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { addProduct, getDb, getOrCreateDeviceId, saveSettings, useProducts } from '../../data/index.ts';
+import { addProduct, getDb, getOrCreateDeviceId, restoreFromFile, saveSettings, useProducts } from '../../data/index.ts';
+import { FilePickButton } from '../components/FilePickButton.tsx';
 import {
   CATEGORY_LABEL,
   TAGLINE,
@@ -51,10 +52,12 @@ interface StepProps {
   onNext: () => void;
   nextLabel?: string;
   nextDisabled?: boolean;
+  /** Rendered below the step card (e.g. "Restore from a backup"). */
+  footer?: ReactNode;
 }
 
 /** Not a <form>: steps may contain their own forms (e.g. the product form). */
-function StepFrame({ step, title, children, onBack, onNext, nextLabel = 'Next', nextDisabled }: StepProps) {
+function StepFrame({ step, title, children, onBack, onNext, nextLabel = 'Next', nextDisabled, footer }: StepProps) {
   const index = STEPS.indexOf(step);
   return (
     <main className="screen onboarding">
@@ -76,6 +79,7 @@ function StepFrame({ step, title, children, onBack, onNext, nextLabel = 'Next', 
           </button>
         </div>
       </section>
+      {footer}
     </main>
   );
 }
@@ -91,13 +95,15 @@ function TextStep(props: {
   onChange: (v: string) => void;
   onBack?: () => void;
   onNext: () => void;
+  footer?: ReactNode;
 }) {
   const id = useId();
   const [touched, setTouched] = useState(false);
   const empty = !props.value.trim();
   const next = () => (empty ? setTouched(true) : props.onNext());
   return (
-    <StepFrame step={props.step} title={props.title} {...(props.onBack ? { onBack: props.onBack } : {})} onNext={next}>
+    <StepFrame step={props.step} title={props.title} {...(props.onBack ? { onBack: props.onBack } : {})} onNext={next}
+      footer={props.footer}>
       <form
         className="field"
         noValidate
@@ -200,6 +206,31 @@ function InstallHelp() {
   );
 }
 
+/** New or reset phone: bring everything back from a backup file instead of setting up. */
+function RestoreFromBackup() {
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <section className="card stack" aria-label="Restore from a backup">
+      <p className="small">
+        <strong>Moving to a new phone?</strong> Restore your products, sales and settings from a TalaKita backup file.
+      </p>
+      <FilePickButton className="secondary" onFile={(file) => {
+        file.text()
+          .then((text) => restoreFromFile(getDb(), text))
+          .then((r) => {
+            if (!r.ok) return setStatus({ ok: false, text: r.error });
+            setStatus({ ok: true, text: `Restored: ${r.summary}.` });
+            void requestPersistentStorage();
+          })
+          .catch((e) => setStatus({ ok: false, text: errorMessage(e) }));
+      }}>
+        Restore from a backup
+      </FilePickButton>
+      {status && <p className={status.ok ? 'notice' : 'error'} role={status.ok ? 'status' : 'alert'}>{status.text}</p>}
+    </section>
+  );
+}
+
 export function Onboarding() {
   const [step, setStep] = useState<Step>('business');
   const [draft, setDraft] = useState<Draft>({ businessName: '', staffName: '', taxRegime: 'unset', menuOwner: true });
@@ -240,6 +271,7 @@ export function Onboarding() {
           value={draft.businessName}
           onChange={set('businessName')}
           onNext={go('staff')}
+          footer={<RestoreFromBackup />}
         />
       );
     case 'staff':

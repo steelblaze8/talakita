@@ -8,6 +8,7 @@ import {
   dayRangeToUtc,
   isAllowedOrderChange,
   setPrintStatus,
+  sortItems,
   voidOrder,
   type Beneficiary,
   type CartLine,
@@ -80,7 +81,7 @@ export function setOrderPrintStatus(
 export async function getOrderWithItems(db: TalaKitaDB, id: string): Promise<OrderWithItems | undefined> {
   const order = await db.orders.get(id);
   if (!order) return undefined;
-  return { order, items: await db.orderItems.where('orderId').equals(id).toArray() };
+  return { order, items: sortItems(await db.orderItems.where('orderId').equals(id).toArray()) };
 }
 
 /** Newest first. With a range, only orders on those Manila days. Includes voided orders. */
@@ -93,7 +94,7 @@ export async function listOrders(db: TalaKitaDB, range?: DayRange): Promise<Orde
 
 export async function listItemsForOrders(db: TalaKitaDB, orderIds: readonly string[]): Promise<OrderItem[]> {
   if (orderIds.length === 0) return [];
-  return db.orderItems.where('orderId').anyOf([...orderIds]).toArray();
+  return sortItems(await db.orderItems.where('orderId').anyOf([...orderIds]).toArray());
 }
 
 /** Orders in a range together with their items (reports, CSV). */

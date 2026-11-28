@@ -32,6 +32,7 @@ export function makeItem(overrides: Partial<OrderItem> = {}): OrderItem {
     unitPriceCentavos: 12_000,
     qty: 1,
     lineTotalCentavos: 12_000,
+    lineNo: 0,
     discountType: 'none',
     discountCentavos: 0,
     createdAt,

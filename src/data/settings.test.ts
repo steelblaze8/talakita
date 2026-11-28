@@ -1,5 +1,7 @@
+import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { SettingsError } from '../domain/index.ts';
+import { makeItem } from '../domain/testing/fixtures.ts';
 import { DB_NAME, TalaKitaDB, getDb } from './db.ts';
 import {
   META_KEYS,
@@ -13,21 +15,47 @@ import {
 } from './settings.ts';
 import { SETUP, freshDb, testDeps } from './testing/setup.ts';
 
-describe('schema v1', () => {
-  it('opens with the expected tables and indexes', async () => {
+describe('schema', () => {
+  it('opens at v2 with the expected tables and indexes', async () => {
     const db = freshDb();
     await db.open();
-    expect(db.verno).toBe(1);
+    expect(db.verno).toBe(2);
     const schema = Object.fromEntries(
       db.tables.map((t) => [t.name, [t.schema.primKey.keyPath ?? '(outbound)', ...t.schema.indexes.map((i) => i.name)]]),
     );
     expect(schema).toEqual({
       products: ['id', 'sortOrder', 'category'],
       orders: ['id', 'createdAt', 'deviceId', 'updatedAt'],
-      orderItems: ['id', 'orderId'],
+      orderItems: ['id', 'orderId', '[orderId+lineNo]'],
       settings: ['(outbound)'],
       meta: ['key'],
     });
+  });
+
+  it('upgrades a v1 database: existing items get line numbers per order, data kept', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores({
+      products: 'id, sortOrder, category',
+      orders: 'id, createdAt, deviceId, updatedAt',
+      orderItems: 'id, orderId',
+      settings: '',
+      meta: 'key',
+    });
+    const item = (id: string, orderId: string) => ({ ...makeItem({ id, orderId }), lineNo: undefined });
+    await v1.table('orderItems').bulkAdd([item('b', 'o1'), item('a', 'o1'), item('c', 'o2')]);
+    await v1.table('meta').add({ key: 'deviceId', value: 'dev-old' });
+    v1.close();
+
+    const db = new TalaKitaDB(name);
+    const items = await db.orderItems.orderBy('id').toArray();
+    expect(items.map((i) => [i.id, i.orderId, i.lineNo])).toEqual([
+      ['a', 'o1', 0],
+      ['b', 'o1', 1],
+      ['c', 'o2', 0],
+    ]);
+    expect(await getOrCreateDeviceId(db)).toBe('dev-old');
+    await db.delete();
   });
 });
 

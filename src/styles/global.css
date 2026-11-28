@@ -858,6 +858,16 @@ button.chip {
   text-align: center;
 }
 
+.reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: #fff8e1;
+}
+
 /* ---------- Banner ---------- */
 
 .banner {

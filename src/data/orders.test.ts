@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { OrderError, type CartLine } from '../domain/index.ts';
 import {
   getOrderWithItems,
@@ -28,10 +28,20 @@ describe('recordSale', () => {
       cashReceivedCentavos: 20_000,
       voided: false,
       printStatus: 'none',
-      schemaVersion: 1,
+      schemaVersion: 2,
     });
     expect(await getOrderWithItems(db, order.id)).toEqual({ order, items });
     expect(items.map((i) => i.productName)).toEqual(['Pancit', 'Iced tea']);
+  });
+
+  it('items come back in the order they were rung up, whatever their ids', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const ids = ['zz', 'mm', 'aa'][Symbol.iterator]();
+    const lines: CartLine[] = ['First', 'Second', 'Third'].map((n) => ({ ...teaTwo, productName: n }));
+    const { order } = await recordSale(db, { lines }, { now: deps.now, newId: () => ids.next().value ?? crypto.randomUUID() });
+    expect((await getOrderWithItems(db, order.id))?.items.map((i) => i.productName)).toEqual(['First', 'Second', 'Third']);
+    expect((await listItemsForOrders(db, [order.id])).map((i) => i.lineNo)).toEqual([0, 1, 2]);
   });
 
   it('refuses before onboarding', async () => {

@@ -1,5 +1,6 @@
 import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
+import { DataSections } from './components/DataSection.tsx';
 import { ROUTES, href, parseLocation, useRoute, type Location, type Route } from './router.ts';
 import { Checkout } from './screens/Checkout.tsx';
 import { History } from './screens/History.tsx';
@@ -32,7 +33,7 @@ function Screen({ location, settings }: { location: Location; settings: Settings
     case 'reports':
       return <Reports />;
     case 'settings':
-      return <SettingsScreen settings={settings} />;
+      return <SettingsScreen settings={settings} extra={<DataSections />} />;
     case 'order':
       return <OrderScreen settings={settings} />;
   }

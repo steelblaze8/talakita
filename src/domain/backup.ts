@@ -135,6 +135,8 @@ export function isOrderItem(v: unknown): v is OrderItem {
     isInt(v.qty) &&
     v.qty >= 1 &&
     isInt(v.lineTotalCentavos) &&
+    isInt(v.lineNo) &&
+    v.lineNo >= 0 &&
     oneOf('none', 'senior', 'pwd')(v.discountType) &&
     isInt(v.discountCentavos)
   );
@@ -158,10 +160,31 @@ export function isSettings(v: unknown): v is Settings {
 
 /**
  * BACKUP_MIGRATIONS[n] upgrades a raw backup object from version n to n + 1.
- * Empty while SCHEMA_VERSION is 1. Exported so tests can exercise the runner.
+ * Exported so tests can exercise the runner.
  */
 export type BackupMigration = (raw: Obj) => Obj;
-export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {};
+
+/** v1 → v2: number each order's items 0, 1, 2… in the order they appear (matches the Dexie upgrade). */
+export function addLineNumbers<T extends { orderId: unknown; id: unknown }>(items: readonly T[]): (T & { lineNo: number })[] {
+  const next = new Map<unknown, number>();
+  const sorted = [...items].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const lineNoById = new Map<unknown, number>();
+  for (const it of sorted) {
+    const n = next.get(it.orderId) ?? 0;
+    lineNoById.set(it.id, n);
+    next.set(it.orderId, n + 1);
+  }
+  return items.map((it) => ({ ...it, lineNo: lineNoById.get(it.id) ?? 0 }));
+}
+
+export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {
+  1: (raw) => ({
+    ...raw,
+    orderItems: Array.isArray(raw.orderItems)
+      ? addLineNumbers((raw.orderItems as unknown[]).filter(isObj) as { orderId: unknown; id: unknown }[])
+      : raw.orderItems,
+  }),
+};
 
 export function migrateBackup(
   raw: Obj,

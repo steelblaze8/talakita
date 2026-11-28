@@ -1,17 +1,26 @@
 /** Backup export and merge import against the database (HANDOFF §5.6, §7.2). */
 import {
   buildBackup,
+  csvFilename,
   mergeRecords,
+  ordersCsv,
   parseBackup,
   planImport,
   importSummaryText,
+  rangeSlug,
+  salesCsv,
+  seniorPwdLog,
+  seniorPwdLogCsv,
   type BackupFile,
+  type CsvKind,
+  type DayRange,
   type ImportPlan,
   type MergePlan,
   type Product,
 } from '../domain/index.ts';
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
-import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, setMeta } from './settings.ts';
+import { listOrdersWithItems } from './orders.ts';
+import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
 
 async function source(db: TalaKitaDB, deps: Deps) {
   const settings = await getSettings(db);
@@ -69,7 +78,10 @@ export type ImportResult =
 export async function importFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  const { backup } = parsed;
+  return applyImport(db, parsed.backup, deps);
+}
+
+async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Promise<ImportResult> {
   const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.meta], async () => {
     const p = planImport(
       {
@@ -86,6 +98,48 @@ export async function importFile(db: TalaKitaDB, text: string, deps: Deps = syst
     return p;
   });
   return { ok: true, kind: backup.kind, plan, summary: importSummaryText(plan) };
+}
+
+/**
+ * Restore on a new or reset phone (from setup): merges everything and, when
+ * this phone has no settings yet, takes the backup's business/tax settings.
+ * This install keeps its own device id, so it never pretends to be the old phone.
+ */
+export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult & { restoredSettings?: boolean }> {
+  const parsed = parseBackup(text);
+  if (!parsed.ok) return parsed;
+  const { backup } = parsed;
+  if (backup.kind !== 'backup' || !backup.settings) {
+    return { ok: false, error: 'This is not a full backup. Use “Import menu” for menu files.' };
+  }
+  const result = await applyImport(db, backup, deps);
+  if (!result.ok || (await getSettings(db))) return result;
+  const { businessName, staffName, taxRegime, taxBase, menuOwner } = backup.settings;
+  await saveSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner, onboardingDone: true }, deps);
+  return { ...result, restoredSettings: true };
+}
+
+export type CsvExport = { filename: string; content: string; rows: number };
+
+/** CSV files for a Manila day range (§7.1). The Senior/PWD log is only built when asked for. */
+export async function exportCsv(
+  db: TalaKitaDB,
+  kind: CsvKind,
+  range: DayRange,
+  rangeLabel: string = rangeSlug(range),
+): Promise<CsvExport> {
+  const { orders, items } = await listOrdersWithItems(db, range);
+  const filename = csvFilename(kind, rangeLabel);
+  switch (kind) {
+    case 'sales':
+      return { filename, content: salesCsv(orders, items, range), rows: items.length };
+    case 'orders':
+      return { filename, content: ordersCsv(orders, range), rows: orders.length };
+    case 'senior-pwd-log': {
+      const log = seniorPwdLog(orders, items, range);
+      return { filename, content: seniorPwdLogCsv(log), rows: log.length };
+    }
+  }
 }
 
 export type MenuImportResult = { ok: true; plan: MergePlan<Product> } | { ok: false; error: string };

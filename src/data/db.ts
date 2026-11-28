@@ -6,7 +6,7 @@
  * add a backup migration in src/domain/backup.ts, and add tests for both.
  */
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { Meta, Order, OrderItem, Product, Settings } from '../domain/index.ts';
+import { addLineNumbers, type Meta, type Order, type OrderItem, type Product, type Settings } from '../domain/index.ts';
 
 export const DB_NAME = 'talakita';
 export const SETTINGS_KEY = 'settings';
@@ -30,6 +30,16 @@ export class TalaKitaDB extends Dexie {
       settings: '',
       meta: 'key',
     });
+    // v2 — OrderItem.lineNo (keeps items in the order they were rung up).
+    // Existing items are numbered per order by id, the same rule as the v1→v2 backup migration.
+    this.version(2)
+      .stores({ orderItems: 'id, orderId, [orderId+lineNo]' })
+      .upgrade(async (tx) => {
+        const items = tx.table<Omit<OrderItem, 'lineNo'> & { lineNo?: number }, string>('orderItems');
+        const all = await items.toArray();
+        const missing = all.filter((it) => it.lineNo === undefined);
+        if (missing.length > 0) await items.bulkPut(addLineNumbers(missing));
+      });
   }
 }
 

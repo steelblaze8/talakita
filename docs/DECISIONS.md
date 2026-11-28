@@ -141,6 +141,26 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - Settings was started here because the tax type and base have to be editable for the estimate. It covers business name, staff/phone name (new orders only; past orders keep their saved name), tax type and tax base, with "ask your bookkeeper" text. M8/M9 add the data and app sections.
 - The bottom nav now has 5 tabs: Order, History, Reports, Products, Settings.
 
+## D30 — Backup, restore, merge, CSV (M8)
+- **Settings → Backup:** "Back up now" shares the full JSON (share sheet, or Downloads). `lastBackupAt` is recorded only when the file was shared or saved, not when the share was cancelled. The last backup date is shown.
+- **Settings → Restore or merge:** merges any TalaKita backup (§5.6) and shows "Imported: X new orders, Y updated, Z skipped". This phone's settings are never changed by a merge.
+- **Restore on a new phone** is offered on setup step 1 ("Moving to a new phone?"). It needs a full backup with settings, adopts the business/tax settings, and skips the rest of setup. The new install keeps **its own device id** (it never pretends to be the old phone), so its new sales are told apart from the old phone's. Menu files are refused there with a pointer to "Import menu".
+- **CSV export:** pick one of the last 8 quarters or custom dates. "Sales CSV" and "Orders CSV" are side by side; "Senior/PWD log CSV" is a separate button with a privacy note, never bundled. Filenames follow §7.1 (`talakita-sales-2026-Q4.csv`, `…-2026-11-01_to_2026-11-29.csv`).
+- **Backup reminder** on the Order screen when there's no valid backup or it's more than 7 days old, **but only once at least one order exists** (a brand-new install has nothing to protect yet). It has a one-tap "Back up now".
+
+## D31 — Schema v2: `OrderItem.lineNo`
+- Found while testing CSV in M8: items were read back in **random UUID order** (IndexedDB returns them sorted by primary key), so slips and CSVs could list items in a different order than they were rung up.
+- Fix, following the §10 rule for schema changes:
+  - `lineNo` (0-based position) on every item, set by `createOrder`;
+  - Dexie **v2** adds a `[orderId+lineNo]` index, and its upgrade numbers existing items per order by id;
+  - backup migration **v1→v2** does the same to imported v1 files;
+  - the guards require `lineNo` from v2 on, and repositories return items sorted by (order, lineNo).
+- Tests: the real v1→v2 backup migration, a v1 database opened by the app (upgrade keeps data and the device id), a v2 file missing `lineNo` rejected, and items returned in rung-up order whatever their ids.
+- v1 data has no record of the original order, so after the upgrade those items are ordered by id. That only affects test data made before this change.
+
+## D32 — Lint: `_`-prefixed unused variables are allowed
+- `@typescript-eslint/no-unused-vars` ignores names starting with `_` (e.g. dropping a key while destructuring in tests).
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

@@ -132,8 +132,36 @@ describe('parseBackup', () => {
   });
 
   it('reports a missing migration step instead of importing half-upgraded data', () => {
-    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), 2);
-    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 1/) });
+    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), SCHEMA_VERSION + 1);
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 2/) });
+  });
+
+  it('real v1 → v2 migration: numbers each order’s items, then validates', () => {
+    const item = (id: string, orderId: string) => {
+      const { lineNo: _drop, ...v1 } = makeItem({ id, orderId });
+      return v1;
+    };
+    const v1 = {
+      app: 'TalaKita',
+      schemaVersion: 1,
+      orders: [makeOrder({ id: 'o1', schemaVersion: 1 }), makeOrder({ id: 'o2', schemaVersion: 1 })],
+      orderItems: [item('z', 'o1'), item('c', 'o2'), item('a', 'o1')],
+    };
+    const r = parseBackup(JSON.stringify(v1));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.backup.schemaVersion).toBe(2);
+    expect(r.backup.orderItems.map((i) => [i.id, i.lineNo])).toEqual([
+      ['z', 1],
+      ['c', 0],
+      ['a', 0],
+    ]);
+  });
+
+  it('a v2 file with an item missing lineNo is damaged', () => {
+    const { lineNo: _drop, ...noLine } = makeItem();
+    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 2, orderItems: [noLine] }));
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/orderItems #1/) });
   });
 });
 

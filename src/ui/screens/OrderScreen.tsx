@@ -17,6 +17,7 @@ import {
   type Settings,
 } from '../../domain/index.ts';
 import { useCart } from '../cart/store.ts';
+import { BackupReminder } from '../components/BackupReminder.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
@@ -159,6 +160,8 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         <h1>{settings.businessName}</h1>
         <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
       </header>
+
+      <BackupReminder />
 
       {categories.length > 1 && (
         <div className="tabs" role="tablist" aria-label="Categories">
