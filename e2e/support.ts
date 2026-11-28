@@ -157,10 +157,11 @@ export async function quickSale(page: Page, products: string[], opts: { stayOnSl
   await gotoTab(page, 'Order');
   for (const name of products) {
     const tile = productTile(page, name);
-    if (!(await tile.isVisible())) {
+    const appears = () => tile.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false);
+    if (!(await appears())) {
       for (const tab of await page.getByRole('tab').all()) {
         await tab.click();
-        if (await tile.isVisible()) break;
+        if (await appears()) break;
       }
     }
     await tile.click();
