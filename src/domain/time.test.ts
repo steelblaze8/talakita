@@ -13,6 +13,7 @@ import {
   quarterLabel,
   quarterOfMonth,
   quarterSlug,
+  recentQuarters,
   yearToDateRange,
 } from './time.ts';
 
@@ -80,6 +81,14 @@ describe('quarters', () => {
   it('previous quarter wraps the year', () => {
     expect(previousQuarter({ year: 2026, quarter: 1 })).toEqual({ year: 2025, quarter: 4 });
     expect(previousQuarter({ year: 2026, quarter: 3 })).toEqual({ year: 2026, quarter: 2 });
+  });
+
+  it('recent quarters, newest first, across a year boundary', () => {
+    expect(recentQuarters('2026-02-10T00:00:00Z', 3)).toEqual([
+      { year: 2026, quarter: 1 },
+      { year: 2025, quarter: 4 },
+      { year: 2025, quarter: 3 },
+    ]);
   });
 
   it('labels', () => {

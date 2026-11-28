@@ -133,6 +133,14 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - `#/slip/:id` = the slip right after Save ("Order saved.", **New order**). `#/order/:id` = a past order opened from History (**‹ Back to history**). Both can void.
 - Void asks for a reason (free text plus quick chips: Wrong item / Entered twice / Customer cancelled) and says plainly that it can't be undone. Voided rows stay listed, struck through, with "Voided: <reason>". The slip shows "VOIDED: <reason>" and keeps its footer.
 
+## D29 — Reports and Settings (M7)
+- Reports has a **Day | Quarter** switch. Day shows the summary for a picked date (no future dates). Quarter shows the summary for one of the last 8 quarters plus the tax estimate. Each view shows the Senior/PWD log **only if that period has ≥ 1 non-voided senior/PWD order**.
+- A per-phone breakdown table appears only when 2+ phones sold in the period.
+- The tax estimate always states its base ("gross sales (before Senior/PWD discounts)" or net), that voided orders are left out, and the disclaimer. 3% also shows the 2551Q due date (quarter end + 25 days). 8% shows year-to-date sales, the year-to-date estimate and this quarter's part. `unset` shows a prompt with a link to Settings.
+- The Senior/PWD log is a table in a horizontally scrollable box (8 columns don't fit a phone width), one row per order.
+- Settings was started here because the tax type and base have to be editable for the estimate. It covers business name, staff/phone name (new orders only; past orders keep their saved name), tax type and tax base, with "ask your bookkeeper" text. M8/M9 add the data and app sections.
+- The bottom nav now has 5 tabs: Order, History, Reports, Products, Settings.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

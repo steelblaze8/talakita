@@ -806,6 +806,58 @@ button.chip {
   padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom));
 }
 
+/* ---------- Reports & settings ---------- */
+
+.table-scroll {
+  overflow-x: auto;
+  margin: 0 calc(var(--space) * -1);
+  padding: 0 var(--space);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.table th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.disclaimer {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--color-accent);
+  background: #fff8e1;
+  font-weight: 700;
+}
+
+.field-legend {
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.bottom-nav a {
+  font-size: 0.85rem;
+  padding: 0 0.15rem;
+  text-align: center;
+}
+
 /* ---------- Banner ---------- */
 
 .banner {

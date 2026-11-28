@@ -5,12 +5,16 @@ import { Checkout } from './screens/Checkout.tsx';
 import { History } from './screens/History.tsx';
 import { OrderScreen } from './screens/OrderScreen.tsx';
 import { Products } from './screens/Products.tsx';
+import { Reports } from './screens/Reports.tsx';
+import { SettingsScreen } from './screens/Settings.tsx';
 import { SlipScreen } from './screens/SlipScreen.tsx';
 
 const NAV: { route: Route; label: string; matches: Location['name'][] }[] = [
   { route: ROUTES.order, label: 'Order', matches: ['order', 'checkout', 'slip'] },
   { route: ROUTES.history, label: 'History', matches: ['history', 'orderDetail'] },
+  { route: ROUTES.reports, label: 'Reports', matches: ['reports'] },
   { route: ROUTES.products, label: 'Products', matches: ['products'] },
+  { route: ROUTES.settings, label: 'Settings', matches: ['settings'] },
 ];
 
 function Screen({ location, settings }: { location: Location; settings: Settings }) {
@@ -26,7 +30,9 @@ function Screen({ location, settings }: { location: Location; settings: Settings
     case 'orderDetail':
       return <SlipScreen orderId={location.orderId} settings={settings} justSaved={false} />;
     case 'reports':
+      return <Reports />;
     case 'settings':
+      return <SettingsScreen settings={settings} />;
     case 'order':
       return <OrderScreen settings={settings} />;
   }

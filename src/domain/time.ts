@@ -109,6 +109,17 @@ export function previousQuarter(q: QuarterRef): QuarterRef {
   return q.quarter === 1 ? { year: q.year - 1, quarter: 4 } : { year: q.year, quarter: (q.quarter - 1) as Quarter };
 }
 
+/** The current Manila quarter and the `count - 1` before it, newest first (quarter picker). */
+export function recentQuarters(now: string | Date, count: number): QuarterRef[] {
+  const out: QuarterRef[] = [];
+  let q = manilaQuarter(now);
+  for (let i = 0; i < count; i++) {
+    out.push(q);
+    q = previousQuarter(q);
+  }
+  return out;
+}
+
 export function isInRange(dateKey: string, range: DayRange): boolean {
   return dateKey >= range.fromKey && dateKey <= range.toKey;
 }

@@ -5,10 +5,12 @@
 import {
   EIGHT_PERCENT_RATE,
   EIGHT_PERCENT_THRESHOLD_CENTAVOS,
+  PERCENTAGE_TAX_FILING_DAYS,
   PERCENTAGE_TAX_RATE,
 } from './constants.ts';
 import { addCentavos, applyRate } from './money.ts';
 import {
+  addDays,
   isInRange,
   manilaDateKey,
   previousQuarter,
@@ -51,6 +53,11 @@ export function salesInRange(orders: readonly TaxOrder[], range: DayRange, base:
       .filter((o) => !o.voided && isInRange(manilaDateKey(o.createdAt), range))
       .map((o) => (base === 'gross' ? o.grossCentavos : o.netCentavos)),
   );
+}
+
+/** 2551Q is due within 25 days after the quarter ends (e.g. Q1 → Apr 25). */
+export function percentageTaxDeadline(quarter: QuarterRef): string {
+  return addDays(quarterDayRange(quarter).toKey, PERCENTAGE_TAX_FILING_DAYS);
 }
 
 /** 8% of (ytd − ₱250,000), never below zero. */

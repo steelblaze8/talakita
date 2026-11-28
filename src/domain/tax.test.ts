@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EIGHT_PERCENT_THRESHOLD_CENTAVOS } from './constants.ts';
-import { TAX_DISCLAIMER, eightPercentOnYtd, estimateTax, salesInRange } from './tax.ts';
+import { TAX_DISCLAIMER, eightPercentOnYtd, estimateTax, percentageTaxDeadline, salesInRange } from './tax.ts';
 import { ordersWorth } from './testing/fixtures.ts';
 
 const Q2_2026 = { year: 2026, quarter: 2 } as const;
@@ -113,6 +113,11 @@ describe('base, voids and boundaries', () => {
     expect(estimateTax([boundary], 'percentage3', 'gross', { year: 2026, quarter: 1 })).toMatchObject({
       quarterSalesCentavos: 0,
     });
+  });
+
+  it('2551Q deadline is 25 days after quarter end', () => {
+    expect(percentageTaxDeadline({ year: 2026, quarter: 1 })).toBe('2026-04-25');
+    expect(percentageTaxDeadline({ year: 2026, quarter: 4 })).toBe('2027-01-25');
   });
 
   it('unset regime returns no estimate', () => {
