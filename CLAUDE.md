@@ -20,7 +20,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 ## Commands
 - `npm run dev` · `npm run lint` · `npm run typecheck` · `npm test` · `npm run test:coverage` (domain ≥ 90%)
 - `npm run e2e` (builds + previews on :4173; Pixel 5 + iPhone 13 projects)
-- Keep `PLAYWRIGHT_VERSION` in `.gitlab-ci.yml` equal to the installed `@playwright/test` version.
+- CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
 
 ## Workflow
 - Build in the milestone order of HANDOFF §12; pause and summarize for the owner after each milestone.

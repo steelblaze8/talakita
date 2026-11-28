@@ -4,19 +4,14 @@ import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 
 /**
- * GitLab Pages serves from a subpath (e.g. /talakita/) unless a custom or
- * unique domain is used. Priority: explicit VITE_BASE, then the path part of
- * CI_PAGES_URL, then '/'. Always ends with a slash.
+ * GitHub Pages serves project sites from /<repo>/ (user sites and custom
+ * domains from /). CI sets VITE_BASE from actions/configure-pages'
+ * base_path. Defaults to '/'. Always starts and ends with a slash.
  */
 function resolveBase(): string {
-  const explicit = process.env.VITE_BASE;
-  if (explicit) return explicit.endsWith('/') ? explicit : `${explicit}/`;
-  const pagesUrl = process.env.CI_PAGES_URL;
-  if (pagesUrl) {
-    const path = new URL(pagesUrl).pathname;
-    return path.endsWith('/') ? path : `${path}/`;
-  }
-  return '/';
+  const raw = (process.env.VITE_BASE ?? '/').trim();
+  const withLead = raw.startsWith('/') ? raw : `/${raw}`;
+  return withLead.endsWith('/') ? withLead : `${withLead}/`;
 }
 
 const base = resolveBase();

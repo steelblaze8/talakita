@@ -11,8 +11,8 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - **Why:** GitLab Pages has no SPA rewrite; hash routes need no 404 fallback and work under any subpath and offline from the service worker. Implementation (tiny in-house hook vs. `react-router` HashRouter) decided in M4 when there's more than one screen; leaning in-house to keep the bundle small.
 
 ## D3 — Pages base path
-- `vite.config.ts` resolves `base` from `VITE_BASE`, else the path of `CI_PAGES_URL`, else `/`. Manifest `start_url` and `scope` use the same value.
-- **Why:** works with both the classic `group.gitlab.io/project/` URL and GitLab's unique-domain Pages (path `/`) without editing config.
+- `vite.config.ts` resolves `base` from `VITE_BASE` (default `/`), normalised to start and end with `/`. Manifest `start_url` and `scope` use the same value.
+- CI sets `VITE_BASE` from `actions/configure-pages`' `base_path`, so it works for project sites (`/<repo>/`), user sites and custom domains (`/`) without editing config. (Originally derived from GitLab's `CI_PAGES_URL`; changed by D11.)
 
 ## D4 — Service worker registration
 - `registerType: 'prompt'`, `injectRegister: false`; registered from `UpdatePrompt` via `virtual:pwa-register/react`. Shows "New version available — Tap to refresh"; never reloads on its own.
@@ -37,4 +37,10 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 
 ## D10 — Project location and tool versions
 - Repo lives at `Code Projects/talakita`, default branch `main`.
-- Versions at scaffold: Node 24, Vite 8, React 19, TypeScript 6, Dexie 4, vite-plugin-pwa 2, Vitest 5, Playwright 1.65, ESLint 10. CI uses `node:24-bookworm-slim` and `mcr.microsoft.com/playwright:v1.65.1-noble`.
+- Versions at scaffold: Node 24, Vite 8, React 19, TypeScript 6, Dexie 4, vite-plugin-pwa 2, Vitest 5, Playwright 1.65, ESLint 10. CI uses Node 24 on `ubuntu-latest` and `mcr.microsoft.com/playwright:v1.65.1-noble` for E2E.
+
+## D11 — GitHub Actions + GitHub Pages instead of GitLab (owner decision, deviates from HANDOFF §3/§11)
+- GitLab.com shared runners required credit-card identity verification, which the owner declined. Moved CI/CD to GitHub Actions and hosting to GitHub Pages.
+- `.github/workflows/ci.yml` keeps the §11 shape: `lint` (ESLint + `tsc --noEmit`) → `unit` (Vitest + coverage) → `e2e` (official Playwright image) → `build` → `deploy`. There is no separate install job: each job runs `npm ci` with `setup-node`'s npm cache.
+- `deploy` runs only on pushes to `main` and needs every other job; pull requests run everything except deploy. Playwright report + traces are uploaded as artifacts on failure; coverage is always uploaded.
+- GitHub Pages on the free plan needs a **public** repo. A private repo needs a paid plan for Pages.
