@@ -170,6 +170,11 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
   - **WebKit:** skips the offline reload (Playwright's WebKit doesn't reliably serve from the SW cache, D8). It goes back online and reloads to prove nothing was lost.
 - The update banner itself isn't E2E-tested: making a "new" service worker appear mid-test would need a second build. It's a thin wrapper around vite-plugin-pwa's `needRefresh`.
 
+## D34 — Release (M10)
+- All milestones pushed to `main`. GitHub Actions run #4 (M6–M9) passed lint, unit, e2e (about 2 min on 2 workers in the Playwright container), build and deploy. The app is live at https://steelblaze8.github.io/talakita/ with base `/talakita/`; the manifest `start_url` and `scope` match and the service worker is served.
+- A race in the E2E helper `quickSale` (checking tile visibility right after a tab click) was fixed before it could flake in CI.
+- Each milestone was gated on: unit + coverage thresholds, lint, typecheck, and the full E2E suite on both phone projects, run twice in a row to catch flakiness.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.
