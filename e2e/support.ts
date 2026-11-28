@@ -88,9 +88,34 @@ export async function onboard(page: Page, o: OnboardOptions = {}): Promise<void>
   await expect(page.getByRole('heading', { level: 1, name: o.business ?? "Aling Nena's Carinderia" })).toBeVisible();
 }
 
-export async function gotoProducts(page: Page): Promise<void> {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Products' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+export type Tab = 'Order' | 'History' | 'Reports' | 'Products' | 'Settings';
+
+export async function gotoTab(page: Page, tab: Tab): Promise<void> {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: tab, exact: true }).click();
+  if (tab !== 'Order') await expect(page.getByRole('heading', { level: 1, name: tab })).toBeVisible();
+}
+
+export const gotoProducts = (page: Page) => gotoTab(page, 'Products');
+
+const productTile = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}, ₱`) });
+
+/** Taps each product (switching category tabs as needed), checks out, saves. */
+export async function quickSale(page: Page, products: string[], opts: { stayOnSlip?: boolean } = {}): Promise<void> {
+  await gotoTab(page, 'Order');
+  for (const name of products) {
+    const tile = productTile(page, name);
+    if (!(await tile.isVisible())) {
+      for (const tab of await page.getByRole('tab').all()) {
+        await tab.click();
+        if (await tile.isVisible()) break;
+      }
+    }
+    await tile.click();
+  }
+  await page.getByRole('button', { name: /Checkout ›/ }).click();
+  await page.getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByRole('article', { name: 'Order slip' })).toBeVisible();
+  if (!opts.stayOnSlip) await page.getByRole('button', { name: 'New order' }).click();
 }
 
 export const MENU: ProductSpec[] = [

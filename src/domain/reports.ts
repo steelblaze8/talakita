@@ -67,6 +67,59 @@ export function dailySummary(orders: readonly Order[], dateKey: string): SalesSu
   return summarizeSales(orders, { fromKey: dateKey, toKey: dateKey });
 }
 
+export interface DayGroup {
+  dateKey: string;
+  /** Newest first. Includes voided orders (shown struck through). */
+  orders: Order[];
+  /** Totals of the non-voided orders. */
+  netCentavos: number;
+  orderCount: number;
+  voidedCount: number;
+}
+
+/** History view: orders grouped by Manila day, newest day and newest order first. */
+export function groupOrdersByDay(orders: readonly Order[]): DayGroup[] {
+  const byDay = new Map<string, Order[]>();
+  for (const o of orders) {
+    const key = manilaDateKey(o.createdAt);
+    byDay.set(key, [...(byDay.get(key) ?? []), o]);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([dateKey, list]) => {
+      const sorted = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const live = sorted.filter((o) => !o.voided);
+      return {
+        dateKey,
+        orders: sorted,
+        netCentavos: addCentavos(...live.map((o) => o.netCentavos)),
+        orderCount: live.length,
+        voidedCount: sorted.length - live.length,
+      };
+    });
+}
+
+/** Distinct phones that recorded orders, for the history filter (latest name per device). */
+export function listStaff(orders: readonly Pick<Order, 'deviceId' | 'staffName' | 'createdAt'>[]): {
+  deviceId: string;
+  staffName: string;
+}[] {
+  const latest = new Map<string, { staffName: string; createdAt: string }>();
+  for (const o of orders) {
+    const seen = latest.get(o.deviceId);
+    if (!seen || o.createdAt > seen.createdAt) latest.set(o.deviceId, { staffName: o.staffName, createdAt: o.createdAt });
+  }
+  return [...latest.entries()]
+    .map(([deviceId, v]) => ({ deviceId, staffName: v.staffName }))
+    .sort((a, b) => a.staffName.localeCompare(b.staffName));
+}
+
+/** "Pancit ×2, Iced tea ×1" for list rows. */
+export function itemsSummary(items: readonly Pick<OrderItem, 'productName' | 'qty'>[], max = 3): string {
+  const parts = items.slice(0, max).map((i) => `${i.productName} ×${i.qty}`);
+  return items.length > max ? `${parts.join(', ')} +${items.length - max} more` : parts.join(', ');
+}
+
 export interface SeniorPwdLogRow {
   orderId: string;
   createdAt: string;

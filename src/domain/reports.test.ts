@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { needsBackupReminder } from './reminders.ts';
-import { dailySummary, seniorPwdLog, summarizeSales } from './reports.ts';
+import { dailySummary, groupOrdersByDay, itemsSummary, listStaff, seniorPwdLog, summarizeSales } from './reports.ts';
 import { makeItem, makeOrder } from './testing/fixtures.ts';
 
 const day = '2026-04-10';
@@ -104,6 +104,46 @@ describe('seniorPwdLog', () => {
 
   it('handles an order with no items at all', () => {
     expect(seniorPwdLog([makeOrder({ createdAt: at('10:00') })], [], range)).toEqual([]);
+  });
+});
+
+describe('history helpers', () => {
+  const o = (id: string, createdAt: string, extra: Partial<Parameters<typeof makeOrder>[0]> = {}) =>
+    makeOrder({ id, createdAt, netCentavos: 1000, grossCentavos: 1000, ...extra });
+
+  it('groups by Manila day, newest day and order first, totals exclude voided', () => {
+    const groups = groupOrdersByDay([
+      o('a', '2026-04-09T02:00:00.000Z'),
+      o('b', '2026-04-10T01:00:00.000Z'),
+      o('c', '2026-04-10T03:00:00.000Z', { voided: true }),
+      o('d', '2026-04-09T16:30:00.000Z'), // Apr 10 00:30 Manila
+    ]);
+    expect(groups.map((g) => [g.dateKey, g.orders.map((x) => x.id), g.netCentavos, g.orderCount, g.voidedCount])).toEqual([
+      ['2026-04-10', ['c', 'b', 'd'], 2000, 2, 1],
+      ['2026-04-09', ['a'], 1000, 1, 0],
+    ]);
+    expect(groupOrdersByDay([])).toEqual([]);
+  });
+
+  it('lists phones with their latest name', () => {
+    expect(
+      listStaff([
+        o('1', '2026-04-10T01:00:00.000Z', { deviceId: 'b', staffName: 'Ben' }),
+        o('2', '2026-04-10T01:00:00.000Z', { deviceId: 'a', staffName: 'Old Ana' }),
+        o('3', '2026-04-10T02:00:00.000Z', { deviceId: 'a', staffName: 'Ana' }),
+        o('4', '2026-04-10T00:00:00.000Z', { deviceId: 'a', staffName: 'Older' }),
+      ]),
+    ).toEqual([
+      { deviceId: 'a', staffName: 'Ana' },
+      { deviceId: 'b', staffName: 'Ben' },
+    ]);
+  });
+
+  it('summarises items', () => {
+    const it = (productName: string, qty = 1) => ({ productName, qty });
+    expect(itemsSummary([it('Pancit', 2), it('Tea')])).toBe('Pancit ×2, Tea ×1');
+    expect(itemsSummary([it('A'), it('B'), it('C'), it('D'), it('E')])).toBe('A ×1, B ×1, C ×1 +2 more');
+    expect(itemsSummary([])).toBe('');
   });
 });
 

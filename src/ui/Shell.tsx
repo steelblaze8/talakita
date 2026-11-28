@@ -2,12 +2,14 @@ import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
 import { ROUTES, href, parseLocation, useRoute, type Location, type Route } from './router.ts';
 import { Checkout } from './screens/Checkout.tsx';
+import { History } from './screens/History.tsx';
 import { OrderScreen } from './screens/OrderScreen.tsx';
 import { Products } from './screens/Products.tsx';
 import { SlipScreen } from './screens/SlipScreen.tsx';
 
 const NAV: { route: Route; label: string; matches: Location['name'][] }[] = [
   { route: ROUTES.order, label: 'Order', matches: ['order', 'checkout', 'slip'] },
+  { route: ROUTES.history, label: 'History', matches: ['history', 'orderDetail'] },
   { route: ROUTES.products, label: 'Products', matches: ['products'] },
 ];
 
@@ -15,10 +17,16 @@ function Screen({ location, settings }: { location: Location; settings: Settings
   switch (location.name) {
     case 'checkout':
       return <Checkout />;
+    case 'history':
+      return <History />;
     case 'products':
       return <Products />;
     case 'slip':
-      return <SlipScreen orderId={location.orderId} settings={settings} />;
+      return <SlipScreen orderId={location.orderId} settings={settings} justSaved />;
+    case 'orderDetail':
+      return <SlipScreen orderId={location.orderId} settings={settings} justSaved={false} />;
+    case 'reports':
+    case 'settings':
     case 'order':
       return <OrderScreen settings={settings} />;
   }

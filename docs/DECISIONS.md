@@ -127,6 +127,12 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - `buildSlip()` (domain) produces one structured model: business, Manila date/time, staff, short order ref (last 6 hex of the id), lines with discount rows, totals, cash/change, void info and the **footer as a required field**. Renderers: `OrderSlip.tsx` (screen) and `slipToText()` (32-column text for 58 mm printers, Phase 2), with a snapshot test. An image renderer comes in Phase 2.
 - The footer text has one source: `SLIP_FOOTER` in `src/copy.ts`, used by the domain too. E2E banned-word checks allow exactly that sentence and nothing else.
 
+## D28 — History and void (M6)
+- History loads the last 7 Manila days and grows 7 days at a time ("Show 7 more days"). That keeps rendering small for a busy stall without paging code. Each day header shows the non-voided net total, the order count and the voided count.
+- The phone filter appears only when 2+ phones have orders in view. Each phone is labelled with its latest staff name.
+- `#/slip/:id` = the slip right after Save ("Order saved.", **New order**). `#/order/:id` = a past order opened from History (**‹ Back to history**). Both can void.
+- Void asks for a reason (free text plus quick chips: Wrong item / Entered twice / Customer cancelled) and says plainly that it can't be undone. Voided rows stay listed, struck through, with "Voided: <reason>". The slip shows "VOIDED: <reason>" and keeps its footer.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

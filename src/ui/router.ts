@@ -7,24 +7,45 @@ import { useSyncExternalStore } from 'react';
 export const ROUTES = {
   order: '/',
   checkout: '/checkout',
+  history: '/history',
+  reports: '/reports',
   products: '/products',
+  settings: '/settings',
 } as const;
-export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}`;
+export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}`;
 
+/** Slip right after saving a sale. */
 export const slipRoute = (orderId: string): Route => `/slip/${encodeURIComponent(orderId)}`;
+/** A past order opened from History. */
+export const orderRoute = (orderId: string): Route => `/order/${encodeURIComponent(orderId)}`;
 
 /** Parsed current location. */
 export type Location =
   | { name: 'order' }
   | { name: 'checkout' }
+  | { name: 'history' }
+  | { name: 'reports' }
   | { name: 'products' }
-  | { name: 'slip'; orderId: string };
+  | { name: 'settings' }
+  | { name: 'slip'; orderId: string }
+  | { name: 'orderDetail'; orderId: string };
+
+const SIMPLE: Record<string, Location> = {
+  [ROUTES.checkout]: { name: 'checkout' },
+  [ROUTES.history]: { name: 'history' },
+  [ROUTES.reports]: { name: 'reports' },
+  [ROUTES.products]: { name: 'products' },
+  [ROUTES.settings]: { name: 'settings' },
+};
 
 export function parseLocation(path: string): Location {
-  if (path === ROUTES.checkout) return { name: 'checkout' };
-  if (path === ROUTES.products) return { name: 'products' };
-  const slip = /^\/slip\/([^/]+)$/.exec(path);
-  if (slip?.[1]) return { name: 'slip', orderId: decodeURIComponent(slip[1]) };
+  const simple = SIMPLE[path];
+  if (simple) return simple;
+  const m = /^\/(slip|order)\/([^/]+)$/.exec(path);
+  if (m?.[2]) {
+    const orderId = decodeURIComponent(m[2]);
+    return m[1] === 'slip' ? { name: 'slip', orderId } : { name: 'orderDetail', orderId };
+  }
   return { name: 'order' };
 }
 
