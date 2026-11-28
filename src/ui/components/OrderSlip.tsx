@@ -1,0 +1,65 @@
+import { centavosToDisplay, type SlipModel } from '../../domain/index.ts';
+
+/** On-screen renderer of the slip model (Phase 2 adds text/image renderers). */
+export function OrderSlip({ slip }: { slip: SlipModel }) {
+  return (
+    <article className={`slip ${slip.voided ? 'is-voided' : ''}`} aria-label={slip.title}>
+      <header className="slip-head">
+        <h2 className="slip-business">{slip.businessName}</h2>
+        <p className="slip-title">{slip.title}</p>
+        <p className="slip-meta">
+          <span>{slip.dateTime}</span>
+          <span>#{slip.orderRef}</span>
+        </p>
+        <p className="slip-meta">{slip.staffName}</p>
+      </header>
+
+      {slip.voided && (
+        <p className="slip-void" role="note">
+          VOIDED{slip.voidReason ? `: ${slip.voidReason}` : ''}
+        </p>
+      )}
+
+      <ul className="slip-lines">
+        {slip.lines.map((l, i) => (
+          <li key={i}>
+            <div className="slip-row">
+              <span>{l.qty} × {l.name}</span>
+              <span className="amount">{centavosToDisplay(l.lineTotalCentavos)}</span>
+            </div>
+            {l.qty > 1 && <div className="slip-sub">@ {centavosToDisplay(l.unitPriceCentavos)}</div>}
+            {l.discount && (
+              <div className="slip-row slip-sub">
+                <span>{l.discount.label}</span>
+                <span className="amount">−{centavosToDisplay(l.discount.amountCentavos)}</span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <dl className="slip-totals">
+        {slip.discountCentavos > 0 && (
+          <>
+            <dt>Gross</dt>
+            <dd>{centavosToDisplay(slip.grossCentavos)}</dd>
+            <dt>Discount</dt>
+            <dd>−{centavosToDisplay(slip.discountCentavos)}</dd>
+          </>
+        )}
+        <dt className="due">Amount due</dt>
+        <dd className="due" data-testid="slip-amount-due">{centavosToDisplay(slip.netCentavos)}</dd>
+        {slip.cashCentavos !== undefined && slip.changeCentavos !== undefined && (
+          <>
+            <dt>Cash</dt>
+            <dd>{centavosToDisplay(slip.cashCentavos)}</dd>
+            <dt>Change</dt>
+            <dd data-testid="slip-change">{centavosToDisplay(slip.changeCentavos)}</dd>
+          </>
+        )}
+      </dl>
+
+      <footer className="slip-footer">{slip.footer}</footer>
+    </article>
+  );
+}

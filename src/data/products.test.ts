@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { ProductError } from '../domain/index.ts';
+import { addProduct, getProduct, listProducts, reorder, setProductActive, updateProduct } from './products.ts';
+import { freshDb, testDeps } from './testing/setup.ts';
+
+async function menu() {
+  const db = freshDb();
+  const deps = testDeps();
+  const pancit = await addProduct(db, { name: 'Pancit', priceCentavos: 12_000, category: 'Meals' }, deps);
+  const tea = await addProduct(db, { name: 'Iced tea', priceCentavos: 3500, category: 'Drinks' }, deps);
+  const rice = await addProduct(db, { name: 'Extra rice', priceCentavos: 1500 }, deps);
+  return { db, deps, pancit, tea, rice };
+}
+
+describe('products repository', () => {
+  it('adds products in menu order with timestamps and a default category', async () => {
+    const { db, pancit, tea, rice } = await menu();
+    expect(pancit).toMatchObject({ id: 'id-1', sortOrder: 0, active: true, createdAt: '2026-04-10T02:00:00.000Z' });
+    expect(tea.sortOrder).toBe(1);
+    expect(rice).toMatchObject({ sortOrder: 2, category: 'Other' });
+    expect((await listProducts(db)).map((p) => p.name)).toEqual(['Pancit', 'Iced tea', 'Extra rice']);
+  });
+
+  it('rejects invalid input and writes nothing', async () => {
+    const db = freshDb();
+    await expect(addProduct(db, { name: ' ', priceCentavos: 100 })).rejects.toThrow(ProductError);
+    await expect(addProduct(db, { name: 'X', priceCentavos: 1.5 })).rejects.toThrow();
+    expect(await listProducts(db, { includeHidden: true })).toEqual([]);
+  });
+
+  it('edits bump updatedAt; a no-op edit writes nothing', async () => {
+    const { db, deps, pancit } = await menu();
+    const edited = await updateProduct(db, pancit.id, { priceCentavos: 13_000 }, deps);
+    expect(edited.priceCentavos).toBe(13_000);
+    expect(edited.updatedAt > pancit.updatedAt).toBe(true);
+    const same = await updateProduct(db, pancit.id, { priceCentavos: 13_000 }, deps);
+    expect(same.updatedAt).toBe(edited.updatedAt);
+    expect(await getProduct(db, pancit.id)).toEqual(edited);
+  });
+
+  it('hiding keeps the product (never deleted) but removes it from the order grid', async () => {
+    const { db, deps, tea } = await menu();
+    await setProductActive(db, tea.id, false, deps);
+    expect((await listProducts(db)).map((p) => p.name)).toEqual(['Pancit', 'Extra rice']);
+    expect(await listProducts(db, { includeHidden: true })).toHaveLength(3);
+    await setProductActive(db, tea.id, true, deps);
+    expect(await listProducts(db)).toHaveLength(3);
+  });
+
+  it('fails clearly for unknown products', async () => {
+    await expect(updateProduct(freshDb(), 'nope', { name: 'X' })).rejects.toThrow(/not found/);
+  });
+
+  it('reorders and only rewrites moved products', async () => {
+    const { db, deps, pancit, tea, rice } = await menu();
+    const moved = await reorder(db, [rice.id, pancit.id, tea.id], deps);
+    expect(moved).toBe(3);
+    expect((await listProducts(db)).map((p) => p.name)).toEqual(['Extra rice', 'Pancit', 'Iced tea']);
+    expect(await reorder(db, [rice.id, pancit.id, tea.id], deps)).toBe(0);
+  });
+});

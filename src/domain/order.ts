@@ -161,6 +161,41 @@ export function voidOrder(order: Order, reason: string, now: string): Order {
   return { ...order, voided: true, voidReason: trimmed, voidedAt: now, updatedAt: now };
 }
 
+/** JSON with sorted keys and `undefined` dropped, for structural equality. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+const ORDER_MUTABLE = new Set<keyof Order>(['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt']);
+
+function withoutKeys<T extends object>(obj: T, keys: ReadonlySet<string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.has(k)));
+}
+
+/**
+ * Append-only rule (§4) as a predicate: may `after` replace `before`?
+ * Only void fields and printStatus may change; a void can't be undone or
+ * rewritten. Used by the data layer and by merge import.
+ */
+export function isAllowedOrderChange(before: Order, after: Order): boolean {
+  if (before.id !== after.id) return false;
+  if (canonical(withoutKeys(before, ORDER_MUTABLE)) !== canonical(withoutKeys(after, ORDER_MUTABLE))) return false;
+  if (before.voided) {
+    return after.voided && before.voidReason === after.voidReason && before.voidedAt === after.voidedAt;
+  }
+  return !after.voided || (!!after.voidReason?.trim() && after.voidedAt !== undefined);
+}
+
+/** Saved order items never change (only `updatedAt` may differ). */
+export function isAllowedItemChange(before: OrderItem, after: OrderItem): boolean {
+  const ignore = new Set(['updatedAt']);
+  return canonical(withoutKeys(before, ignore)) === canonical(withoutKeys(after, ignore));
+}
+
 /** The other allowed change (Phase 2 print queue). */
 export function setPrintStatus(order: Order, printStatus: Order['printStatus'], now: string): Order {
   if (order.printStatus === printStatus) return order;

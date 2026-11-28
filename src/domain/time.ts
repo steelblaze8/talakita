@@ -119,6 +119,22 @@ export function manilaDayStartUtc(dateKey: string): string {
   return new Date(Date.UTC(y, m - 1, d, -MANILA_UTC_OFFSET_HOURS)).toISOString();
 }
 
+/** Shifts a 'YYYY-MM-DD' key by whole days: addDays('2026-03-31', 1) → '2026-04-01'. */
+export function addDays(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Half-open UTC interval [start, end) covering a Manila day range, for index queries. */
+export function dayRangeToUtc(range: DayRange): { startUtc: string; endUtc: string } {
+  return { startUtc: manilaDayStartUtc(range.fromKey), endUtc: manilaDayStartUtc(addDays(range.toKey, 1)) };
+}
+
+/** Canonical ISO form (toISOString), so stored timestamps sort correctly as strings. */
+export function normalizeIso(value: string): string {
+  return toDate(value).toISOString();
+}
+
 /** Whole days between two timestamps (floor), for the backup reminder. */
 export function daysBetween(from: string | Date, to: string | Date): number {
   return Math.floor((toDate(to).getTime() - toDate(from).getTime()) / 86_400_000);

@@ -1,17 +1,27 @@
 import { defineConfig } from 'vitest/config';
 
+const ninety = { lines: 90, branches: 90, functions: 90, statements: 90 };
+
 // Kept separate from vite.config.ts so the PWA plugin never runs under test.
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     environment: 'node',
     passWithNoTests: true,
+    // Must load before Dexie is imported (Dexie captures indexedDB at import time).
+    setupFiles: ['fake-indexeddb/auto'],
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**/*.ts'],
-      exclude: ['src/domain/**/*.test.ts', 'src/domain/testing/**', 'src/domain/index.ts'],
+      include: ['src/domain/**/*.ts', 'src/data/**/*.ts'],
+      exclude: [
+        '**/*.test.ts',
+        '**/testing/**',
+        '**/index.ts',
+        'src/data/hooks.ts', // thin useLiveQuery wrappers, covered by E2E
+      ],
       reporter: ['text', 'html', 'cobertura'],
-      thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },
+      // HANDOFF §9.3 target is the domain; the data layer is held to the same bar.
+      thresholds: { 'src/domain/**/*.ts': ninety, 'src/data/**/*.ts': ninety },
     },
   },
 });

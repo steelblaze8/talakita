@@ -71,4 +71,62 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 
 ## D17 — Backup reminder and time helpers
 - Reminder shows when there's no valid `lastBackupAt` or it's **more than** 7 × 24 h old.
-- Day/quarter grouping always uses `Intl` with `Asia/Manila`. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.
+- Day/quarter grouping always uses `Intl` with `Asia/Manila`. Order lists by day use a half-open UTC range on the `createdAt` index (`dayRangeToUtc`).
+- Imported timestamps are normalised to `toISOString()` form so string-ordered index queries stay correct.
+
+## D18 — Data layer shape (M3)
+- `src/data/db.ts` defines Dexie schema v1. Indexed: `products(id, sortOrder, category)`, `orders(id, createdAt, deviceId, updatedAt)`, `orderItems(id, orderId)`, `meta(key)`. `settings` is one row under the out-of-line key `'settings'`. Booleans aren't indexed because IndexedDB can't index them.
+- Table properties use `declare` rather than `!`. With ES2022 class fields, `!` would reset Dexie's tables to `undefined` after `super()`.
+- Repositories are plain async functions that take the db plus optional `Deps { now, newId }`, so tests get a deterministic clock and ids. The UI uses `getDb()` (one lazily-opened shared db) and the `useLiveQuery` hooks in `src/data/hooks.ts`.
+- **deviceId** is created once in `meta` on first use (in a transaction, so two calls racing agree) and copied into settings at onboarding. `updateSettings` can never change it.
+- `getSettings` returns `null` before onboarding (`useSettings()` is then `undefined` = loading, `null` = not set up).
+
+## D19 — Append-only enforced in code, not only by convention
+- Domain `isAllowedOrderChange(before, after)`: only `voided`/`voidReason`/`voidedAt`/`printStatus`/`updatedAt` may differ; a void can't be undone or rewritten; a void needs a reason and `voidedAt`. `isAllowedItemChange`: saved items never change.
+- The orders repository exposes only `recordSale` (uses `add`, so an existing id is never overwritten), `voidOrderById` and `setOrderPrintStatus`, and checks every write with the guard. There is no delete function.
+- Merge import uses the same guard: a newer copy that edits a saved order's amounts or items is **rejected** (counted as "not applied" in the summary), not applied. An earlier merge rule just said "newer wins".
+- `importFile` reads local data, plans and writes in **one transaction**, so it all applies or none does. A bad file writes nothing, not even `lastImportAt`.
+- `markBackupDone` is separate from `exportBackup`, so a cancelled share doesn't count as a backup.
+
+## D21 — UI structure (M4)
+- **Router:** in-house hash router (`src/ui/router.ts`, about 30 lines, `useSyncExternalStore` on `hashchange`). This settles D2: no react-router dependency.
+- **Styling:** one global stylesheet with tokens and a few component classes. No CSS Modules for now; the screens are few and share most styles. Revisit if the stylesheet grows hard to manage.
+- `App` shows a blank splash while settings load, onboarding when settings are `null`, and otherwise the shell with a bottom nav. Nav tabs are added as screens are built: currently Order (a placeholder until M5) and Products.
+- No component unit tests (that would need jsdom + Testing Library). UI behaviour is covered by Playwright on both phone projects; business rules stay in the domain tests.
+
+## D22 — Onboarding details
+- Six steps: business name → staff/phone name → tax → main phone? → products → install. Settings are saved only on **Start selling** (`onboardingDone: true`, `taxBase: 'gross'`); products are saved as they're added, so they survive a reload mid-setup. Answers typed so far do not survive a reload; that's acceptable for a setup that takes under 2 minutes.
+- The device id is created when the user leaves the staff-name step (§6.1 step 2).
+- `navigator.storage.persist()` is requested on finish. The install step uses `beforeinstallprompt` when available, Safari "Share → Add to Home Screen" steps on iOS, and a generic browser-menu hint otherwise. M9 polishes this.
+- "Import menu" uses a new `importMenuFile` that takes **only products**, even if the user picks a full backup. A menu import never brings in another phone's sales.
+
+## D23 — Products screen
+- Products are grouped by category in menu order. Tap a product to edit inline (name, price, category, ↑/↓ move, hide/show).
+- ↑/↓ move a product within its own category (the swap is with the nearest product of the same category), so moves never jump across category groups.
+- The category field is free text with suggestions from existing categories. Renaming a category = editing each product's category.
+
+## D24 — File sharing and E2E strategy
+- `shareOrDownload` tries the Web Share API with files, then falls back to a download. The download link and blob URL are cleaned up after 30 s.
+- E2E: the **Android** project forces the download fallback. The **iPhone** project uses a fake share sheet, because that's the real path on iOS Safari and Playwright's WebKit can't save blob downloads. Two browser contexts act as two phones.
+
+## D25 — Cart and Senior/PWD marking (M5)
+- Cart logic is pure domain code (`src/domain/cart.ts`, tested). The UI keeps the cart in a React context above the order/checkout/products screens.
+- **The cart is saved to `sessionStorage`**, so a reload or an update tap mid-sale doesn't lose the order. It's cleared on Save. It is not kept across app restarts, so a stale cart doesn't greet the seller the next day.
+- **Marking is per unit.** Choosing Senior/PWD on "Pancit ×3" splits off "Pancit ×1 (Senior)" and leaves "Pancit ×2". The marked line has its own +/−. Choosing None merges it back. Grid taps and long-press "set quantity" only touch the unmarked units.
+- The same product at a different price (edited mid-order) becomes a separate line, so the price snapshot stays honest.
+- Beneficiary details are a list of optional people (type, name, ID) shown once something is marked. They're dropped when nothing is marked, so stray details never attach to an undiscounted sale.
+- Cash received is optional. If it's entered and is less than the amount due, Save is disabled with "Short by ₱X" (it matches the domain rule in `createOrder`).
+
+## D26 — Order screen interactions
+- Tap = +1 (a normal click, so keyboard Enter/Space work). Long-press (500 ms) opens "set quantity". Right-click and Android's context-menu gesture also open it; iOS gets the timer. Moving more than 10 px cancels a long press, so scrolling doesn't trigger it.
+- Category tabs appear only when there are 2+ categories. A horizontal swipe on the grid moves between categories (the grid uses `touch-action: pan-y` so vertical scrolling still works).
+- The sticky bottom bar (cart total → Checkout, Save, New order) sits just above the nav, where the thumb already is. A typical sale is 3 taps: product → bar → Save (E2E counts them).
+- After Save, the slip replaces checkout in history (`navigate(..., { replace: true })`), so Back doesn't reopen an emptied checkout.
+
+## D27 — Order slip model
+- `buildSlip()` (domain) produces one structured model: business, Manila date/time, staff, short order ref (last 6 hex of the id), lines with discount rows, totals, cash/change, void info and the **footer as a required field**. Renderers: `OrderSlip.tsx` (screen) and `slipToText()` (32-column text for 58 mm printers, Phase 2), with a snapshot test. An image renderer comes in Phase 2.
+- The footer text has one source: `SLIP_FOOTER` in `src/copy.ts`, used by the domain too. E2E banned-word checks allow exactly that sentence and nothing else.
+
+## D20 — Testing the data layer
+- Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
+- Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

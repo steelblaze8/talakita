@@ -1,8 +1,11 @@
 /**
  * Merge import (HANDOFF §5.6): upsert by id, later `updatedAt` wins.
  * Ties keep the local record, so re-importing the same file changes nothing.
+ * Orders and items also obey the append-only rule: a newer copy that changes
+ * anything other than void/print fields is rejected, not applied.
  */
 import type { BackupFile } from './backup.ts';
+import { isAllowedItemChange, isAllowedOrderChange } from './order.ts';
 import type { Order, OrderItem, Product } from './types.ts';
 
 export interface Versioned {
@@ -16,11 +19,17 @@ export interface MergePlan<T> {
   added: number;
   updated: number;
   skipped: number;
+  /** Newer copies that break the append-only rule; ignored. */
+  rejected: number;
 }
 
-export function mergeRecords<T extends Versioned>(local: readonly T[], incoming: readonly T[]): MergePlan<T> {
+export function mergeRecords<T extends Versioned>(
+  local: readonly T[],
+  incoming: readonly T[],
+  canReplace: (existing: T, incoming: T) => boolean = () => true,
+): MergePlan<T> {
   const byId = new Map(local.map((r) => [r.id, r]));
-  const plan: MergePlan<T> = { toPut: [], added: 0, updated: 0, skipped: 0 };
+  const plan: MergePlan<T> = { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 };
   // If a file lists the same id twice, the newest copy counts.
   const newestIncoming = new Map<string, T>();
   for (const r of incoming) {
@@ -32,11 +41,13 @@ export function mergeRecords<T extends Versioned>(local: readonly T[], incoming:
     if (!existing) {
       plan.toPut.push(r);
       plan.added += 1;
-    } else if (Date.parse(r.updatedAt) > Date.parse(existing.updatedAt)) {
+    } else if (Date.parse(r.updatedAt) <= Date.parse(existing.updatedAt)) {
+      plan.skipped += 1;
+    } else if (canReplace(existing, r)) {
       plan.toPut.push(r);
       plan.updated += 1;
     } else {
-      plan.skipped += 1;
+      plan.rejected += 1;
     }
   }
   return plan;
@@ -57,8 +68,8 @@ export interface ImportPlan {
 export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
   return {
     products: mergeRecords(local.products, backup.products),
-    orders: mergeRecords(local.orders, backup.orders),
-    orderItems: mergeRecords(local.orderItems, backup.orderItems),
+    orders: mergeRecords(local.orders, backup.orders, isAllowedOrderChange),
+    orderItems: mergeRecords(local.orderItems, backup.orderItems, isAllowedItemChange),
   };
 }
 
@@ -72,5 +83,7 @@ export function importSummaryText(plan: ImportPlan): string {
   const p = plan.products;
   const orders = `${o.added} new ${o.added === 1 ? 'order' : 'orders'}, ${o.updated} updated, ${o.skipped} skipped`;
   const products = p.added + p.updated > 0 ? `; products: ${p.added} new, ${p.updated} updated` : '';
-  return orders + products;
+  const rejected = o.rejected + plan.orderItems.rejected;
+  const rejectedText = rejected > 0 ? `; ${rejected} not applied (saved orders can't be edited)` : '';
+  return orders + products + rejectedText;
 }

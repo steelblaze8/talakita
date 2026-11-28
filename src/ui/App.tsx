@@ -1,28 +1,21 @@
-import { APP_NAME, CATEGORY_LABEL, TAGLINE } from '../copy.ts';
+import { useSettings } from '../data/index.ts';
+import { Onboarding } from './screens/Onboarding.tsx';
+import { Shell } from './Shell.tsx';
 import { UpdatePrompt } from './UpdatePrompt.tsx';
 
-// Milestone 1 placeholder screen. Replaced by onboarding + order screen in M4/M5.
-const manilaDate = new Intl.DateTimeFormat('en-PH', {
-  timeZone: 'Asia/Manila',
-  weekday: 'short',
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-});
-
 export function App() {
+  const settings = useSettings(); // undefined = loading, null = not set up yet
+
   return (
-    <main className="hello">
-      <h1>
-        Tala<span className="brand-kita">Kita</span>
-      </h1>
-      <p className="category">{CATEGORY_LABEL}</p>
-      <p>{TAGLINE}</p>
-      <p data-testid="today">Today: {manilaDate.format(new Date())}</p>
-      <p className="version">
-        {APP_NAME} v{__APP_VERSION__}
-      </p>
+    <>
+      {settings === undefined ? (
+        <div className="splash" aria-busy="true" />
+      ) : settings === null || !settings.onboardingDone ? (
+        <Onboarding />
+      ) : (
+        <Shell settings={settings} />
+      )}
       <UpdatePrompt />
-    </main>
+    </>
   );
 }

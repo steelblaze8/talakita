@@ -1,0 +1,206 @@
+/**
+ * Order screen (HANDOFF §6.2). Typical sale: tap item(s) → tap the total bar
+ * → tap Save on checkout. Tap = +1, long-press = set quantity.
+ */
+import { useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { addProduct, getDb, useProducts } from '../../data/index.ts';
+import {
+  MAX_CATEGORY_NAME,
+  MAX_PRODUCT_NAME,
+  cartGross,
+  cartUnits,
+  centavosToDisplay,
+  listCategories,
+  parsePesos,
+  unmarkedQtyOf,
+  type Product,
+  type Settings,
+} from '../../domain/index.ts';
+import { useCart } from '../cart/store.ts';
+import { QtyStepper } from '../components/QtyStepper.tsx';
+import { Sheet } from '../components/Sheet.tsx';
+import { usePress } from '../components/usePress.ts';
+import { errorMessage, formatManilaDate } from '../format.ts';
+import { ROUTES, navigate } from '../router.ts';
+
+function ProductButton({ product, inCart, onTap, onLongPress }: {
+  product: Product;
+  inCart: number;
+  onTap: () => void;
+  onLongPress: () => void;
+}) {
+  const press = usePress(onTap, onLongPress);
+  return (
+    <button type="button" className="product-tile" {...press}
+      aria-label={`${product.name}, ${centavosToDisplay(product.priceCentavos)}${inCart ? `, ${inCart} in order` : ''}`}
+      aria-description="Tap to add one. Long-press to set quantity.">
+      <span className="product-tile-name">{product.name}</span>
+      <span className="product-tile-price">{centavosToDisplay(product.priceCentavos)}</span>
+      {inCart > 0 && <span className="product-tile-badge" aria-hidden="true">{inCart}</span>}
+    </button>
+  );
+}
+
+function SetQtySheet({ product, initial, onClose }: { product: Product; initial: number; onClose: () => void }) {
+  const { dispatch } = useCart();
+  const [qty, setQty] = useState(initial || 1);
+  return (
+    <Sheet title={product.name} onClose={onClose}>
+      <form className="stack" onSubmit={(e) => {
+        e.preventDefault();
+        dispatch({ type: 'setProductQty', product, qty });
+        onClose();
+      }}>
+        <QtyStepper label="Quantity" value={qty} onChange={setQty} />
+        <div className="row">
+          <button type="button" className="secondary grow" onClick={onClose}>Cancel</button>
+          <button type="submit" className="grow">{qty === 0 ? 'Remove' : 'Set quantity'}</button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function CustomItemSheet({ categories, onClose }: { categories: string[]; onClose: () => void }) {
+  const id = useId();
+  const { dispatch } = useCart();
+  const [price, setPrice] = useState('');
+  const [name, setName] = useState('');
+  const [qty, setQty] = useState(1);
+  const [save, setSave] = useState(false);
+  const [category, setCategory] = useState(categories[0] ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const priceCentavos = parsePesos(price);
+    if (priceCentavos === null || priceCentavos === 0) return setError('Enter a price like 120 or 35.50.');
+    if (save && !name.trim()) return setError('Enter a name to save it to products.');
+    try {
+      if (save) {
+        const product = await addProduct(getDb(), { name, priceCentavos, category });
+        dispatch({ type: 'add', product, qty });
+      } else {
+        dispatch({ type: 'addCustom', input: { name, priceCentavos, qty } });
+      }
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <Sheet title="Custom item" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
+        <div className="field">
+          <label htmlFor={`${id}-price`}>Price (₱)</label>
+          <input id={`${id}-price`} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal"
+            placeholder="0.00" autoComplete="off" />
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-name`}>Name {save ? '' : '(optional)'}</label>
+          <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_PRODUCT_NAME}
+            placeholder="Custom item" autoComplete="off" />
+        </div>
+        <QtyStepper label="Quantity" value={qty} min={1} onChange={setQty} />
+        <label className="check">
+          <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+          Save to products
+        </label>
+        {save && (
+          <div className="field">
+            <label htmlFor={`${id}-category`}>Category</label>
+            <input id={`${id}-category`} value={category} onChange={(e) => setCategory(e.target.value)}
+              list={`${id}-cats`} maxLength={MAX_CATEGORY_NAME} autoComplete="off" />
+            <datalist id={`${id}-cats`}>{categories.map((c) => <option key={c} value={c} />)}</datalist>
+          </div>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row">
+          <button type="button" className="secondary grow" onClick={onClose}>Cancel</button>
+          <button type="submit" className="grow">Add to order</button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+const SWIPE_MIN_PX = 60;
+
+export function OrderScreen({ settings }: { settings: Settings }) {
+  const products = useProducts();
+  const { state, dispatch } = useCart();
+  const [category, setCategory] = useState<string | null>(null);
+  const [qtyFor, setQtyFor] = useState<Product | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
+  const list = products ?? [];
+  const categories = listCategories(list);
+  const current = category && categories.includes(category) ? category : (categories[0] ?? null);
+  const visible = categories.length > 1 ? list.filter((p) => p.category === current) : list;
+  const units = cartUnits(state.cart);
+  const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
+
+  const onSwipeEnd = (e: PointerEvent) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s || categories.length < 2 || current === null) return;
+    const dx = e.clientX - s.x;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(e.clientY - s.y) > Math.abs(dx) / 2) return;
+    const i = categories.indexOf(current) + (dx < 0 ? 1 : -1);
+    const next = categories[Math.min(categories.length - 1, Math.max(0, i))];
+    if (next) setCategory(next);
+  };
+
+  return (
+    <main className="screen order-screen">
+      <header className="screen-header">
+        <h1>{settings.businessName}</h1>
+        <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
+      </header>
+
+      {categories.length > 1 && (
+        <div className="tabs" role="tablist" aria-label="Categories">
+          {categories.map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={c === current} className="tab"
+              onClick={() => setCategory(c)}>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="product-grid" role={categories.length > 1 ? 'tabpanel' : undefined}
+        aria-label={current ?? 'Products'}
+        onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
+        onPointerUp={onSwipeEnd}>
+        {visible.map((p) => (
+          <ProductButton key={p.id} product={p} inCart={inCart(p)}
+            onTap={() => dispatch({ type: 'add', product: p })}
+            onLongPress={() => setQtyFor(p)} />
+        ))}
+        <button type="button" className="product-tile custom-tile" onClick={() => setCustomOpen(true)}>
+          + Custom item
+        </button>
+      </div>
+      {list.length === 0 && (
+        <p className="muted center">No products yet. Use “+ Custom item”, or add products in the Products tab.</p>
+      )}
+
+      <div className="cart-bar">
+        {units > 0 ? (
+          <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.checkout)}>
+            <span>{units} {units === 1 ? 'item' : 'items'} · <strong>{centavosToDisplay(cartGross(state.cart))}</strong></span>
+            <span>Checkout ›</span>
+          </button>
+        ) : (
+          <p className="cart-bar-empty">Tap a product to start an order</p>
+        )}
+      </div>
+
+      {qtyFor && <SetQtySheet product={qtyFor} initial={unmarkedQtyOf(state.cart, qtyFor.id)} onClose={() => setQtyFor(null)} />}
+      {customOpen && <CustomItemSheet categories={categories} onClose={() => setCustomOpen(false)} />}
+    </main>
+  );
+}

@@ -5,11 +5,13 @@ import {
   computeChange,
   computeOrder,
   createOrder,
+  isAllowedItemChange,
+  isAllowedOrderChange,
   setPrintStatus,
   voidOrder,
   type CartLine,
 } from './order.ts';
-import { makeOrder } from './testing/fixtures.ts';
+import { makeItem, makeOrder } from './testing/fixtures.ts';
 
 const line = (name: string, unit: number, qty: number, discountType: CartLine['discountType'] = 'none'): CartLine => ({
   productName: name,
@@ -177,6 +179,47 @@ describe('append-only changes', () => {
   it('cannot void twice', () => {
     const v = voidOrder(makeOrder(), 'dup', later);
     expect(() => voidOrder(v, 'again', later)).toThrow(/already/);
+  });
+
+  describe('isAllowedOrderChange', () => {
+    const o = makeOrder({ beneficiaries: [{ type: 'senior', name: 'Lola' }] });
+    const v = voidOrder(o, 'x', later);
+
+    it('allows void and print status changes', () => {
+      expect(isAllowedOrderChange(o, v)).toBe(true);
+      expect(isAllowedOrderChange(o, setPrintStatus(o, 'printed', later))).toBe(true);
+      expect(isAllowedOrderChange(v, setPrintStatus(v, 'printed', later))).toBe(true);
+      expect(isAllowedOrderChange(o, { ...o, updatedAt: later })).toBe(true);
+    });
+
+    it('ignores key order and missing optional fields', () => {
+      const reordered = Object.fromEntries(Object.entries(o).reverse()) as typeof o;
+      expect(isAllowedOrderChange(o, reordered)).toBe(true);
+    });
+
+    it.each([
+      ['amounts', { netCentavos: 1 }],
+      ['staff', { staffName: 'someone else' }],
+      ['created time', { createdAt: later }],
+      ['beneficiaries', { beneficiaries: [{ type: 'pwd' as const }] }],
+      ['cash received', { cashReceivedCentavos: 50_000 }],
+    ])('rejects changing %s', (_l, patch) => {
+      expect(isAllowedOrderChange(o, { ...o, ...patch })).toBe(false);
+    });
+
+    it('rejects a different id, un-voiding, rewriting a void, and voids without reason', () => {
+      expect(isAllowedOrderChange(o, { ...o, id: 'other' })).toBe(false);
+      expect(isAllowedOrderChange(v, { ...v, voided: false })).toBe(false);
+      expect(isAllowedOrderChange(v, { ...v, voidReason: 'changed' })).toBe(false);
+      expect(isAllowedOrderChange(o, { ...o, voided: true, voidedAt: later })).toBe(false);
+      expect(isAllowedOrderChange(o, { ...o, voided: true, voidReason: 'x' })).toBe(false);
+    });
+  });
+
+  it('order items never change except updatedAt', () => {
+    const it1 = makeItem();
+    expect(isAllowedItemChange(it1, { ...it1, updatedAt: later })).toBe(true);
+    expect(isAllowedItemChange(it1, { ...it1, qty: 2 })).toBe(false);
   });
 
   it('print status change bumps updatedAt; same status is a no-op', () => {

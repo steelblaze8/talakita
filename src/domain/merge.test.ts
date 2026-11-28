@@ -31,6 +31,8 @@ function importInto(phone: LocalData, fileText: string): { phone: LocalData; pla
   return { phone: apply(phone, plan), plan };
 }
 
+const emptyBackup = () => buildBackup({ deviceId: 'd', staffName: 's', products: [] }, '2026-04-10T00:00:00.000Z');
+
 const net = (d: LocalData): number => d.orders.filter((o) => !o.voided).reduce((s, o) => s + o.netCentavos, 0);
 
 describe('mergeRecords', () => {
@@ -146,14 +148,36 @@ describe('two-phone merge scenarios (§5.6)', () => {
 });
 
 describe('importSummaryText', () => {
-  const plan = (o: [number, number, number], p: [number, number] = [0, 0]) => ({
-    orders: { toPut: [], added: o[0], updated: o[1], skipped: o[2] },
-    products: { toPut: [], added: p[0], updated: p[1], skipped: 0 },
-    orderItems: { toPut: [], added: 0, updated: 0, skipped: 0 },
+  const plan = (o: [number, number, number], p: [number, number] = [0, 0], rejected = 0) => ({
+    orders: { toPut: [], added: o[0], updated: o[1], skipped: o[2], rejected },
+    products: { toPut: [], added: p[0], updated: p[1], skipped: 0, rejected: 0 },
+    orderItems: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
   });
 
   it('pluralises and only mentions products when they changed', () => {
     expect(importSummaryText(plan([1, 0, 0]))).toBe('1 new order, 0 updated, 0 skipped');
     expect(importSummaryText(plan([3, 1, 5], [2, 1]))).toBe('3 new orders, 1 updated, 5 skipped; products: 2 new, 1 updated');
+  });
+
+  it('mentions rejected edits', () => {
+    expect(importSummaryText(plan([0, 0, 0], [0, 0], 2))).toBe(
+      "0 new orders, 0 updated, 0 skipped; 2 not applied (saved orders can't be edited)",
+    );
+  });
+});
+
+describe('append-only during merge', () => {
+  it('a newer copy that edits amounts is rejected, not applied', () => {
+    const o = makeOrder({ id: 'o1' });
+    const tampered = { ...o, netCentavos: 1, updatedAt: '2026-05-01T00:00:00.000Z' };
+    const p = planImport({ products: [], orders: [o], orderItems: [] }, { ...emptyBackup(), orders: [tampered] });
+    expect(p.orders).toMatchObject({ rejected: 1, updated: 0, toPut: [] });
+  });
+
+  it('a newer copy of an item that edits it is rejected', () => {
+    const it1 = makeItem({ id: 'i1' });
+    const changed = { ...it1, qty: 5, updatedAt: '2026-05-01T00:00:00.000Z' };
+    const p = planImport({ products: [], orders: [], orderItems: [it1] }, { ...emptyBackup(), orderItems: [changed] });
+    expect(p.orderItems).toMatchObject({ rejected: 1 });
   });
 });

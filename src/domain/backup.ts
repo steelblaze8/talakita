@@ -4,7 +4,7 @@
  * library to keep the bundle small.
  */
 import { SCHEMA_VERSION } from './schema.ts';
-import { manilaStamp } from './time.ts';
+import { manilaStamp, normalizeIso } from './time.ts';
 import type { Beneficiary, Order, OrderItem, Product, Settings } from './types.ts';
 
 export const BACKUP_APP_ID = 'TalaKita';
@@ -186,6 +186,11 @@ function checkList<T>(raw: Obj, key: string, guard: (v: unknown) => v is T): T[]
   return bad === -1 ? (list as T[]) : `${key} #${bad + 1} is not valid`;
 }
 
+/** Canonical ISO timestamps so imported rows sort and range-query like local ones. */
+function normalizeTimes<T extends { createdAt: string; updatedAt: string }>(r: T): T {
+  return { ...r, createdAt: normalizeIso(r.createdAt), updatedAt: normalizeIso(r.updatedAt) };
+}
+
 /** Parses and validates file text. Migrates older versions; rejects newer ones. */
 export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): ParseResult {
   let raw: unknown;
@@ -233,9 +238,12 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
       exportedAt: isStr(migrated.exportedAt) ? migrated.exportedAt : '',
       deviceId: isStr(migrated.deviceId) ? migrated.deviceId : '',
       staffName: isStr(migrated.staffName) ? migrated.staffName : '',
-      products: products as Product[],
-      orders: orders as Order[],
-      orderItems: orderItems as OrderItem[],
+      products: (products as Product[]).map(normalizeTimes),
+      orders: (orders as Order[]).map((o) => ({
+        ...normalizeTimes(o),
+        ...(o.voidedAt !== undefined ? { voidedAt: normalizeIso(o.voidedAt) } : {}),
+      })),
+      orderItems: (orderItems as OrderItem[]).map(normalizeTimes),
       ...(isSettings(migrated.settings) ? { settings: migrated.settings } : {}),
     },
   };

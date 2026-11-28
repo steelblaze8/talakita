@@ -1,18 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { expectNoBannedWords } from './support.ts';
 
-test.describe('scaffold smoke', () => {
-  test('loads the app with name, category and today’s date', async ({ page }) => {
+test.describe('app shell smoke', () => {
+  test('first load shows the brand and setup step 1', async ({ page }) => {
     await page.goto('./');
     await expect(page.getByRole('heading', { name: 'TalaKita' })).toBeVisible();
     await expect(page.getByText('Sales Tracker')).toBeVisible();
-    await expect(page.getByTestId('today')).toContainText('Today:');
-  });
-
-  test('UI never contains banned words', async ({ page }) => {
-    await page.goto('./');
-    const text = await page.locator('body').innerText();
-    expect(text).not.toMatch(/\bPOS\b/);
-    expect(text).not.toMatch(/receipt|resibo|invoice|cash register/i);
+    await expect(page.getByText('Step 1 of 6')).toBeVisible();
+    await expectNoBannedWords(page);
   });
 
   test('serves a web app manifest', async ({ page, request }) => {
