@@ -161,6 +161,15 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 ## D32 — Lint: `_`-prefixed unused variables are allowed
 - `@typescript-eslint/no-unused-vars` ignores names starting with `_` (e.g. dropping a key while destructuring in tests).
 
+## D33 — PWA polish (M9)
+- **Settings → Home screen:** the same install help as setup. On iPhone it adds a plain warning that Safari may delete data of sites not opened for a while, and that installed apps are kept.
+- **Settings → Storage:** shows whether `navigator.storage.persisted()` is granted. If not, a "Protect my data" button asks again. If the browser can't promise anything, it says to keep backups.
+- **Settings → App:** the version (from package.json) and **Check for update**. That calls `registration.update()` on the registration `UpdatePrompt` remembers and reports found / latest / offline / unavailable. A found update raises the existing "New version available — Tap to refresh" banner. Nothing reloads automatically, and the session-stored cart (D25) survives the tap.
+- **Offline E2E** (§9.2): after the first load the phone goes offline, records two sales, and the totals are right.
+  - **Chromium:** also reloads while offline. The shell comes from the service-worker cache and the data from IndexedDB.
+  - **WebKit:** skips the offline reload (Playwright's WebKit doesn't reliably serve from the SW cache, D8). It goes back online and reloads to prove nothing was lost.
+- The update banner itself isn't E2E-tested: making a "new" service worker appear mid-test would need a second build. It's a thin wrapper around vite-plugin-pwa's `needRefresh`.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.
