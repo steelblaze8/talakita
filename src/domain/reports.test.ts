@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { needsBackupReminder } from './reminders.ts';
+import { dailySummary, seniorPwdLog, summarizeSales } from './reports.ts';
+import { makeItem, makeOrder } from './testing/fixtures.ts';
+
+const day = '2026-04-10';
+const at = (hhmmManila: string): string => {
+  const [h, m] = hhmmManila.split(':').map(Number) as [number, number];
+  return new Date(Date.UTC(2026, 3, 10, h - 8, m)).toISOString();
+};
+
+describe('dailySummary (§6.6)', () => {
+  const orders = [
+    makeOrder({ id: 'a1', deviceId: 'dev-a', staffName: "Ana's phone", createdAt: at('08:00'), grossCentavos: 19_000, discountCentavos: 2400, netCentavos: 16_600 }),
+    makeOrder({ id: 'a2', deviceId: 'dev-a', staffName: "Ana's phone", createdAt: at('12:00'), grossCentavos: 5000, netCentavos: 5000 }),
+    makeOrder({ id: 'b1', deviceId: 'dev-b', staffName: "Ben's phone", createdAt: at('13:00'), grossCentavos: 7000, netCentavos: 7000 }),
+    makeOrder({ id: 'v1', deviceId: 'dev-b', staffName: "Ben's phone", createdAt: at('14:00'), grossCentavos: 3500, netCentavos: 3500, voided: true }),
+    // Manila 00:30 on Apr 11 — not today
+    makeOrder({ id: 'x1', createdAt: '2026-04-10T16:30:00Z', grossCentavos: 99_900, netCentavos: 99_900 }),
+  ];
+
+  it('totals exclude voided orders, which are reported separately', () => {
+    expect(dailySummary(orders, day)).toMatchObject({
+      range: { fromKey: day, toKey: day },
+      orderCount: 3,
+      grossCentavos: 31_000,
+      discountCentavos: 2400,
+      netCentavos: 28_600,
+      voidedCount: 1,
+      voidedNetCentavos: 3500,
+    });
+  });
+
+  it('breaks down per phone, sorted by name', () => {
+    expect(dailySummary(orders, day).byStaff).toEqual([
+      { deviceId: 'dev-a', staffName: "Ana's phone", orderCount: 2, grossCentavos: 24_000, discountCentavos: 2400, netCentavos: 21_600 },
+      { deviceId: 'dev-b', staffName: "Ben's phone", orderCount: 1, grossCentavos: 7000, discountCentavos: 0, netCentavos: 7000 },
+    ]);
+  });
+
+  it('labels a phone with its latest staff name after a rename', () => {
+    const renamed = [
+      makeOrder({ deviceId: 'dev-a', staffName: 'Old name', createdAt: at('08:00') }),
+      makeOrder({ deviceId: 'dev-a', staffName: 'New name', createdAt: at('09:00') }),
+      makeOrder({ deviceId: 'dev-a', staffName: 'Old name', createdAt: at('07:00') }),
+    ];
+    expect(dailySummary(renamed, day).byStaff).toMatchObject([{ staffName: 'New name', orderCount: 3 }]);
+  });
+
+  it('an empty day is all zeros', () => {
+    expect(summarizeSales([], { fromKey: day, toKey: day })).toMatchObject({
+      orderCount: 0,
+      netCentavos: 0,
+      voidedCount: 0,
+      byStaff: [],
+    });
+  });
+});
+
+describe('seniorPwdLog', () => {
+  const range = { fromKey: day, toKey: day };
+  const withSenior = makeOrder({
+    id: 'o-s',
+    createdAt: at('12:00'),
+    beneficiaries: [{ type: 'senior', name: 'Lola Nena', idNumber: 'SC-1' }],
+  });
+  const plain = makeOrder({ id: 'o-p', createdAt: at('09:00') });
+  const twoPeople = makeOrder({
+    id: 'o-2',
+    createdAt: at('10:00'),
+    beneficiaries: [{ type: 'senior', name: 'A' }, { type: 'pwd', idNumber: 'PWD-9' }],
+  });
+  const voidedSenior = makeOrder({ id: 'o-v', createdAt: at('11:00'), voided: true });
+  const items = [
+    makeItem({ orderId: 'o-s', productName: 'Pancit', qty: 1, lineTotalCentavos: 12_000, discountType: 'senior', discountCentavos: 2400 }),
+    makeItem({ orderId: 'o-s', productName: 'Iced tea', qty: 2, lineTotalCentavos: 7000 }),
+    makeItem({ orderId: 'o-p', productName: 'Lomi', lineTotalCentavos: 9000 }),
+    makeItem({ orderId: 'o-2', productName: 'Meal A', lineTotalCentavos: 9500, discountType: 'senior', discountCentavos: 1900 }),
+    makeItem({ orderId: 'o-2', productName: 'Meal B', lineTotalCentavos: 8500, discountType: 'pwd', discountCentavos: 1700 }),
+    makeItem({ orderId: 'o-v', productName: 'Meal', lineTotalCentavos: 9500, discountType: 'senior', discountCentavos: 1900 }),
+  ];
+
+  it('is empty when no order in the period has a discounted line', () => {
+    expect(seniorPwdLog([plain], items, range)).toEqual([]);
+    expect(seniorPwdLog([withSenior], items, { fromKey: '2026-04-11', toKey: '2026-04-11' })).toEqual([]);
+  });
+
+  it('lists only discounted lines, oldest first, excluding voided orders', () => {
+    const rows = seniorPwdLog([withSenior, plain, twoPeople, voidedSenior], items, range);
+    expect(rows.map((r) => r.orderId)).toEqual(['o-2', 'o-s']);
+    expect(rows[1]).toEqual({
+      orderId: 'o-s',
+      createdAt: withSenior.createdAt,
+      types: ['senior'],
+      names: ['Lola Nena'],
+      idNumbers: ['SC-1'],
+      items: ['Pancit ×1'],
+      discountedGrossCentavos: 12_000,
+      discountCentavos: 2400,
+      netCentavos: 9600,
+    });
+    expect(rows[0]).toMatchObject({ types: ['pwd', 'senior'], names: ['A'], idNumbers: ['PWD-9'], discountCentavos: 3600 });
+  });
+
+  it('handles an order with no items at all', () => {
+    expect(seniorPwdLog([makeOrder({ createdAt: at('10:00') })], [], range)).toEqual([]);
+  });
+});
+
+describe('needsBackupReminder (§6.9)', () => {
+  const now = '2026-04-10T10:00:00.000Z';
+  it('reminds when never backed up or the value is unreadable', () => {
+    expect(needsBackupReminder(undefined, now)).toBe(true);
+    expect(needsBackupReminder('', now)).toBe(true);
+    expect(needsBackupReminder('garbage', now)).toBe(true);
+  });
+
+  it('reminds only after more than 7 days', () => {
+    expect(needsBackupReminder('2026-04-03T10:00:00.000Z', now)).toBe(false); // exactly 7 days
+    expect(needsBackupReminder('2026-04-03T09:59:59.000Z', now)).toBe(true);
+    expect(needsBackupReminder('2026-04-09T10:00:00.000Z', now)).toBe(false);
+  });
+});

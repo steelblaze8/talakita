@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import {
+  backupFilename,
+  buildBackup,
+  isOrder,
+  isOrderItem,
+  isProduct,
+  isSettings,
+  migrateBackup,
+  parseBackup,
+  slugify,
+  type BackupMigration,
+} from './backup.ts';
+import { SCHEMA_VERSION } from './schema.ts';
+import { makeItem, makeOrder, makeProduct } from './testing/fixtures.ts';
+import type { Settings } from './types.ts';
+
+const settings: Settings = {
+  businessName: "Aling Nena's Carinderia",
+  staffName: "Ana's phone",
+  deviceId: 'dev-a',
+  taxRegime: 'percentage3',
+  taxBase: 'gross',
+  menuOwner: true,
+  onboardingDone: true,
+};
+
+const full = () =>
+  buildBackup(
+    {
+      deviceId: 'dev-a',
+      staffName: "Ana's phone",
+      products: [makeProduct()],
+      orders: [makeOrder({ beneficiaries: [{ type: 'senior', name: 'Lola', idNumber: 'SC-123' }] })],
+      orderItems: [makeItem()],
+      settings,
+    },
+    '2026-04-10T10:00:00.000Z',
+  );
+
+describe('buildBackup', () => {
+  it('has the §7.2 envelope and includes beneficiaries', () => {
+    const b = full();
+    expect(b).toMatchObject({
+      app: 'TalaKita',
+      kind: 'backup',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: '2026-04-10T10:00:00.000Z',
+      deviceId: 'dev-a',
+      staffName: "Ana's phone",
+      settings,
+    });
+    expect(b.orders[0]!.beneficiaries[0]).toEqual({ type: 'senior', name: 'Lola', idNumber: 'SC-123' });
+  });
+
+  it('a menu file carries products only', () => {
+    const m = buildBackup(
+      { deviceId: 'd', staffName: 's', products: [makeProduct()], orders: [makeOrder()], settings },
+      '2026-04-10T10:00:00Z',
+      'menu',
+    );
+    expect(m).toMatchObject({ kind: 'menu', orders: [], orderItems: [] });
+    expect(m).not.toHaveProperty('settings');
+  });
+
+  it('tolerates missing orders/items', () => {
+    expect(buildBackup({ deviceId: 'd', staffName: 's', products: [] }, 'x')).toMatchObject({
+      orders: [],
+      orderItems: [],
+    });
+  });
+});
+
+describe('filenames', () => {
+  it('talakita-backup-<staff>-<YYYYMMDD-HHmm>.json in Manila time', () => {
+    expect(backupFilename("Ana's phone", '2026-11-28T15:34:00Z')).toBe('talakita-backup-anas-phone-20261128-2334.json');
+    expect(backupFilename('Main', '2026-11-28T15:34:00Z', 'menu')).toBe('talakita-menu-main-20261128-2334.json');
+  });
+
+  it('slugify strips accents and falls back when empty', () => {
+    expect(slugify('Niño’s  Phone!')).toBe('ninos-phone');
+    expect(slugify('***')).toBe('phone');
+  });
+});
+
+describe('parseBackup', () => {
+  it('round-trips a full backup', () => {
+    const b = full();
+    expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
+  });
+
+  it('treats a missing kind as a full backup and missing lists as empty', () => {
+    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }));
+    expect(r).toMatchObject({ ok: true, backup: { kind: 'backup', products: [], orders: [], exportedAt: '' } });
+  });
+
+  it.each([
+    ['not JSON', '{oops', /not valid JSON/],
+    ['another app', JSON.stringify({ app: 'Other', schemaVersion: 1 }), /not a TalaKita backup/],
+    ['an array', '[]', /not a TalaKita backup/],
+    ['missing version', JSON.stringify({ app: 'TalaKita' }), /unknown format/],
+    ['version 0', JSON.stringify({ app: 'TalaKita', schemaVersion: 0 }), /unknown format/],
+    ['newer version', JSON.stringify({ app: 'TalaKita', schemaVersion: SCHEMA_VERSION + 1 }), /Update TalaKita first/],
+    ['bad kind', JSON.stringify({ app: 'TalaKita', schemaVersion: 1, kind: 'x' }), /Unknown backup kind/],
+    ['list not array', JSON.stringify({ app: 'TalaKita', schemaVersion: 1, orders: {} }), /"orders" must be a list/],
+    [
+      'damaged order',
+      JSON.stringify({ app: 'TalaKita', schemaVersion: 1, orders: [{ ...makeOrder(), grossCentavos: 1.5 }] }),
+      /orders #1 is not valid/,
+    ],
+    [
+      'damaged settings',
+      JSON.stringify({ app: 'TalaKita', schemaVersion: 1, settings: { ...settings, taxBase: 'x' } }),
+      /settings are not valid/,
+    ],
+  ])('rejects %s', (_label, text, message) => {
+    const r = parseBackup(text);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(message);
+  });
+
+  it('migrates an older backup forward (simulated v2 app reading a v1 file)', () => {
+    // No real migrations exist yet; prove the runner with an injected one.
+    const v1 = { app: 'TalaKita', schemaVersion: 1, products: [{ ...makeProduct(), category: undefined }] };
+    const addCategory: BackupMigration = (raw) => ({
+      ...raw,
+      products: (raw.products as object[]).map((p) => ({ ...p, category: 'Uncategorized' })),
+    });
+    const migrated = migrateBackup(v1, 2, { 1: addCategory });
+    expect(migrated.schemaVersion).toBe(2);
+    expect((migrated.products as { category: string }[])[0]!.category).toBe('Uncategorized');
+  });
+
+  it('reports a missing migration step instead of importing half-upgraded data', () => {
+    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), 2);
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 1/) });
+  });
+});
+
+describe('record guards', () => {
+  it('accept valid records', () => {
+    expect(isProduct(makeProduct())).toBe(true);
+    expect(isOrder(makeOrder({ cashReceivedCentavos: 500, voided: true, voidReason: 'x', voidedAt: '2026-01-01T00:00:00Z' }))).toBe(true);
+    expect(isOrderItem(makeItem({ productId: 'p1' }))).toBe(true);
+    expect(isSettings(settings)).toBe(true);
+  });
+
+  it.each([
+    ['product negative price', () => isProduct({ ...makeProduct(), priceCentavos: -1 })],
+    ['product empty id', () => isProduct({ ...makeProduct(), id: '' })],
+    ['product bad date', () => isProduct({ ...makeProduct(), updatedAt: 'yesterday' })],
+    ['order bad beneficiary', () => isOrder({ ...makeOrder(), beneficiaries: [{ type: 'kid' }] })],
+    ['order bad print status', () => isOrder({ ...makeOrder(), printStatus: 'maybe' })],
+    ['order fractional cash', () => isOrder({ ...makeOrder(), cashReceivedCentavos: 1.5 })],
+    ['item qty 0', () => isOrderItem({ ...makeItem(), qty: 0 })],
+    ['item bad discount type', () => isOrderItem({ ...makeItem(), discountType: 'vip' })],
+    ['settings null', () => isSettings(null)],
+  ])('reject %s', (_label, check) => {
+    expect(check()).toBe(false);
+  });
+});

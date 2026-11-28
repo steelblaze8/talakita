@@ -1,0 +1,130 @@
+/**
+ * CSV export (HANDOFF §7.1): UTF-8 with BOM, comma-separated, RFC 4180
+ * quoting, CRLF line endings, pesos with 2 decimals, Manila 'YYYY-MM-DD HH:mm'.
+ */
+import { centavosToPlain } from './money.ts';
+import { ordersInRange, type SeniorPwdLogRow } from './reports.ts';
+import { manilaDateTime, type DayRange } from './time.ts';
+import type { Order, OrderItem } from './types.ts';
+
+export const CSV_BOM = '﻿';
+
+export type CsvCell = string | number | boolean;
+
+/** Quotes a cell when it contains a comma, quote, CR or LF; doubles quotes. */
+export function csvCell(value: CsvCell): string {
+  const s = typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function toCsv(header: readonly string[], rows: readonly (readonly CsvCell[])[]): string {
+  const lines = [header, ...rows].map((r) => r.map(csvCell).join(','));
+  return `${CSV_BOM}${lines.join('\r\n')}\r\n`;
+}
+
+export type CsvKind = 'sales' | 'orders' | 'senior-pwd-log';
+
+/** '2026-04-01' for one day, '2026-04-01_to_2026-04-30' otherwise. */
+export function rangeSlug(range: DayRange): string {
+  return range.fromKey === range.toKey ? range.fromKey : `${range.fromKey}_to_${range.toKey}`;
+}
+
+/** talakita-<kind>-<range>.csv; pass quarterSlug() output for a quarter. */
+export function csvFilename(kind: CsvKind, rangeLabel: string): string {
+  return `talakita-${kind}-${rangeLabel}.csv`;
+}
+
+const byCreated = (a: Order, b: Order): number => a.createdAt.localeCompare(b.createdAt);
+
+export const SALES_HEADER = [
+  'order_id',
+  'date',
+  'staff',
+  'product',
+  'unit_price',
+  'qty',
+  'line_total',
+  'discount_type',
+  'discount',
+  'voided',
+  'void_reason',
+] as const;
+
+/** One row per line item, order columns repeated. Voided orders included and flagged. */
+export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], range: DayRange): string {
+  const itemsByOrder = new Map<string, OrderItem[]>();
+  for (const it of items) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
+  const rows = ordersInRange(orders, range)
+    .sort(byCreated)
+    .flatMap((o) =>
+      (itemsByOrder.get(o.id) ?? []).map((it): CsvCell[] => [
+        o.id,
+        manilaDateTime(o.createdAt),
+        o.staffName,
+        it.productName,
+        centavosToPlain(it.unitPriceCentavos),
+        it.qty,
+        centavosToPlain(it.lineTotalCentavos),
+        it.discountType,
+        centavosToPlain(it.discountCentavos),
+        o.voided,
+        o.voidReason ?? '',
+      ]),
+    );
+  return toCsv(SALES_HEADER, rows);
+}
+
+export const ORDERS_HEADER = [
+  'order_id',
+  'date',
+  'staff',
+  'gross',
+  'discount',
+  'net',
+  'voided',
+  'void_reason',
+] as const;
+
+export function ordersCsv(orders: readonly Order[], range: DayRange): string {
+  const rows = ordersInRange(orders, range)
+    .sort(byCreated)
+    .map((o): CsvCell[] => [
+      o.id,
+      manilaDateTime(o.createdAt),
+      o.staffName,
+      centavosToPlain(o.grossCentavos),
+      centavosToPlain(o.discountCentavos),
+      centavosToPlain(o.netCentavos),
+      o.voided,
+      o.voidReason ?? '',
+    ]);
+  return toCsv(ORDERS_HEADER, rows);
+}
+
+export const SENIOR_PWD_HEADER = [
+  'date',
+  'type',
+  'name',
+  'id_number',
+  'discounted_items',
+  'discounted_gross',
+  'discount',
+  'net',
+] as const;
+
+/** Only produced when the user explicitly asks for it (personal data). */
+export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[]): string {
+  return toCsv(
+    SENIOR_PWD_HEADER,
+    rows.map((r): CsvCell[] => [
+      manilaDateTime(r.createdAt),
+      r.types.join('; '),
+      r.names.join('; '),
+      r.idNumbers.join('; '),
+      r.items.join('; '),
+      centavosToPlain(r.discountedGrossCentavos),
+      centavosToPlain(r.discountCentavos),
+      centavosToPlain(r.netCentavos),
+    ]),
+  );
+}

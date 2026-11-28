@@ -1,0 +1,76 @@
+/**
+ * Merge import (HANDOFF §5.6): upsert by id, later `updatedAt` wins.
+ * Ties keep the local record, so re-importing the same file changes nothing.
+ */
+import type { BackupFile } from './backup.ts';
+import type { Order, OrderItem, Product } from './types.ts';
+
+export interface Versioned {
+  id: string;
+  updatedAt: string;
+}
+
+export interface MergePlan<T> {
+  /** Records the data layer should put (insert or replace). */
+  toPut: T[];
+  added: number;
+  updated: number;
+  skipped: number;
+}
+
+export function mergeRecords<T extends Versioned>(local: readonly T[], incoming: readonly T[]): MergePlan<T> {
+  const byId = new Map(local.map((r) => [r.id, r]));
+  const plan: MergePlan<T> = { toPut: [], added: 0, updated: 0, skipped: 0 };
+  // If a file lists the same id twice, the newest copy counts.
+  const newestIncoming = new Map<string, T>();
+  for (const r of incoming) {
+    const seen = newestIncoming.get(r.id);
+    if (!seen || Date.parse(r.updatedAt) > Date.parse(seen.updatedAt)) newestIncoming.set(r.id, r);
+  }
+  for (const r of newestIncoming.values()) {
+    const existing = byId.get(r.id);
+    if (!existing) {
+      plan.toPut.push(r);
+      plan.added += 1;
+    } else if (Date.parse(r.updatedAt) > Date.parse(existing.updatedAt)) {
+      plan.toPut.push(r);
+      plan.updated += 1;
+    } else {
+      plan.skipped += 1;
+    }
+  }
+  return plan;
+}
+
+export interface LocalData {
+  products: readonly Product[];
+  orders: readonly Order[];
+  orderItems: readonly OrderItem[];
+}
+
+export interface ImportPlan {
+  products: MergePlan<Product>;
+  orders: MergePlan<Order>;
+  orderItems: MergePlan<OrderItem>;
+}
+
+export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
+  return {
+    products: mergeRecords(local.products, backup.products),
+    orders: mergeRecords(local.orders, backup.orders),
+    orderItems: mergeRecords(local.orderItems, backup.orderItems),
+  };
+}
+
+export function importChangesAnything(plan: ImportPlan): boolean {
+  return plan.products.toPut.length + plan.orders.toPut.length + plan.orderItems.toPut.length > 0;
+}
+
+/** "3 new orders, 1 updated, 5 skipped" — orders are what the seller cares about. */
+export function importSummaryText(plan: ImportPlan): string {
+  const o = plan.orders;
+  const p = plan.products;
+  const orders = `${o.added} new ${o.added === 1 ? 'order' : 'orders'}, ${o.updated} updated, ${o.skipped} skipped`;
+  const products = p.added + p.updated > 0 ? `; products: ${p.added} new, ${p.updated} updated` : '';
+  return orders + products;
+}
