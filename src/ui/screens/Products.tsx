@@ -1,9 +1,16 @@
 /** Products management (HANDOFF §6.7): add, edit, hide/show, reorder, share/import menu. */
 import { useState } from 'react';
 import { addProduct, getDb, reorder, setProductActive, updateProduct, useProducts, useSettings } from '../../data/index.ts';
-import { centavosToDisplay, listCategories, type Product } from '../../domain/index.ts';
+import { centavosToDisplay, listCategories, priceRange, type Product } from '../../domain/index.ts';
 import { ImportMenuButton, ShareMenuButton } from '../components/MenuTransfer.tsx';
+import { OptionGroupsEditor } from '../components/OptionGroupsEditor.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
+
+/** "₱89.00" or "₱89.00 – ₱129.00" for products with options. */
+function priceText(p: Product): string {
+  const { min, max } = priceRange(p);
+  return min === max ? centavosToDisplay(min) : `${centavosToDisplay(min)} – ${centavosToDisplay(max)}`;
+}
 
 /** New global order after moving `id` one step up/down within its own category. */
 function moveWithinCategory(products: readonly Product[], id: string, dir: -1 | 1): string[] | null {
@@ -37,6 +44,7 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
             }}
             onCancel={() => onEdit(null)}
           />
+          <OptionGroupsEditor product={p} />
           <div className="row">
             <button type="button" className="secondary grow" disabled={!up} onClick={() => up && void reorder(db, up)}
               aria-label={`Move ${p.name} up`}>
@@ -63,7 +71,7 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
           {p.name}
           {!p.active && <span className="tag">Hidden</span>}
         </span>
-        <span className="amount">{centavosToDisplay(p.priceCentavos)}</span>
+        <span className="amount">{priceText(p)}</span>
       </button>
     </li>
   );

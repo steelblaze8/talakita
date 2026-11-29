@@ -10,14 +10,20 @@ import {
   cartGross,
   cartUnits,
   centavosToDisplay,
+  entryName,
+  hasOptions,
+  lastAddedEntry,
   listCategories,
   parsePesos,
+  priceRange,
+  quickAddSelection,
   unmarkedQtyOf,
   type Product,
   type Settings,
 } from '../../domain/index.ts';
 import { useCart } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
+import { OptionSheet } from '../components/OptionSheet.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
@@ -31,12 +37,17 @@ function ProductButton({ product, inCart, onTap, onLongPress }: {
   onLongPress: () => void;
 }) {
   const press = usePress(onTap, onLongPress);
+  const withOptions = hasOptions(product);
+  const { min, max } = priceRange(product);
+  const price = min !== max ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
   return (
     <button type="button" className="product-tile" {...press}
-      aria-label={`${product.name}, ${centavosToDisplay(product.priceCentavos)}${inCart ? `, ${inCart} in order` : ''}`}
-      aria-description="Tap to add one. Long-press to set quantity.">
+      aria-label={`${product.name}, ${price}${inCart ? `, ${inCart} in order` : ''}`}
+      aria-description={withOptions
+        ? 'Tap to choose options. Long-press to add one with the usual options.'
+        : 'Tap to add one. Long-press to set quantity.'}>
       <span className="product-tile-name">{product.name}</span>
-      <span className="product-tile-price">{centavosToDisplay(product.priceCentavos)}</span>
+      <span className="product-tile-price">{price}</span>
       {inCart > 0 && <span className="product-tile-badge" aria-hidden="true">{inCart}</span>}
     </button>
   );
@@ -133,6 +144,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
   const { state, dispatch } = useCart();
   const [category, setCategory] = useState<string | null>(null);
   const [qtyFor, setQtyFor] = useState<Product | null>(null);
+  const [optionsFor, setOptionsFor] = useState<Product | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -141,6 +153,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
   const current = category && categories.includes(category) ? category : (categories[0] ?? null);
   const visible = categories.length > 1 ? list.filter((p) => p.category === current) : list;
   const units = cartUnits(state.cart);
+  const last = lastAddedEntry(state.cart);
   const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
 
   const onSwipeEnd = (e: PointerEvent) => {
@@ -180,8 +193,13 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         onPointerUp={onSwipeEnd}>
         {visible.map((p) => (
           <ProductButton key={p.id} product={p} inCart={inCart(p)}
-            onTap={() => dispatch({ type: 'add', product: p })}
-            onLongPress={() => setQtyFor(p)} />
+            onTap={() => (hasOptions(p) ? setOptionsFor(p) : dispatch({ type: 'add', product: p }))}
+            onLongPress={() => {
+              if (!hasOptions(p)) return setQtyFor(p);
+              const quick = quickAddSelection(p);
+              if (quick) dispatch({ type: 'addConfigured', product: p, selection: quick, qty: 1 });
+              else setOptionsFor(p); // a required group has no default
+            }} />
         ))}
         <button type="button" className="product-tile custom-tile" onClick={() => setCustomOpen(true)}>
           + Custom item
@@ -192,6 +210,12 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
 
       <div className="cart-bar">
+        {last && (
+          <button type="button" className="secondary repeat-last" onClick={() => dispatch({ type: 'repeatLast' })}
+            aria-label={`Repeat last: add another ${entryName(last)}`}>
+            <span aria-hidden="true">↻</span> <span className="repeat-last-name">{entryName(last)}</span> +1
+          </button>
+        )}
         {units > 0 ? (
           <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.checkout)}>
             <span>{units} {units === 1 ? 'item' : 'items'} · <strong>{centavosToDisplay(cartGross(state.cart))}</strong></span>
@@ -202,6 +226,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         )}
       </div>
 
+      {optionsFor && <OptionSheet product={optionsFor} onClose={() => setOptionsFor(null)} />}
       {qtyFor && <SetQtySheet product={qtyFor} initial={unmarkedQtyOf(state.cart, qtyFor.id)} onClose={() => setQtyFor(null)} />}
       {customOpen && <CustomItemSheet categories={categories} onClose={() => setCustomOpen(false)} />}
     </main>

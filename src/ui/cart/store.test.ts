@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeProduct } from '../../domain/testing/fixtures.ts';
+import { makeMilktea, makeProduct } from '../../domain/testing/fixtures.ts';
 import { EMPTY_STATE, cartReducer, loadCartState, saveCartState, type CartState } from './store.ts';
 
 function memoryStorage(): Storage {
@@ -40,6 +40,17 @@ describe('cartReducer', () => {
   it('setProductQty to 0 removes the product', () => {
     const s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
     expect(cartReducer(s, { type: 'setProductQty', product: pancit, qty: 0 }).cart.entries).toEqual([]);
+  });
+
+  it('adds a product with options and repeats the last line; ignores an invalid selection', () => {
+    const milktea = makeMilktea();
+    const sel = { 'g-flavor': ['o-okinawa'], 'g-size': ['o-700'] };
+    let s = cartReducer(EMPTY_STATE, { type: 'addConfigured', product: milktea, selection: sel, qty: 1 });
+    expect(s.cart.entries).toMatchObject([{ displayName: 'Milktea – Okinawa, 700ml', unitPriceCentavos: 10_900 }]);
+    s = cartReducer(s, { type: 'repeatLast' });
+    expect(s.cart.entries[0]!.qty).toBe(2);
+    const bad = cartReducer(s, { type: 'addConfigured', product: milktea, selection: {}, qty: 1 });
+    expect(bad).toBe(s);
   });
 
   it('adds a custom item', () => {

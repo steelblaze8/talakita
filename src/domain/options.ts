@@ -33,6 +33,12 @@ export function sortedGroups(p: Pick<Product, 'optionGroups'>): OptionGroup[] {
 export const activeOptions = (g: OptionGroup): ProductOption[] => g.options.filter((o) => o.active);
 
 /**
+ * A group is hidden by hiding all its options (groups have no flag of their
+ * own). A required group with nothing to choose doesn't block a sale.
+ */
+const isRequiredNow = (g: OptionGroup): boolean => g.required && activeOptions(g).length > 0;
+
+/**
  * Preselected options: for a choose-one group its active default (if any);
  * for a choose-several group every active option marked default.
  */
@@ -65,7 +71,7 @@ export function selectionProblems(p: Pick<Product, 'optionGroups'>, sel: OptionS
       else if (!opt.active) problems.push(`${g.name}: ${opt.name} is not available`);
     }
     if (!g.multi && chosen.length > 1) problems.push(`${g.name}: choose only one`);
-    if (g.required && chosen.length === 0) problems.push(`Choose ${g.name}`);
+    if (isRequiredNow(g) && chosen.length === 0) problems.push(`Choose ${g.name}`);
   }
   return problems;
 }
@@ -73,7 +79,7 @@ export function selectionProblems(p: Pick<Product, 'optionGroups'>, sel: OptionS
 /** Names of required groups with nothing chosen (for "Choose Size, Flavor" on the Add button). */
 export function missingRequired(p: Pick<Product, 'optionGroups'>, sel: OptionSelection): string[] {
   return sortedGroups(p)
-    .filter((g) => g.required && (sel[g.id] ?? []).length === 0)
+    .filter((g) => isRequiredNow(g) && (sel[g.id] ?? []).length === 0)
     .map((g) => g.name);
 }
 

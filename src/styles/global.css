@@ -519,6 +519,117 @@ fieldset {
   padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom));
 }
 
+.order-screen {
+  /* room for the Repeat last button above the cart bar */
+  padding-bottom: calc(var(--nav-height) + 10rem + env(safe-area-inset-bottom));
+}
+
+.repeat-last {
+  display: flex;
+  width: 100%;
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+  min-height: var(--tap-min);
+  justify-content: center;
+  overflow: hidden;
+}
+
+.repeat-last-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ---------- Product options (HANDOFF_v2 §2.5) ---------- */
+
+.option-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.option-group legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  min-height: var(--tap-min);
+  min-width: 4.5rem;
+  padding: 0.5rem 0.9rem;
+  flex-direction: column;
+  gap: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 2px solid var(--color-line);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--color-ok-bg);
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+  font-weight: 700;
+}
+
+.chip-price {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.option-price {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.line-options {
+  color: var(--color-muted);
+}
+
+.option-editor-group {
+  margin: 0;
+}
+
+.option-editor-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option-editor-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.option-editor-option.is-hidden input[type='text'],
+.option-editor-option.is-hidden input:not([type]) {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.option-price-field {
+  flex: 0 0 7rem;
+}
+
+.small-button {
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.95rem;
+}
+
 /* ---------- Sheet (bottom dialog) ---------- */
 
 .sheet-backdrop {

@@ -5,7 +5,10 @@
 import { createContext, useContext } from 'react';
 import {
   EMPTY_CART,
+  addConfiguredToCart,
   addCustomItem,
+  repeatLast,
+  type OptionSelection,
   addProductToCart,
   isCart,
   markEntry,
@@ -28,6 +31,8 @@ export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cas
 
 export type CartAction =
   | { type: 'add'; product: Product; qty?: number }
+  | { type: 'addConfigured'; product: Product; selection: OptionSelection; qty: number }
+  | { type: 'repeatLast' }
   | { type: 'setProductQty'; product: Product; qty: number }
   | { type: 'addCustom'; input: CustomItemInput }
   | { type: 'setQty'; key: string; qty: number }
@@ -42,6 +47,15 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case 'add':
       return { ...state, cart: addProductToCart(state.cart, action.product, action.qty ?? 1, newKey) };
+    case 'addConfigured':
+      // The option sheet only enables Add for a valid selection; an invalid one leaves the cart unchanged.
+      try {
+        return { ...state, cart: addConfiguredToCart(state.cart, action.product, action.selection, action.qty, newKey) };
+      } catch {
+        return state;
+      }
+    case 'repeatLast':
+      return { ...state, cart: repeatLast(state.cart, newKey) };
     case 'setProductQty':
       return { ...state, cart: setProductQty(state.cart, action.product, action.qty, newKey) };
     case 'addCustom':

@@ -75,6 +75,17 @@ describe('selection validation (§2.2)', () => {
     expect(selectionProblems(milktea, { ...full, 'g-gone': ['x'] })).toEqual(['An option group no longer exists']);
   });
 
+  it('a required group whose options are all hidden (a hidden group) no longer blocks a sale', () => {
+    const hiddenFlavor = makeMilktea({
+      optionGroups: milktea.optionGroups.map((g) =>
+        g.id === 'g-flavor' ? { ...g, options: g.options.map((o) => ({ ...o, active: false })) } : g,
+      ),
+    });
+    expect(selectionProblems(hiddenFlavor, { 'g-size': ['o-500'] })).toEqual([]);
+    expect(missingRequired(hiddenFlavor, {})).toEqual(['Size']);
+    expect(quickAddSelection(hiddenFlavor)).toEqual({ 'g-size': ['o-500'] });
+  });
+
   it('a simple product with no selection is valid', () => {
     expect(selectionProblems(makeProduct(), {})).toEqual([]);
   });

@@ -212,6 +212,15 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - **Sales by option** groups by the *snapshot* names, so an option renamed later shows under the name it was sold as. A line counts under each of its options, so Size rows and Flavor rows each add up to the same cups and are not meant to be summed together. The UI will say so.
 - **Sales CSV**: new `options` column right after `product` ("Size: 700ml; Flavor: Okinawa"), empty for simple items. `product` stays the bare product name.
 
+## D38 — Enhancement v2, M3: options UI (HANDOFF_v2 §2.5–2.7)
+- **Order grid.** A product with options shows "from ₱89.00", its lowest valid price. Tap opens the option sheet. Long-press adds one with the defaults when those are a complete choice; otherwise it opens the sheet (spec). Simple products are unchanged: tap +1, long-press sets quantity.
+- **Option sheet.** Chips act as radio buttons in choose-one groups and as toggles in choose-several groups. Tapping the chosen chip clears it only in an optional choose-one group. Hidden options aren't shown. The unit price updates live. "Add to order" stays disabled and the sheet says what's missing ("Choose Flavor to add.").
+- **Repeat last** sits above the cart bar and shows what it will add ("↻ Milktea – 700ml, Pearls +1"), so a mis-tap is visible. It's hidden when the cart is empty.
+- **Checkout** shows the product name with the options underneath in smaller text (D37). Button labels use the full display name, so two lines of the same product stay distinct for screen readers and tests.
+- **Hiding a group = hiding all its options** (groups have no flag of their own). A required group with nothing visible no longer blocks a sale (`isRequiredNow`). Options and groups that were *saved* can only be hidden; ones added in the current editing session can be removed before saving.
+- **Editor saves options separately** ("Save options") from name, price and category, so a half-built option list never blocks a quick price change. The price range preview updates as you type.
+- **Sales by option** appears in Reports (day and quarter) only when something with options sold. It's one table per group, with a note not to add groups together.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

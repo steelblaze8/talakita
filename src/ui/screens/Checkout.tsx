@@ -9,6 +9,7 @@ import {
   cartTotals,
   centavosToDisplay,
   computeChange,
+  entryName,
   hasMarkedLines,
   parsePesos,
   type Beneficiary,
@@ -25,7 +26,9 @@ const TYPE_LABEL: Record<DiscountType, string> = { none: 'None', senior: 'Senior
 
 function Line({ entry, discount, marking }: { entry: CartEntry; discount: number; marking: boolean }) {
   const { dispatch } = useCart();
-  const name = entry.productName;
+  // Full "Milktea – Okinawa, 700ml" in labels so two lines of one product stay distinguishable.
+  const name = entryName(entry);
+  const options = entry.selectedOptions ?? [];
   const setQty = (qty: number) => dispatch({ type: 'setQty', key: entry.key, qty });
 
   return (
@@ -33,9 +36,12 @@ function Line({ entry, discount, marking }: { entry: CartEntry; discount: number
       <div className="checkout-line-main">
         <div className="grow">
           <div className="checkout-line-name">
-            {name}
+            {entry.productName}
             {entry.discountType !== 'none' && <span className="tag">{TYPE_LABEL[entry.discountType]}</span>}
           </div>
+          {options.length > 0 && (
+            <div className="small line-options">{options.map((o) => o.optionName).join(', ')}</div>
+          )}
           <div className="muted small">
             {centavosToDisplay(entry.unitPriceCentavos)} × {entry.qty}
             {discount > 0 && <> · <span className="discount">−{centavosToDisplay(discount)}</span></>}

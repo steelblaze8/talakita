@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   MENU,
   addProduct,
@@ -34,7 +34,7 @@ test.describe('products screen', () => {
     const form = page.getByRole('listitem', { name: 'Editing Pancit' });
     await form.getByLabel('Product name').fill('Pancit Canton');
     await form.getByLabel('Price (₱)').fill('130');
-    await form.getByRole('button', { name: 'Save' }).click();
+    await form.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(mealsRows(page).first()).toHaveText(/Pancit Canton\s*₱130\.00/);
   });
 
@@ -108,7 +108,7 @@ test('menu sharing: main phone to second phone during setup, then a price update
   // Main phone changes a price and shares again; second phone picks it up.
   await a.getByRole('button', { name: 'Edit Pancit' }).click();
   await a.getByRole('listitem', { name: 'Editing Pancit' }).getByLabel('Price (₱)').fill('125');
-  await a.getByRole('button', { name: 'Save' }).click();
+  await a.getByRole('button', { name: 'Save', exact: true }).click();
   const menuFile2 = await shareMenu(a, browserName);
 
   await gotoProducts(b);

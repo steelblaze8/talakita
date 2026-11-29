@@ -14,10 +14,12 @@ import {
   quarterDayRange,
   quarterLabel,
   recentQuarters,
+  salesByOption,
   seniorPwdLog,
   summarizeSales,
   yearToDateRange,
   type DayRange,
+  type OptionSalesRow,
   type QuarterRef,
   type SalesSummary,
   type SeniorPwdLogRow,
@@ -150,13 +152,46 @@ function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
   );
 }
 
+/** HANDOFF_v2 §2.7. Shown only when something with options sold in the period. */
+function SalesByOption({ rows }: { rows: OptionSalesRow[] }) {
+  const groups = [...new Set(rows.map((r) => r.groupName))];
+  return (
+    <section className="card stack" aria-label="Sales by option">
+      <h2 className="section-title">Sales by option</h2>
+      <p className="muted small">
+        Voided orders not included. Each group counts the same items, so don’t add groups together.
+      </p>
+      {groups.map((group) => (
+        <table key={group} className="table" aria-label={`By ${group}`}>
+          <thead>
+            <tr><th>{group}</th><th>Sold</th><th>Net</th></tr>
+          </thead>
+          <tbody>
+            {rows
+              .filter((r) => r.groupName === group)
+              .map((r) => (
+                <tr key={r.optionName}>
+                  <td>{r.optionName}</td>
+                  <td>{r.qty}</td>
+                  <td><Money c={r.netCentavos} /></td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      ))}
+    </section>
+  );
+}
+
 function PeriodReport({ range, title, quarter, settings }: { range: DayRange; title: string; quarter?: QuarterRef; settings: Settings }) {
   const data = useOrdersWithItems(range);
   if (!data) return <div aria-busy="true" />;
   const log = seniorPwdLog(data.orders, data.items, range);
+  const byOption = salesByOption(data.orders, data.items, range);
   return (
     <>
       <SummaryCard title={title} summary={summarizeSales(data.orders, range)} />
+      {byOption.length > 0 && <SalesByOption rows={byOption} />}
       {quarter && <TaxCard quarter={quarter} settings={settings} />}
       {log.length > 0 && <SeniorPwdLog rows={log} />}
     </>
