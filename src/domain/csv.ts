@@ -135,7 +135,7 @@ export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[]): string {
     rows.map((r): CsvCell[] => [
       manilaDateTime(r.createdAt),
       r.types.join('; '),
-      r.names.join('; '),
+      r.recordedOn ?? r.names.join('; '),
       r.idNumbers.join('; '),
       r.items.join('; '),
       centavosToPlain(r.discountedGrossCentavos),

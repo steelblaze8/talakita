@@ -6,3 +6,4 @@ export * from './orders.ts';
 export * from './backup.ts';
 export * from './dayCloses.ts';
 export * from './hooks.ts';
+export * from './phoneSyncs.ts';

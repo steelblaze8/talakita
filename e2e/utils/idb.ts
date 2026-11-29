@@ -6,12 +6,24 @@
  * write rows into the existing stores, and reload so the app reads them.
  */
 import type { Page } from '@playwright/test';
-import type { DayClose, Order, OrderItem, Product, Settings } from '../../src/domain/index.ts';
+import {
+  joinSettings,
+  splitSettings,
+  type DayClose,
+  type DeviceSettings,
+  type Order,
+  type OrderItem,
+  type Product,
+  type Settings,
+  type StoreSettings,
+} from '../../src/domain/index.ts';
 
 const DB_NAME = 'talakita';
-const SETTINGS_KEY = 'settings';
-/** Dexie stores version n as n * 10. */
-const DEXIE_VERSION = 3 * 10;
+/** Key of the single deviceSettings row (src/data/db.ts DEVICE_KEY). */
+const DEVICE_KEY = 'device';
+/** Dexie stores version n as n * 10. Schema v4: settings and Senior/PWD details stored apart. */
+const DEXIE_VERSION = 4 * 10;
+const SEED_STORE_ID = 'seed-store';
 
 export interface Seed {
   settings?: Settings;
@@ -21,6 +33,23 @@ export interface Seed {
   dayCloses?: DayClose[];
   /** meta rows, e.g. { lastBackupAt: '2026-11-29T00:00:00.000Z' }. */
   meta?: Record<string, string>;
+}
+
+/** The rows the app stores for a seed (schema v4 layout). */
+function toRows(seed: Seed) {
+  const split = seed.settings ? splitSettings(seed.settings, SEED_STORE_ID, '2026-01-01T00:00:00.000Z') : undefined;
+  return {
+    store: split?.store,
+    device: split?.device,
+    meta: { ...seed.meta, ...(seed.settings ? { deviceId: seed.settings.deviceId } : {}) },
+    products: seed.products ?? [],
+    orders: (seed.orders ?? []).map(({ beneficiaries: _b, ...o }) => o),
+    beneficiaries: (seed.orders ?? [])
+      .filter((o) => o.beneficiaries.length > 0)
+      .map((o) => ({ orderId: o.id, beneficiaries: o.beneficiaries })),
+    orderItems: seed.orderItems ?? [],
+    dayCloses: seed.dayCloses ?? [],
+  };
 }
 
 /** Opens the app, waits until its database exists, writes `seed`, then reloads. */
@@ -33,31 +62,29 @@ export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
     { name: DB_NAME, version: DEXIE_VERSION },
   );
   await page.evaluate(
-    ({ name, settingsKey, seed }) =>
+    ({ name, deviceKey, rows }) =>
       new Promise<void>((resolve, reject) => {
         const req = indexedDB.open(name);
         req.onerror = () => reject(req.error);
         req.onblocked = () => reject(new Error('seeding blocked by another connection'));
         req.onsuccess = () => {
           const db = req.result;
-          const tx = db.transaction(['settings', 'meta', 'products', 'orders', 'orderItems', 'dayCloses'], 'readwrite');
+          const tables = ['storeSettings', 'deviceSettings', 'meta', 'products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses'];
+          const tx = db.transaction(tables, 'readwrite');
           tx.oncomplete = () => {
             db.close();
             resolve();
           };
           tx.onerror = () => reject(tx.error);
-          const meta = { ...seed.meta };
-          if (seed.settings) {
-            tx.objectStore('settings').put(seed.settings, settingsKey);
-            meta.deviceId = seed.settings.deviceId;
-          }
-          for (const [key, value] of Object.entries(meta)) tx.objectStore('meta').put({ key, value });
-          for (const store of ['products', 'orders', 'orderItems', 'dayCloses'] as const) {
-            for (const row of seed[store] ?? []) tx.objectStore(store).put(row);
+          if (rows.store) tx.objectStore('storeSettings').put(rows.store);
+          if (rows.device) tx.objectStore('deviceSettings').put(rows.device, deviceKey);
+          for (const [key, value] of Object.entries(rows.meta)) tx.objectStore('meta').put({ key, value });
+          for (const store of ['products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses'] as const) {
+            for (const row of rows[store]) tx.objectStore(store).put(row);
           }
         };
       }),
-    { name: DB_NAME, settingsKey: SETTINGS_KEY, seed },
+    { name: DB_NAME, deviceKey: DEVICE_KEY, rows: toRows(seed) },
   );
   await page.reload();
 }
@@ -83,21 +110,24 @@ export async function setMeta(page: Page, key: string, value: string): Promise<v
   );
 }
 
-/** The saved settings row of a running app. */
+/** The saved settings of a running app (its store and device rows, joined). */
 export async function readSettings(page: Page): Promise<Settings | undefined> {
-  return page.evaluate(
+  const parts = await page.evaluate(
     ({ name, key }) =>
-      new Promise<Settings | undefined>((resolve, reject) => {
+      new Promise<{ store?: StoreSettings; device?: DeviceSettings }>((resolve, reject) => {
         const req = indexedDB.open(name);
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
-          const get = req.result.transaction('settings').objectStore('settings').get(key);
-          get.onsuccess = () => resolve(get.result as Settings | undefined);
-          get.onerror = () => reject(get.error);
+          const tx = req.result.transaction(['storeSettings', 'deviceSettings']);
+          const store = tx.objectStore('storeSettings').getAll();
+          const device = tx.objectStore('deviceSettings').get(key);
+          tx.oncomplete = () => resolve({ store: (store.result as StoreSettings[])[0], device: device.result as DeviceSettings | undefined });
+          tx.onerror = () => reject(tx.error);
         };
       }),
-    { name: DB_NAME, key: SETTINGS_KEY },
+    { name: DB_NAME, key: DEVICE_KEY },
   );
+  return parts.store && parts.device ? joinSettings(parts.store, parts.device) : undefined;
 }
 
 /** All products/orders/items in this phone's database, sorted by id (for equality checks). */

@@ -166,6 +166,24 @@ describe('export files', () => {
     ]);
   });
 
+  it('log CSV: details kept on another phone say so in the name column', () => {
+    const csv = seniorPwdLogCsv([
+      {
+        orderId: 'o2',
+        createdAt: '2026-04-10T04:05:00.000Z',
+        types: ['senior'],
+        names: [],
+        idNumbers: [],
+        recordedOn: "Recorded on Ben's phone",
+        items: ['Meal A ×1'],
+        discountedGrossCentavos: 9500,
+        discountCentavos: 1900,
+        netCentavos: 7600,
+      },
+    ]);
+    expect(body(csv)[1]).toEqual(['2026-04-10 12:05', 'senior', "Recorded on Ben's phone", '', 'Meal A ×1', '95.00', '19.00', '76.00']);
+  });
+
   it('orders without items produce no sales rows', () => {
     expect(body(salesCsv([o1], [], range))).toHaveLength(1);
   });

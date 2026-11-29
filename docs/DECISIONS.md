@@ -330,3 +330,25 @@ Branch `spike/dexie-cloud`; nothing here reaches `main` without the owner's appr
 6. **M6:** answers to §8, `docs/E9_spike_report.md` with cost and go/no-go.
 
 **Built in M1:** `src/sync/types.ts` (contract, `SyncError`), `value.ts` (observable value), `noop.ts`, `fake.ts` (`FakeCloud` shared by several adapters; code `123456`); `src/domain/sync.ts`. Lint: `dexie-cloud-addon` only in `src/sync/**` and `src/data/db.ts`, and the domain may not import `src/sync`, checked against bad samples. `src/sync` is held to the 90% coverage bar; the contract tests found a FakeAdapter bug (accepting an invite while signed out gave the wrong message). The production bundle is unchanged (nothing imports the addon yet).
+## D48 — E9 sync spike, M2: schema v4 (HANDOFF_E9 §4–5)
+Branch `spike/dexie-cloud`. All schema changes that sync needs land here, **before** sync can be turned on (Dexie Cloud advises against upgrades of synced tables, D47).
+
+**Dexie v4** (`src/data/db.ts`), one upgrade that runs once on each phone:
+- `settings` (one row) is split into **`storeSettings`** (synced; `id` = random UUID, `businessName`, `taxRegime`, `taxBase`, `updatedAt`) and **`deviceSettings`** (local; out-of-line key `device`: `deviceId`, `staffName`, `menuOwner`, `onboardingDone`). The old table is read inside the upgrade and then dropped. `lastBackupAt` stays in `meta`, which is already local (the handoff lists it under device settings; same effect, no move needed).
+- **`beneficiaries`** (local, key `orderId`: `{ orderId, beneficiaries[] }`) takes the Senior/PWD names and IDs out of `orders`; stored orders no longer have the field. Discount type per line and all amounts stay on the order and its items.
+- **`phoneSyncs`** (synced, key `deviceId`: `staffName`, `lastSyncedAt`): each phone's last finished sync, for the "do totals include every phone?" line (D47). Written by the sync adapter from M3/M4 (`recordPhoneSync`).
+- `LOCAL_ONLY_TABLES` (`deviceSettings`, `beneficiaries`, `meta`) and `SYNCED_TABLES` are listed in `db.ts`. M3 passes the first to Dexie Cloud as `unsyncedTables`. A test fails if a table is added without being put in exactly one list.
+
+**[Claude Code: choose] The app still works with one `Settings` and with orders that carry `beneficiaries`.** The data layer splits on write and joins on read (`getSettings`, `withBeneficiaries`), so screens and domain rules didn't change. An order recorded on another phone reads back with `beneficiaries: []`.
+
+**[Claude Code: choose] The backup file keeps its v3 shape.** It is the user's own file, and the handoff says it still includes beneficiaries. So orders in the file still embed their details, and the file still has one `settings`. `schemaVersion` becomes 4, with an identity 3 → 4 migration. v1–v3 files import; a v4 file is refused by older apps ("from a newer version"), as before.
+
+**Merge rules for Senior/PWD details.** Order merge is unchanged (upsert by id, newer `updatedAt` wins). Details never change after a sale, so an import **adds** the details of any order this phone has none for, even when the order itself is skipped as not newer. That is how a phone that got a sale by sync can later get its names and IDs from the recording phone's backup. A file never removes or replaces details already on the phone.
+
+**Store settings are written only when a store field changes.** A staff phone renaming itself must not rewrite the shared row. Once synced, that rewrite could undo the owner's newer edit to the business name or tax setting.
+
+**Voids and print status use `update()` of just the changed fields** (`voided`, `voidReason`, `voidedAt`, `printStatus`, `updatedAt`), not a whole-row `put()`. Dexie Cloud merges per field (D47); a test checks the stored change touches only those fields.
+
+**Senior/PWD log on another phone.** `seniorPwdLog(..., thisDeviceId)` marks a row `recordedOn` when the sale is from another phone and this phone has no details for it. The screen shows that text across the Name and ID columns; the CSV puts it in the name column and leaves the ID empty. **[Claude Code: choose] wording:** "Recorded on Ben's phone"; when the staff name already ends in "phone" ("Ana's phone"), it is used as is ("Recorded on Ana's phone"), and a blank name gives "Recorded on another phone".
+
+**Known for M3:** each phone has its own `storeSettings` row today. When a staff phone joins a store, it must drop its own row and use the store's; `getSettings` currently takes the first row.

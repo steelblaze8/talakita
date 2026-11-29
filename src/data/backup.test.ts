@@ -11,7 +11,7 @@ import {
   markBackupDone,
   restoreFromFile,
 } from './backup.ts';
-import { listOrders, recordSale, voidOrderById } from './orders.ts';
+import { listOrders, recordSale, toStoredOrder, voidOrderById } from './orders.ts';
 import { addProduct, listProducts, updateProduct } from './products.ts';
 import { META_KEYS, getMeta, getSettings } from './settings.ts';
 import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
@@ -26,6 +26,7 @@ async function snapshot(db: Awaited<ReturnType<typeof onboardedDb>>) {
     orders: sortById(await db.orders.toArray()),
     orderItems: sortById(await db.orderItems.toArray()),
     dayCloses: sortById(await db.dayCloses.toArray()),
+    beneficiaries: await db.beneficiaries.orderBy('orderId').toArray(),
   };
 }
 
@@ -239,6 +240,29 @@ describe('import (merge)', () => {
     });
   });
 
+  it('Senior/PWD details: a file adds the ones this phone lacks and never removes any', async () => {
+    const depsA = testDeps('2026-04-10T02:00:00.000Z', 'a');
+    const a = await onboardedDb(depsA);
+    const lola = [{ type: 'senior' as const, name: 'Lola', idNumber: 'SC-1' }];
+    await recordSale(a, { lines: [pancitSenior], beneficiaries: lola }, depsA);
+    const file = await exportBackup(a, depsA);
+
+    // Phone B got the sale by sync: the order is there, the details are not.
+    const b = await onboardedDb(testDeps('2026-04-10T02:00:00.000Z', 'b'), { staffName: 'B' });
+    await b.orders.add(toStoredOrder(file.orders[0]!));
+    await b.orderItems.bulkAdd(file.orderItems);
+    expect((await listOrders(b))[0]!.beneficiaries).toEqual([]);
+
+    const r = await importFile(b, JSON.stringify(file));
+    expect(r).toMatchObject({ ok: true, plan: { orders: { added: 0 } } }); // same order, nothing new to merge…
+    expect((await listOrders(b))[0]!.beneficiaries).toEqual(lola); // …but now B has the details too
+
+    // A file whose copy of the order has no details never wipes the ones here.
+    const bare = { ...file, orders: file.orders.map((o) => ({ ...o, beneficiaries: [] })) };
+    await importFile(a, JSON.stringify(bare));
+    expect((await listOrders(a))[0]!.beneficiaries).toEqual(lola);
+  });
+
   it('day closes travel in backups and merge newer-wins between phones', async () => {
     const depsA = testDeps('2026-04-10T00:00:00.000Z', 'a');
     const depsB = testDeps('2026-04-10T00:00:00.000Z', 'b');
@@ -266,7 +290,7 @@ describe('import (merge)', () => {
     await recordSale(a, { lines: [tea] }, deps);
     const file = JSON.stringify(await exportBackup(a, deps));
     const fresh = freshDb();
-    fresh.settings.hook('creating', () => {
+    fresh.deviceSettings.hook('creating', () => {
       throw new Error('disk full');
     });
     await expect(restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'))).rejects.toThrow(/disk full/);

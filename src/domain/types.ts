@@ -123,12 +123,26 @@ export interface DayClose {
   updatedAt: string;
 }
 
-export interface Settings {
+/**
+ * The settings the app works with: the store's part and this phone's part
+ * together. Since schema v4 they are stored apart (StoreSettings syncs between
+ * a store's phones, DeviceSettings never leaves the phone); the data layer joins them.
+ */
+export type Settings = Omit<StoreSettings, 'id' | 'updatedAt'> & DeviceSettings;
+
+/** Shared by every phone of a store (schema v4, HANDOFF_E9 §4). */
+export interface StoreSettings {
+  id: string;
   businessName: string;
-  staffName: string;
-  deviceId: string;
   taxRegime: TaxRegime;
   taxBase: TaxBase;
+  updatedAt: string;
+}
+
+/** This phone only (schema v4, HANDOFF_E9 §4). */
+export interface DeviceSettings {
+  deviceId: string;
+  staffName: string;
   menuOwner: boolean;
   onboardingDone: boolean;
 }

@@ -289,6 +289,9 @@ export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {
     orderItems: mapObjects(raw.orderItems, upgradeItemToV3),
     dayCloses: raw.dayCloses ?? [],
   }),
+  // v3 → v4 changed how the phone stores settings and Senior/PWD details, not
+  // the file: a backup still embeds both (HANDOFF_E9 §4, DECISIONS D48).
+  3: (raw) => raw,
 };
 
 export function migrateBackup(

@@ -34,6 +34,37 @@ describe('recordSale', () => {
     expect(items.map((i) => i.productName)).toEqual(['Pancit', 'Iced tea']);
   });
 
+  it('keeps Senior/PWD details out of the order row, in the local table; voiding keeps them', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const lola = [{ type: 'senior' as const, name: 'Lola', idNumber: 'SC-1' }];
+    const { order } = await recordSale(db, { lines: [pancitSenior], beneficiaries: lola }, deps);
+    expect(order.beneficiaries).toEqual(lola);
+    expect(await db.orders.get(order.id)).not.toHaveProperty('beneficiaries');
+    expect(await db.beneficiaries.get(order.id)).toEqual({ orderId: order.id, beneficiaries: lola });
+
+    const plain = await recordSale(db, { lines: [teaTwo] }, deps);
+    expect(await db.beneficiaries.get(plain.order.id)).toBeUndefined();
+
+    const voided = await voidOrderById(db, order.id, 'wrong item', deps);
+    expect(voided.beneficiaries).toEqual(lola);
+    expect(await db.orders.get(order.id)).not.toHaveProperty('beneficiaries');
+    expect((await getOrderWithItems(db, order.id))?.order).toEqual(voided);
+  });
+
+  it('a void changes only the void fields of the stored row (update, not a whole-row put)', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const { order } = await recordSale(db, { lines: [teaTwo] }, deps);
+    const seen: object[] = [];
+    db.orders.hook('updating', (mods) => {
+      seen.push(mods);
+    });
+    await voidOrderById(db, order.id, 'test', deps);
+    expect(seen).toHaveLength(1);
+    expect(Object.keys(seen[0]!).sort()).toEqual(['updatedAt', 'voidReason', 'voided', 'voidedAt']);
+  });
+
   it('items come back in the order they were rung up, whatever their ids', async () => {
     const deps = testDeps();
     const db = await onboardedDb(deps);

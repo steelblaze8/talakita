@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { needsBackupReminder } from './reminders.ts';
-import { dailySummary, groupOrdersByDay, itemsSummary, listStaff, seniorPwdLog, summarizeSales } from './reports.ts';
+import { dailySummary, groupOrdersByDay, itemsSummary, listStaff, recordedOnText, seniorPwdLog, summarizeSales } from './reports.ts';
 import { makeItem, makeOrder } from './testing/fixtures.ts';
 
 const day = '2026-04-10';
@@ -100,6 +100,26 @@ describe('seniorPwdLog', () => {
       netCentavos: 9600,
     });
     expect(rows[0]).toMatchObject({ types: ['pwd', 'senior'], names: ['A'], idNumbers: ['PWD-9'], discountCentavos: 3600 });
+  });
+
+  it('a sale from another phone with no details here says where they were recorded; ours never does', () => {
+    const theirs = { ...withSenior, deviceId: 'dev-b', staffName: 'Ben', beneficiaries: [] };
+    const ours = { ...withSenior, id: 'o-ours', deviceId: 'dev-a', beneficiaries: [] };
+    const merged = { ...withSenior, id: 'o-merged', deviceId: 'dev-b' }; // details came in a backup file
+    const all = [...items, ...[ours, merged].map((o) => ({ ...items[0]!, id: `i-${o.id}`, orderId: o.id }))];
+    const rows = seniorPwdLog([theirs, ours, merged], all, range, 'dev-a');
+    expect(rows.find((r) => r.orderId === 'o-s')).toMatchObject({ recordedOn: "Recorded on Ben's phone", names: [], idNumbers: [] });
+    expect(rows.find((r) => r.orderId === 'o-ours')).not.toHaveProperty('recordedOn');
+    expect(rows.find((r) => r.orderId === 'o-merged')).toMatchObject({ names: ['Lola Nena'] });
+    expect(rows.find((r) => r.orderId === 'o-merged')).not.toHaveProperty('recordedOn');
+    // Without a device id (older callers) nothing changes.
+    expect(seniorPwdLog([theirs], items, range)[0]).not.toHaveProperty('recordedOn');
+  });
+
+  it('recordedOnText reads naturally for names that already say phone', () => {
+    expect(recordedOnText('Ben')).toBe("Recorded on Ben's phone");
+    expect(recordedOnText("Ana's phone")).toBe("Recorded on Ana's phone");
+    expect(recordedOnText('  ')).toBe('Recorded on another phone');
   });
 
   it('handles an order with no items at all', () => {

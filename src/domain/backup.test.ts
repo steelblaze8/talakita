@@ -145,10 +145,10 @@ describe('parseBackup', () => {
 
   it('reports a missing migration step instead of importing half-upgraded data', () => {
     const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), SCHEMA_VERSION + 1);
-    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 3/) });
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 4/) });
   });
 
-  it('real v1 file → v3: numbers each order’s items, adds option/close defaults, then validates', () => {
+  it('real v1 file → v4: numbers each order’s items, adds option/close defaults, then validates', () => {
     const item = (id: string, orderId: string) => {
       const { lineNo: _l, selectedOptions: _s, displayName: _d, ...v1 } = makeItem({ id, orderId });
       return v1;
@@ -167,7 +167,7 @@ describe('parseBackup', () => {
     const r = parseBackup(JSON.stringify(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.backup.schemaVersion).toBe(3);
+    expect(r.backup.schemaVersion).toBe(4);
     expect(r.backup.orderItems.map((i) => [i.id, i.lineNo, i.displayName, i.selectedOptions])).toEqual([
       ['z', 1, 'Pancit', []],
       ['c', 0, 'Pancit', []],
@@ -177,7 +177,7 @@ describe('parseBackup', () => {
     expect(r.backup.dayCloses).toEqual([]);
   });
 
-  it('real v2 file → v3: products become simple, items get displayName = productName', () => {
+  it('real v2 file → v4: products become simple, items get displayName = productName', () => {
     const { selectedOptions: _s, displayName: _d, ...v2Item } = makeItem({ orderId: 'o1', productName: 'Iced tea' });
     const { optionGroups: _o, needsPriceReview: _n, ...v2Product } = makeProduct();
     const v2 = {
@@ -191,12 +191,19 @@ describe('parseBackup', () => {
     expect(r).toMatchObject({
       ok: true,
       backup: {
-        schemaVersion: 3,
+        schemaVersion: SCHEMA_VERSION,
         products: [{ optionGroups: [], needsPriceReview: false }],
         orderItems: [{ displayName: 'Iced tea', selectedOptions: [] }],
         dayCloses: [],
       },
     });
+  });
+
+  it('real v3 file → v4: nothing changes but the version; settings and Senior/PWD details stay in the file', () => {
+    const v3 = { ...full(), schemaVersion: 3 };
+    const r = parseBackup(JSON.stringify(v3));
+    expect(r).toEqual({ ok: true, backup: { ...v3, schemaVersion: SCHEMA_VERSION } });
+    expect(r.ok && r.backup.orders[0]!.beneficiaries).toEqual([{ type: 'senior', name: 'Lola', idNumber: 'SC-123' }]);
   });
 
   it('the v2 → v3 step keeps values that are already there', () => {
@@ -216,7 +223,7 @@ describe('parseBackup', () => {
     expect(BACKUP_MIGRATIONS[2]!({ products: 'x' })).toEqual({ products: 'x', orderItems: undefined, dayCloses: [] });
   });
 
-  it('round-trips a v3 backup with option groups, option snapshots and day closes', () => {
+  it('round-trips a v4 backup with option groups, option snapshots and day closes', () => {
     const milktea = makeProduct({
       id: 'p-mt',
       name: 'Milktea',
@@ -266,7 +273,7 @@ describe('parseBackup', () => {
       { deviceId: 'd', staffName: 'S', products: [milktea], orders: [order], orderItems: [item], dayCloses: [close] },
       '2026-04-10T10:00:00.000Z',
     );
-    expect(b.schemaVersion).toBe(3);
+    expect(b.schemaVersion).toBe(4);
     expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
   });
 

@@ -129,6 +129,11 @@ export interface SeniorPwdLogRow {
   types: BeneficiaryType[];
   names: string[];
   idNumbers: string[];
+  /**
+   * Set when the names and IDs were entered on another phone and so are not on
+   * this one (they never sync, HANDOFF_E9 §4): "Recorded on Ana's phone".
+   */
+  recordedOn?: string;
   /** e.g. ["Pancit ×1"] — only the discounted lines. */
   items: string[];
   discountedGrossCentavos: number;
@@ -140,11 +145,14 @@ export interface SeniorPwdLogRow {
 /**
  * One row per non-voided order that has at least one senior/PWD line,
  * oldest first. Types come from the discounted lines (and beneficiaries).
+ * With `thisDeviceId`, rows for another phone's sale whose details this phone
+ * doesn't have say where they were recorded.
  */
 export function seniorPwdLog(
   orders: readonly Order[],
   items: readonly OrderItem[],
   range: DayRange,
+  thisDeviceId?: string,
 ): SeniorPwdLogRow[] {
   const itemsByOrder = new Map<string, OrderItem[]>();
   for (const it of items) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
@@ -167,6 +175,9 @@ export function seniorPwdLog(
           types: [...types].sort(),
           names: o.beneficiaries.flatMap((b) => (b.name ? [b.name] : [])),
           idNumbers: o.beneficiaries.flatMap((b) => (b.idNumber ? [b.idNumber] : [])),
+          ...(thisDeviceId !== undefined && o.deviceId !== thisDeviceId && o.beneficiaries.length === 0
+            ? { recordedOn: recordedOnText(o.staffName) }
+            : {}),
           items: marked.map((it) => `${it.displayName || it.productName} ×${it.qty}`),
           discountedGrossCentavos,
           discountCentavos,
@@ -174,6 +185,13 @@ export function seniorPwdLog(
         },
       ];
     });
+}
+
+/** "Recorded on Ana's phone"; a staff name that already names a phone ("Counter phone") is used as is. */
+export function recordedOnText(staffName: string): string {
+  const name = staffName.trim();
+  if (!name) return 'Recorded on another phone';
+  return /phone$/i.test(name) ? `Recorded on ${name}` : `Recorded on ${name}'s phone`;
 }
 
 export interface OptionSalesRow {

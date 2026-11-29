@@ -85,7 +85,7 @@ export interface DayCloseInput {
  */
 export function createDayClose(
   input: DayCloseInput,
-  orders: readonly Order[],
+  orders: readonly Omit<Order, 'beneficiaries'>[],
   ctx: { now: string; newId: () => string; today: string },
 ): DayClose {
   if (!DATE_KEY.test(input.businessDate) || Number.isNaN(Date.parse(input.businessDate))) {
@@ -145,7 +145,7 @@ export function currentClose(closes: readonly DayClose[], deviceId: string, busi
  * differ from the snapshot, or an order for the date was created or voided
  * after the close (catches a void plus an equal new sale).
  */
-export function closeIsStale(close: DayClose, orders: readonly Order[]): boolean {
+export function closeIsStale(close: DayClose, orders: readonly Omit<Order, 'beneficiaries'>[]): boolean {
   const { salesCentavos } = expectedSalesFor(orders, close.deviceId, close.businessDate);
   if (salesCentavos !== close.expectedSalesCentavos) return true;
   const closedAt = Date.parse(close.createdAt);

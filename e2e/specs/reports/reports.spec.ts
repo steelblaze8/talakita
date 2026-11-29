@@ -30,6 +30,19 @@ test.describe('reports', () => {
     await expect(page).toHaveNoBannedWords();
   });
 
+  test('a discounted sale from another phone, without its details here, says where they were recorded', { tag: '@regression' }, async ({ seedApp, app }) => {
+    // How a synced sale arrives (HANDOFF_E9 §4): the order and its lines, but the names and IDs stay on Ben's phone.
+    await seedApp({
+      orders: (p) => [{ lines: [{ product: p('Pancit'), discount: 'senior' }], deviceId: 'device-ben', staffName: 'Ben' }],
+    });
+    const reports = app.reports;
+    await reports.open();
+    const row = reports.seniorPwdLogRow(1);
+    await expect(row).toContainText('Senior');
+    await expect(row).toContainText("Recorded on Ben's phone");
+    await expect(row).toContainText('₱120.00₱24.00₱96.00');
+  });
+
   test('the Senior/PWD log is hidden when the day has no discounted orders', { tag: '@regression' }, async ({ withOrders, app }) => {
     await withOrders(1); // one Pancit
     const reports = app.reports;

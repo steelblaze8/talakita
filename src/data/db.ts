@@ -8,28 +8,57 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import {
   addLineNumbers,
+  splitSettings,
   upgradeItemToV3,
   upgradeProductToV3,
+  type Beneficiary,
   type DayClose,
+  type DeviceSettings,
   type Meta,
   type Order,
   type OrderItem,
+  type PhoneSync,
   type Product,
   type Settings,
+  type StoreSettings,
 } from '../domain/index.ts';
 
 export const DB_NAME = 'talakita';
-export const SETTINGS_KEY = 'settings';
+/** Out-of-line key of the single deviceSettings row (schema v4). */
+export const DEVICE_KEY = 'device';
+
+/**
+ * Tables that must never leave this phone (HANDOFF_E9 §4). M3 passes this to
+ * Dexie Cloud as `unsyncedTables`; a test checks every table is either here or synced.
+ */
+export const LOCAL_ONLY_TABLES = ['deviceSettings', 'beneficiaries', 'meta'] as const;
+/** Tables a store's phones share once cloud sync is on. */
+export const SYNCED_TABLES = ['products', 'orders', 'orderItems', 'dayCloses', 'storeSettings', 'phoneSyncs'] as const;
+
+/** An order as stored since v4: Senior/PWD details live in the local `beneficiaries` table. */
+export type StoredOrder = Omit<Order, 'beneficiaries'>;
+
+/** One order's Senior/PWD details (schema v4), keyed by orderId. Local only. */
+export interface OrderBeneficiaries {
+  orderId: string;
+  beneficiaries: Beneficiary[];
+}
 
 export class TalaKitaDB extends Dexie {
   // `declare` (not `!`) so class-field semantics don't wipe the tables Dexie sets up.
   declare products: EntityTable<Product, 'id'>;
-  declare orders: EntityTable<Order, 'id'>;
+  declare orders: EntityTable<StoredOrder, 'id'>;
   declare orderItems: EntityTable<OrderItem, 'id'>;
-  /** Single row stored under the out-of-line key 'settings'. */
-  declare settings: Table<Settings, string>;
   declare meta: EntityTable<Meta, 'key'>;
   declare dayCloses: EntityTable<DayClose, 'id'>;
+  /** Synced. One row per store (v4). */
+  declare storeSettings: EntityTable<StoreSettings, 'id'>;
+  /** Local. Single row under the out-of-line key DEVICE_KEY (v4). */
+  declare deviceSettings: Table<DeviceSettings, string>;
+  /** Local. Senior/PWD names and IDs (v4). */
+  declare beneficiaries: EntityTable<OrderBeneficiaries, 'orderId'>;
+  /** Synced. Each phone's last finished sync, for "do totals include every phone?" (v4). */
+  declare phoneSyncs: EntityTable<PhoneSync, 'deviceId'>;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -63,6 +92,31 @@ export class TalaKitaDB extends Dexie {
         await tx.table('orderItems').toCollection().modify((it: Record<string, unknown>) => {
           Object.assign(it, upgradeItemToV3(it));
         });
+      });
+    // v4 — HANDOFF_E9 §4–5: get the data ready for cloud sync before sync is
+    // ever turned on (Dexie Cloud advises against upgrades of synced tables).
+    // The old `settings` table is still readable here and dropped afterwards.
+    this.version(4)
+      .stores({
+        settings: null,
+        storeSettings: 'id',
+        deviceSettings: '',
+        beneficiaries: 'orderId',
+        phoneSyncs: 'deviceId',
+      })
+      .upgrade(async (tx) => {
+        const old = (await tx.table<Settings, string>('settings').get('settings')) ?? null;
+        if (old) {
+          const { store, device } = splitSettings(old, crypto.randomUUID(), new Date().toISOString());
+          await tx.table('storeSettings').add(store);
+          await tx.table('deviceSettings').put(device, DEVICE_KEY);
+        }
+        const details: OrderBeneficiaries[] = [];
+        await tx.table('orders').toCollection().modify((o: Partial<Order>) => {
+          if (o.beneficiaries?.length && o.id) details.push({ orderId: o.id, beneficiaries: o.beneficiaries });
+          delete o.beneficiaries;
+        });
+        await tx.table('beneficiaries').bulkPut(details);
       });
   }
 }

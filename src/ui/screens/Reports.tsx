@@ -142,8 +142,14 @@ function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
               <tr key={r.orderId}>
                 <td className="nowrap">{manilaDateTime(r.createdAt)}</td>
                 <td>{r.types.map((t) => (t === 'pwd' ? 'PWD' : 'Senior')).join(', ')}</td>
-                <td>{r.names.join(', ') || '—'}</td>
-                <td>{r.idNumbers.join(', ') || '—'}</td>
+                {r.recordedOn ? (
+                  <td colSpan={2} className="muted">{r.recordedOn}</td>
+                ) : (
+                  <>
+                    <td>{r.names.join(', ') || '—'}</td>
+                    <td>{r.idNumbers.join(', ') || '—'}</td>
+                  </>
+                )}
                 <td>{r.items.join(', ')}</td>
                 <td><Money c={r.discountedGrossCentavos} /></td>
                 <td><Money c={r.discountCentavos} /></td>
@@ -216,7 +222,7 @@ function CloseStatus({ date, orders }: { date: string; orders: readonly Order[] 
 function PeriodReport({ range, title, quarter, settings }: { range: DayRange; title: string; quarter?: QuarterRef; settings: Settings }) {
   const data = useOrdersWithItems(range);
   if (!data) return <div aria-busy="true" />;
-  const log = seniorPwdLog(data.orders, data.items, range);
+  const log = seniorPwdLog(data.orders, data.items, range, settings.deviceId);
   const byOption = salesByOption(data.orders, data.items, range);
   return (
     <>
