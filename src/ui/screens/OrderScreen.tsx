@@ -49,7 +49,7 @@ function ProductButton({ product, inCart, onTap, onLongPress }: {
         : 'Tap to add one. Long-press to set quantity.'}>
       <span className="product-tile-name">{product.name}</span>
       <span className="product-tile-price">{price}</span>
-      {product.needsPriceReview && <span className="price-dot" title="Check price in Products" aria-hidden="true" />}
+      {product.needsPriceReview && <span className="price-dot" title="Check price in Products" aria-hidden="true" data-testid="price-dot" />}
       {inCart > 0 && <span className="product-tile-badge" aria-hidden="true">{inCart}</span>}
     </button>
   );

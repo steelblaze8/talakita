@@ -1,6 +1,6 @@
 # TalaKita — conventions
 
-Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full spec: `docs/HANDOFF.md`; enhancements (options, starter menus, day close): `docs/HANDOFF_v2.md`. Decisions: `docs/DECISIONS.md`.
+Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full spec: `docs/HANDOFF.md`; enhancements (options, starter menus, day close): `docs/HANDOFF_v2.md`; E2E architecture, Repeat-last stepper, branding: `docs/HANDOFF_v3.md`. Decisions: `docs/DECISIONS.md`.
 
 ## Rules
 - TypeScript strict; no `any` in `src/domain` (ESLint enforces).
@@ -17,10 +17,23 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - The shareable summary is an "Order slip"; it always shows `SLIP_FOOTER` ("This is not an official receipt/invoice.").
 - UI copy constants live in `src/copy.ts`; `tests/copy-rules.test.ts` scans `src/` for banned words.
 
+## E2E tests (HANDOFF_v3 §1, applies to every E2E test)
+- Layout: `e2e/pages/` (one class per screen) · `e2e/components/` (shared UI) · `e2e/fixtures/` (`test.extend`) · `e2e/data/` (builders) · `e2e/utils/` (IndexedDB seed, files, Manila dates, devices) · `e2e/specs/<feature>/*.spec.ts`.
+- Locators live only in page/component objects, as `readonly` `Locator` properties or small locator methods (`productTile(name)`). Specs never call `page.locator()`, `getBy*()` or `$()`.
+- Assertions live only in specs. Page/component objects expose actions (verbs: `tapProduct`, `save`, `voidOrder(reason)`) and getters returning `Locator`s or plain values (nouns: `amountDue`, `line(name)`); they never call `expect`.
+- Locator priority: `getByRole` + accessible name → `getByLabel`/`getByPlaceholder`/`getByText` → `getByTestId` only where nothing stable and accessible exists. No CSS/XPath tied to styling or DOM structure; add an accessible name or `data-testid` to the app instead.
+- Web-first assertions only. No `waitForTimeout`, fixed sleeps or polling loops.
+- Specs import `test`/`expect` from `e2e/fixtures` only. Fixtures give page objects and preconditions: `onboardedApp`, `seededMenu`, `seedApp({ menu, orders, settings })`, `withOrders(n)`, `phoneA`/`phoneB`, `manilaClock(date)`.
+- Data comes from builders (`aProduct()`, `anOptionGroup()`, `anOrder()`…). Seed state via IndexedDB util or the app's import; only the spec that tests a flow clicks through it.
+- Each test is isolated (fresh context + storage), parallel-safe, order-independent.
+- Tag every test with exactly one of `@smoke` (3-tap sale, options, Senior/PWD, void, backup → restore, two-phone merge, offline sale, day close) or `@regression`; the fixtures fail untagged tests. PRs run `@smoke`; main runs everything.
+- Spec titles describe behaviour ("voided order is excluded from daily totals").
+- ESLint enforces the boundaries (`eslint-plugin-playwright` + restricted syntax/imports).
+
 ## Commands
 - `npm run dev` · `npm run lint` · `npm run typecheck` · `npm test` · `npm run test:coverage` (domain ≥ 90%)
-- `npm run e2e` (builds + previews on :4173; Pixel 5 + iPhone 13 projects)
+- `npm run e2e` (builds + previews on :4173; Pixel 7 + iPhone 14 projects) · `npx playwright test --grep @smoke`
 - CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
 
 ## Workflow
-- Build in the milestone order of HANDOFF §12 (MVP, done) then HANDOFF_v2 §5; pause and summarize for the owner after each milestone.
+- Build in the milestone order of HANDOFF §12 (MVP, done), HANDOFF_v2 §5 (done), then HANDOFF_v3 §4; pause and summarize for the owner after each milestone.

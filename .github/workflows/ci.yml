@@ -1,5 +1,5 @@
 # TalaKita pipeline: lint → unit → e2e → build → deploy (GitHub Pages)
-# Pull requests run everything except deploy. Deploy runs only on pushes to
+# Pull requests run lint, unit, the @smoke E2E set and build. Deploy runs only on pushes to
 # main, and only after every other job has passed.
 name: CI
 
@@ -56,7 +56,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright test
+      # HANDOFF_v3 §1.4: pull requests run the @smoke set; main (and manual runs)
+      # run every E2E test before deploy can start.
+      - run: npx playwright test ${{ github.event_name == 'pull_request' && '--grep @smoke' || '' }}
         env:
           HOME: /root
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

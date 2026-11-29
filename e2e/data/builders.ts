@@ -1,0 +1,222 @@
+/**
+ * Test data builders with readable defaults (HANDOFF_v3 §1.3). Prices are
+ * written in pesos for readability and stored as integer centavos, like the app.
+ * Orders are built with the app's own domain code, so totals always add up.
+ */
+import {
+  createOrder,
+  productsFromTemplate,
+  templateReviewRows,
+  type StarterTemplate,
+  type TemplateChoice,
+  displayNameFor,
+  voidOrder,
+  type Beneficiary,
+  type CartLine,
+  type DiscountType,
+  type Order,
+  type OrderItem,
+  type OptionGroup,
+  type Product,
+  type ProductOption,
+  type SelectedOption,
+  type Settings,
+} from '../../src/domain/index.ts';
+
+const CREATED = '2026-01-01T00:00:00.000Z';
+export const DEVICE_A = 'device-a';
+export const DEVICE_B = 'device-b';
+
+const pesos = (p: number) => Math.round(p * 100);
+const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export function aSettings(overrides: Partial<Settings> = {}): Settings {
+  return {
+    businessName: "Aling Nena's Carinderia",
+    staffName: "Ana's phone",
+    deviceId: DEVICE_A,
+    taxRegime: 'percentage3',
+    taxBase: 'gross',
+    menuOwner: true,
+    onboardingDone: true,
+    ...overrides,
+  };
+}
+
+export interface OptionSpec {
+  name: string;
+  /** Pesos added to the base price. */
+  price?: number;
+  isDefault?: boolean;
+  active?: boolean;
+}
+
+export function anOption(spec: OptionSpec): ProductOption {
+  return {
+    id: `opt-${slug(spec.name)}`,
+    name: spec.name,
+    priceDeltaCentavos: pesos(spec.price ?? 0),
+    ...(spec.isDefault ? { isDefault: true } : {}),
+    active: spec.active ?? true,
+  };
+}
+
+export interface OptionGroupSpec {
+  name: string;
+  required?: boolean;
+  multi?: boolean;
+  options: OptionSpec[];
+}
+
+export function anOptionGroup(spec: OptionGroupSpec, sortOrder = 0): OptionGroup {
+  return {
+    id: `grp-${slug(spec.name)}`,
+    name: spec.name,
+    required: spec.required ?? false,
+    multi: spec.multi ?? false,
+    sortOrder,
+    options: spec.options.map(anOption),
+  };
+}
+
+export interface ProductSpec {
+  name: string;
+  /** Pesos, e.g. 120 or 10.03. */
+  price: number;
+  category?: string;
+  sortOrder?: number;
+  active?: boolean;
+  optionGroups?: OptionGroupSpec[];
+  needsPriceReview?: boolean;
+  templateKey?: string;
+}
+
+export function aProduct(spec: ProductSpec): Product {
+  return {
+    id: `prod-${slug(spec.name)}`,
+    name: spec.name,
+    priceCentavos: pesos(spec.price),
+    category: spec.category ?? 'Meals',
+    sortOrder: spec.sortOrder ?? 0,
+    active: spec.active ?? true,
+    optionGroups: (spec.optionGroups ?? []).map(anOptionGroup),
+    needsPriceReview: spec.needsPriceReview ?? false,
+    ...(spec.templateKey ? { templateKey: spec.templateKey } : {}),
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  };
+}
+
+/** Builds a menu in tile order (sortOrder follows the list). */
+export const aMenu = (specs: readonly ProductSpec[]): Product[] => specs.map((s, i) => aProduct({ ...s, sortOrder: i }));
+
+/** The everyday test menu: two meals (one with an odd centavo price) and a drink. */
+export const MENU: readonly ProductSpec[] = [
+  { name: 'Pancit', price: 120, category: 'Meals' },
+  { name: 'Lomi', price: 10.03, category: 'Meals' },
+  { name: 'Iced tea', price: 35, category: 'Drinks' },
+];
+
+/** A menu as a seller types it into the product form (prices as text). */
+export const asTyped = (specs: readonly ProductSpec[]) =>
+  specs.map((s) => ({ name: s.name, price: String(s.price), ...(s.category ? { category: s.category } : {}) }));
+
+/** Milktea ₱89: Flavor (required, no default), Size (500ml default, 700ml +₱20), Add-ons (several). */
+export const MILKTEA: ProductSpec = {
+  name: 'Milktea',
+  price: 89,
+  category: 'Meals',
+  optionGroups: [
+    { name: 'Flavor', required: true, options: [{ name: 'Okinawa' }, { name: 'Wintermelon' }] },
+    { name: 'Size', required: true, options: [{ name: '500ml', isDefault: true }, { name: '700ml', price: 20 }] },
+    { name: 'Add-ons', multi: true, options: [{ name: 'Pearls', price: 10 }, { name: 'Nata', price: 10 }] },
+  ],
+};
+
+export interface LineSpec {
+  product: Product;
+  qty?: number;
+  discount?: DiscountType;
+  /** Option names to choose, in the product's group order. */
+  options?: string[];
+}
+
+export interface OrderSpec {
+  lines: LineSpec[];
+  /** When the order was saved (default: now). */
+  at?: Date;
+  deviceId?: string;
+  staffName?: string;
+  cashReceived?: number;
+  beneficiaries?: Beneficiary[];
+  voidReason?: string;
+}
+
+function cartLine({ product, qty = 1, discount = 'none', options = [] }: LineSpec): CartLine {
+  const chosen: SelectedOption[] = [];
+  for (const g of product.optionGroups) {
+    for (const o of g.options) {
+      if (options.includes(o.name)) chosen.push({ groupName: g.name, optionName: o.name, priceDeltaCentavos: o.priceDeltaCentavos });
+    }
+  }
+  const extra = chosen.reduce((n, s) => n + s.priceDeltaCentavos, 0);
+  return {
+    productId: product.id,
+    productName: product.name,
+    unitPriceCentavos: product.priceCentavos + extra,
+    qty,
+    discountType: discount,
+    selectedOptions: chosen,
+    displayName: displayNameFor(product.name, chosen),
+  };
+}
+
+/** A saved order (and its items), made by the app's createOrder. */
+export function anOrder(spec: OrderSpec): { order: Order; items: OrderItem[] } {
+  const now = (spec.at ?? new Date()).toISOString();
+  const built = createOrder(
+    {
+      lines: spec.lines.map(cartLine),
+      deviceId: spec.deviceId ?? DEVICE_A,
+      staffName: spec.staffName ?? "Ana's phone",
+      ...(spec.cashReceived !== undefined ? { cashReceivedCentavos: pesos(spec.cashReceived) } : {}),
+      ...(spec.beneficiaries ? { beneficiaries: spec.beneficiaries } : {}),
+    },
+    { now, newId: () => crypto.randomUUID() },
+  );
+  return spec.voidReason ? { ...built, order: voidOrder(built.order, spec.voidReason, now) } : built;
+}
+
+/** Flattens several anOrder() results into seedable rows. */
+export function ordersSeed(built: readonly { order: Order; items: OrderItem[] }[]): { orders: Order[]; orderItems: OrderItem[] } {
+  return { orders: built.map((b) => b.order), orderItems: built.flatMap((b) => b.items) };
+}
+
+/**
+ * Products as the app saves them from a starter template ("Use this menu"):
+ * everything ticked except `untick`; `prices` (pesos) are edits made in the
+ * review, so those products don't need a price check.
+ */
+export function fromTemplate(t: StarterTemplate, opts: { untick?: string[]; prices?: Record<string, number> } = {}): Product[] {
+  const choices: Record<string, TemplateChoice> = {};
+  for (const row of templateReviewRows(t, [])) {
+    const price = opts.prices?.[row.name];
+    choices[row.templateKey] = {
+      checked: !(opts.untick ?? []).includes(row.name),
+      priceCentavos: price === undefined ? row.basePriceCentavos : pesos(price),
+    };
+  }
+  return productsFromTemplate(t, choices, [], () => crypto.randomUUID()).map((p, i) => ({
+    id: `prod-${slug(p.name)}`,
+    name: p.name,
+    priceCentavos: p.priceCentavos,
+    category: p.category ?? 'Other',
+    sortOrder: i,
+    active: true,
+    optionGroups: p.optionGroups ?? [],
+    needsPriceReview: p.needsPriceReview ?? false,
+    ...(p.templateKey ? { templateKey: p.templateKey } : {}),
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  }));
+}

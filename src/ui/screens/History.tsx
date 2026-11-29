@@ -75,7 +75,7 @@ export function History() {
                     <span className="block small history-items">{itemsSummary(itemsByOrder.get(o.id) ?? [])}</span>
                     {o.voided && <span className="block small void-reason">Voided: {o.voidReason}</span>}
                   </span>
-                  <span className="amount money">{centavosToDisplay(o.netCentavos)}</span>
+                  <span className="amount money" data-testid="order-amount">{centavosToDisplay(o.netCentavos)}</span>
                 </a>
               </li>
             ))}

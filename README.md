@@ -21,7 +21,7 @@ npm run test:coverage  # with 90% thresholds
 npm run lint           # ESLint (incl. architecture import rules)
 npm run typecheck
 npm run e2e:install    # one-time: Playwright browsers
-npm run e2e            # E2E on Pixel 5 (Chromium) + iPhone 13 (WebKit) emulation
+npm run e2e            # E2E on Pixel 7 (Chromium) + iPhone 14 (WebKit) emulation; --grep @smoke for the PR set
 ```
 
 ## Layout

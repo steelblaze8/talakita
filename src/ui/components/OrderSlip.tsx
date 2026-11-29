@@ -59,7 +59,7 @@ export function OrderSlip({ slip }: { slip: SlipModel }) {
         )}
       </dl>
 
-      <footer className="slip-footer">{slip.footer}</footer>
+      <footer className="slip-footer" data-testid="slip-footer">{slip.footer}</footer>
     </article>
   );
 }

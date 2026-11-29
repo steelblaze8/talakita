@@ -1,0 +1,173 @@
+/**
+ * The one `test` / `expect` every spec imports (HANDOFF_v3 §1.3).
+ *
+ * Page objects:   app (every screen), orderPage, checkoutPage, slipPage, productsPage
+ * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
+ *                 withOrders(n), seedApp({...}), manilaClock(date),
+ *                 phoneA / phoneB (two separate phones; seed them with seedPhone)
+ * Options:        test.use({ appSettings: aSettings({...}) }); other menus: seedApp({ menu: [...] })
+ *                 (not a menu option: Playwright reads an array passed to test.use as [value, options])
+ *
+ * Every phone gets file sharing prepared (download on Android, fake share sheet
+ * on iPhone). Every test must be tagged @smoke or @regression; untagged tests fail.
+ */
+import { test as base, expect as baseExpect, type Browser, type Page } from '@playwright/test';
+import { SLIP_FOOTER } from '../../src/copy.ts';
+import type { DayClose, Product, Settings } from '../../src/domain/index.ts';
+import { aMenu, aSettings, anOrder, MENU, ordersSeed, type OrderSpec, type ProductSpec } from '../data/builders.ts';
+import { App } from '../pages/App.ts';
+import type { CheckoutPage } from '../pages/CheckoutPage.ts';
+import type { OrderPage } from '../pages/OrderPage.ts';
+import type { ProductsPage } from '../pages/ProductsPage.ts';
+import type { SlipPage } from '../pages/SlipPage.ts';
+import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
+import { prepareFileSharing } from '../utils/files.ts';
+import { seedDatabase } from '../utils/idb.ts';
+
+export const TAGS = ['@smoke', '@regression'] as const;
+
+/** Looks up a seeded product by name (throws if it isn't on the menu). */
+export type ProductByName = (name: string) => Product;
+
+export interface SeedSpec {
+  /** Merged over the `appSettings` default. */
+  settings?: Partial<Settings>;
+  /** Menu specs (default: MENU). Ignored when `products` is given. */
+  menu?: readonly ProductSpec[];
+  /** Ready-made products, e.g. fromTemplate(...). */
+  products?: Product[];
+  /** Saved orders, oldest first. Each gets this phone's device id and staff name, a second apart, unless set. */
+  orders?: (product: ProductByName) => OrderSpec[];
+  dayCloses?: DayClose[];
+  meta?: Record<string, string>;
+}
+
+/** Writes `spec` into a phone's database and opens the order screen. */
+export async function seedPhone(app: App, spec: SeedSpec, defaults: { settings: Settings; menu: readonly ProductSpec[] }): Promise<OrderPage> {
+  const settings = { ...defaults.settings, ...spec.settings };
+  const products = spec.products ?? aMenu(spec.menu ?? defaults.menu);
+  const product: ProductByName = (name) => {
+    const p = products.find((x) => x.name === name);
+    if (!p) throw new Error(`no product "${name}" in the seeded menu`);
+    return p;
+  };
+  const specs = spec.orders?.(product) ?? [];
+  const start = Date.now() - specs.length * 1000;
+  const built = specs.map((o, i) =>
+    anOrder({ deviceId: settings.deviceId, staffName: settings.staffName, at: new Date(start + i * 1000), ...o }),
+  );
+  await seedDatabase(app.page, {
+    settings,
+    products,
+    ...ordersSeed(built),
+    ...(spec.dayCloses ? { dayCloses: spec.dayCloses } : {}),
+    ...(spec.meta ? { meta: spec.meta } : {}),
+  });
+  await app.order.customItemButton.waitFor();
+  return app.order;
+}
+
+interface Options {
+  appSettings: Settings;
+}
+
+interface Fixtures {
+  app: App;
+  orderPage: OrderPage;
+  checkoutPage: CheckoutPage;
+  slipPage: SlipPage;
+  productsPage: ProductsPage;
+  /** Setup finished, no products, on the order screen. */
+  onboardedApp: OrderPage;
+  /** Setup finished with MENU (Pancit, Lomi, Iced tea), on the order screen. */
+  seededMenu: OrderPage;
+  /** Setup + MENU + `n` saved orders of one of the first product; on the order screen. */
+  withOrders: (n: number) => Promise<OrderPage>;
+  /** Setup + whatever the spec says; on the order screen. */
+  seedApp: (spec?: SeedSpec) => Promise<OrderPage>;
+  /** Freezes the clock at a Manila time (see utils/manila). Call before anything loads the app. */
+  manilaClock: (at: Date) => Promise<void>;
+  /** Two separate phones (own storage), each emulating this project's device. */
+  phoneA: App;
+  phoneB: App;
+  /** seedPhone with this test's defaults, for phoneA/phoneB. */
+  seedOn: (phone: App, spec?: SeedSpec) => Promise<OrderPage>;
+  _requireTag: void;
+}
+
+async function newPhone(browser: Browser, projectName: string, browserName: string) {
+  const device = isPhoneName(projectName) ? PHONES[projectName] : {};
+  const context = await browser.newContext({ ...device, baseURL: BASE_URL, serviceWorkers: 'allow' });
+  const page = await context.newPage();
+  await prepareFileSharing(page, browserName);
+  return { context, app: new App(page, browserName) };
+}
+
+export const test = base.extend<Options & Fixtures>({
+  appSettings: [aSettings(), { option: true }],
+
+  _requireTag: [
+    async ({}, use, testInfo) => {
+      const tags = testInfo.tags.filter((t) => (TAGS as readonly string[]).includes(t));
+      if (tags.length !== 1) throw new Error(`Tag this test with exactly one of ${TAGS.join(' / ')} (has: ${testInfo.tags.join(', ') || 'none'}).`);
+      await use();
+    },
+    { auto: true },
+  ],
+
+  app: async ({ page, browserName }, use) => {
+    await prepareFileSharing(page, browserName);
+    await use(new App(page, browserName));
+  },
+  orderPage: async ({ app }, use) => use(app.order),
+  checkoutPage: async ({ app }, use) => use(app.checkout),
+  slipPage: async ({ app }, use) => use(app.slip),
+  productsPage: async ({ app }, use) => use(app.products),
+
+  seedApp: async ({ app, appSettings }, use) => {
+    await use((spec = {}) => seedPhone(app, spec, { settings: appSettings, menu: MENU }));
+  },
+  onboardedApp: async ({ seedApp }, use) => use(await seedApp({ menu: [] })),
+  seededMenu: async ({ seedApp }, use) => use(await seedApp()),
+  withOrders: async ({ seedApp }, use) => {
+    await use((n) => {
+      const first = aMenu(MENU)[0];
+      if (!first) throw new Error('withOrders needs a menu');
+      return seedApp({ orders: () => Array.from({ length: n }, () => ({ lines: [{ product: first }] })) });
+    });
+  },
+
+  manilaClock: async ({ page }, use) => {
+    await use((at) => page.clock.setFixedTime(at));
+  },
+
+  phoneA: async ({ browser, browserName }, use, testInfo) => {
+    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    await use(phone.app);
+    await phone.context.close();
+  },
+  phoneB: async ({ browser, browserName }, use, testInfo) => {
+    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    await use(phone.app);
+    await phone.context.close();
+  },
+  seedOn: async ({ appSettings }, use) => {
+    await use((phone, spec = {}) => seedPhone(phone, spec, { settings: appSettings, menu: MENU }));
+  },
+});
+
+/** Banned UI words (HANDOFF §1). The mandatory slip footer is the one allowed mention. */
+const BANNED = [/\bPOS\b/, /receipt|resibo|invoice|cash register/i];
+
+export const expect = baseExpect.extend({
+  /** expect(page).toHaveNoBannedWords(): no "POS", "receipt", "invoice"… anywhere on screen. */
+  async toHaveNoBannedWords(page: Page) {
+    const text = (await page.locator('body').innerText()).replaceAll(SLIP_FOOTER, '');
+    const hit = BANNED.map((re) => text.match(re)?.[0]).find(Boolean);
+    return {
+      pass: !hit,
+      name: 'toHaveNoBannedWords',
+      message: () => (hit ? `found banned word "${hit}" on screen` : 'expected a banned word on screen'),
+    };
+  },
+});

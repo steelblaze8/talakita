@@ -1,0 +1,51 @@
+import type { Locator, Page } from '@playwright/test';
+import { VoidSheet } from '../components/VoidSheet.ts';
+
+/** The order slip shown after Save (and from History). */
+export class SlipPage {
+  readonly page: Page;
+  readonly slip: Locator;
+  /** "Order saved." right after Save. */
+  readonly savedMessage: Locator;
+  readonly amountDue: Locator;
+  readonly change: Locator;
+  /** The mandatory "This is not an official receipt/invoice." line. */
+  readonly footer: Locator;
+  readonly newOrderButton: Locator;
+  readonly voidButton: Locator;
+  readonly backToHistoryLink: Locator;
+  readonly voidSheet: VoidSheet;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.slip = page.getByRole('article', { name: 'Order slip' });
+    this.savedMessage = page.getByRole('status').filter({ hasText: 'Order saved.' });
+    this.amountDue = page.getByTestId('slip-amount-due');
+    this.change = page.getByTestId('slip-change');
+    this.footer = this.slip.getByTestId('slip-footer');
+    this.newOrderButton = page.getByRole('button', { name: 'New order' });
+    this.voidButton = page.getByRole('button', { name: 'Void order…' });
+    this.backToHistoryLink = page.getByRole('link', { name: '‹ Back to history' });
+    this.voidSheet = new VoidSheet(page);
+  }
+
+  async startNewOrder(): Promise<void> {
+    await this.newOrderButton.click();
+  }
+
+  async openVoid(): Promise<void> {
+    await this.voidButton.click();
+  }
+
+  /** Void order… → type a reason → Void order, and wait for the slip to show VOIDED. */
+  async voidOrder(reason: string): Promise<void> {
+    await this.openVoid();
+    await this.voidSheet.reason.fill(reason);
+    await this.voidSheet.confirm();
+    await this.slip.filter({ hasText: 'VOIDED' }).waitFor();
+  }
+
+  async backToHistory(): Promise<void> {
+    await this.backToHistoryLink.click();
+  }
+}

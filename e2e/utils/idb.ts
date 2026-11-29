@@ -1,0 +1,126 @@
+/**
+ * Seeds and reads the app's IndexedDB directly, so tests that aren't about a
+ * flow can start from a known state without clicking through it.
+ *
+ * The app creates the database (Dexie schema) on first load; we wait for that,
+ * write rows into the existing stores, and reload so the app reads them.
+ */
+import type { Page } from '@playwright/test';
+import type { DayClose, Order, OrderItem, Product, Settings } from '../../src/domain/index.ts';
+
+const DB_NAME = 'talakita';
+const SETTINGS_KEY = 'settings';
+/** Dexie stores version n as n * 10. */
+const DEXIE_VERSION = 3 * 10;
+
+export interface Seed {
+  settings?: Settings;
+  products?: Product[];
+  orders?: Order[];
+  orderItems?: OrderItem[];
+  dayCloses?: DayClose[];
+  /** meta rows, e.g. { lastBackupAt: '2026-11-29T00:00:00.000Z' }. */
+  meta?: Record<string, string>;
+}
+
+/** Opens the app, waits until its database exists, writes `seed`, then reloads. */
+export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
+  await page.goto('./');
+  // The setup screen only renders after the app has opened (and created) its database.
+  await page.getByText('Step 1 of 6').waitFor();
+  await page.waitForFunction(
+    async ({ name, version }) => (await indexedDB.databases()).some((d) => d.name === name && (d.version ?? 0) >= version),
+    { name: DB_NAME, version: DEXIE_VERSION },
+  );
+  await page.evaluate(
+    ({ name, settingsKey, seed }) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => reject(new Error('seeding blocked by another connection'));
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction(['settings', 'meta', 'products', 'orders', 'orderItems', 'dayCloses'], 'readwrite');
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+          const meta = { ...seed.meta };
+          if (seed.settings) {
+            tx.objectStore('settings').put(seed.settings, settingsKey);
+            meta.deviceId = seed.settings.deviceId;
+          }
+          for (const [key, value] of Object.entries(meta)) tx.objectStore('meta').put({ key, value });
+          for (const store of ['products', 'orders', 'orderItems', 'dayCloses'] as const) {
+            for (const row of seed[store] ?? []) tx.objectStore(store).put(row);
+          }
+        };
+      }),
+    { name: DB_NAME, settingsKey: SETTINGS_KEY, seed },
+  );
+  await page.reload();
+}
+
+/** Writes one meta row (e.g. lastBackupAt) into a running app's database. Reload to apply. */
+export async function setMeta(page: Page, key: string, value: string): Promise<void> {
+  await page.evaluate(
+    ({ name, key, value }) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction('meta', 'readwrite');
+          tx.objectStore('meta').put({ key, value });
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { name: DB_NAME, key, value },
+  );
+}
+
+/** The saved settings row of a running app. */
+export async function readSettings(page: Page): Promise<Settings | undefined> {
+  return page.evaluate(
+    ({ name, key }) =>
+      new Promise<Settings | undefined>((resolve, reject) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const get = req.result.transaction('settings').objectStore('settings').get(key);
+          get.onsuccess = () => resolve(get.result as Settings | undefined);
+          get.onerror = () => reject(get.error);
+        };
+      }),
+    { name: DB_NAME, key: SETTINGS_KEY },
+  );
+}
+
+/** All products/orders/items in this phone's database, sorted by id (for equality checks). */
+export async function readDatabase(page: Page): Promise<Record<'products' | 'orders' | 'orderItems', unknown[]>> {
+  return page.evaluate(
+    (name) =>
+      new Promise<Record<'products' | 'orders' | 'orderItems', unknown[]>>((resolve, reject) => {
+        const req = indexedDB.open(name);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const names = ['products', 'orders', 'orderItems'] as const;
+          const tx = req.result.transaction([...names]);
+          const out: Record<string, unknown[]> = {};
+          let pending = names.length;
+          for (const n of names) {
+            const r = tx.objectStore(n).getAll();
+            r.onsuccess = () => {
+              out[n] = (r.result as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id));
+              if (--pending === 0) resolve(out as Record<(typeof names)[number], unknown[]>);
+            };
+          }
+        };
+      }),
+    DB_NAME,
+  );
+}
