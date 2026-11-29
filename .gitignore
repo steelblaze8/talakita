@@ -10,3 +10,10 @@ blob-report/
 .env.*
 !.env.example
 .claude/settings.local.json
+
+# Dexie Cloud credentials (HANDOFF_E9 §1): never commit
+dexie-cloud.key
+dexie-cloud.json
+.dexie-cloud*
+# Local preview config for the desktop app
+.claude/launch.json

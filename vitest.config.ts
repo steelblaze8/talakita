@@ -12,7 +12,7 @@ export default defineConfig({
     setupFiles: ['fake-indexeddb/auto'],
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**/*.ts', 'src/data/**/*.ts'],
+      include: ['src/domain/**/*.ts', 'src/data/**/*.ts', 'src/sync/**/*.ts'],
       exclude: [
         '**/*.test.ts',
         '**/testing/**',
@@ -21,7 +21,7 @@ export default defineConfig({
       ],
       reporter: ['text', 'html', 'cobertura'],
       // HANDOFF §9.3 target is the domain; the data layer is held to the same bar.
-      thresholds: { 'src/domain/**/*.ts': ninety, 'src/data/**/*.ts': ninety },
+      thresholds: { 'src/domain/**/*.ts': ninety, 'src/data/**/*.ts': ninety, 'src/sync/**/*.ts': ninety },
     },
   },
 });
