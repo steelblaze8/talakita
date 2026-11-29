@@ -22,7 +22,7 @@ const NO_RAW_LOCATORS = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist', 'dev-dist', 'coverage', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-spike', 'dev-dist', 'coverage', 'playwright-report', 'test-results'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

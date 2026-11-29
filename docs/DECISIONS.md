@@ -474,3 +474,36 @@ Tapping it opens a sheet with status, waiting count, store, account, Sync now an
   - chip offline → "1 sale waiting to sync" → synced, with the sale saved offline.
 
 **Gates:** lint, typecheck, 849 unit tests (`src/sync` branches 92%), 166 E2E on Pixel 7 and iPhone 14 (2 expected iPhone skips).
+
+## D52 — E9 sync spike, M5: live tests, real-phone preview, manual checklist (HANDOFF_E9 §7, §9.2)
+Branch `spike/dexie-cloud`.
+
+**`@sync-live` suite** (`npm run e2e:live`, `playwright.live.config.ts`, `e2e/live/`). Never in CI; excluded from the normal config by `testIgnore`.
+- **How it runs:** against the dev server with sync on (`.env.development.local`) at `http://localhost:5173`, an allowed origin.
+- **Sign-in:** demo users `owner@demo.local` and `staff@demo.local` (imported with the owner's approval from `e2e/live/demo-users.json`), so no emails or codes are needed.
+- **Covered, on the real service:**
+  - owner phone with a seeded Senior sale;
+  - staff phone joins and receives the menu and the sales;
+  - staff sale, a staff void of an owner sale, and an owner sale give identical Reports summaries on both phones;
+  - a staff price change doesn't reach the owner, and the store's price comes back on the staff phone too (the service undoes it);
+  - no request from either phone contains the Senior/PWD name or ID;
+  - sign-out keeps all of the staff phone's sales.
+- **Run time:** passes in ~12 s.
+
+**Findings from the live runs:**
+- **Deleting a store didn't take.** `db.realms.delete()` reached the server and was accepted with no rejection, yet the realm came back on the next pull. Dexie Cloud seems to keep a realm that still has members (including the owner's own automatic `mmb-owner-…` row). Ask Dexie support for the supported way.
+- **Deleting a store removes its data from every phone.** In an earlier run, phone A put its records into a leftover store; when the test deleted that store, A's menu vanished. So "delete store" must never be a casual button.
+- **The live suite reuses one persistent store** (`ensureStore`, `acceptInvites`) and compares the two phones with each other instead of fixed counts. The create, invite and join screens themselves were driven live in an earlier run of the same suite.
+- **A staff phone holds one store.** The adapter shows the first store by name, so a staff user already in a store sees no further invitations. Fine for the spike; multi-store staff would need a store picker.
+- **CSP.** The production build's `connect-src 'self'` would block all sync. With sync on, `vite.config.ts` adds exactly the configured database (`https://…dexie.cloud` and `wss://…dexie.cloud`). Sync-off builds keep `connect-src 'self'`; both checked in the built `index.html`.
+
+**[Claude Code: choose → owner approved] Real-phone preview = a Cloudflare quick tunnel** from the owner's PC (no account).
+- **Build and serve:** `npm run spike:build` (mode `spike`, `.env.spike.local` git-ignored, output `dist-spike/`), then `npm run spike:serve` on :4174.
+- **Tunnel:** `npx cloudflared tunnel --url http://localhost:4174`.
+- **Why not GitHub Pages:** a Pages subpath would share the live app's origin, storage and service worker (D46).
+- **The address changes every time the tunnel restarts.** Each new address must be whitelisted (`npx dexie-cloud whitelist <url>`), and the preview works only while the PC and both terminals run. `preview.allowedHosts` accepts `.trycloudflare.com`.
+- **Checked:** the preview loads over HTTPS with its service worker, loads the addon, and completes its first sync with the database (`remoteDbId zjt6tirk4`). This run's address was `https://gabriel-deck-excited-evaluate.trycloudflare.com` (whitelisted 2026-11-29).
+
+**Manual checklist:** `docs/E9_manual_test.md` (HANDOFF_E9 §9.2 steps 1–8, joining steps and extra checks), for the owner's two-phone run.
+
+**Allowed origins now:** `http://localhost:5173` and this run's tunnel address. Remove the latter when done (`npx dexie-cloud whitelist -D <url>`).

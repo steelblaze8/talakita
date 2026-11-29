@@ -28,7 +28,8 @@ import { seedDatabase } from '../utils/idb.ts';
 import { FakeCloud } from '../../src/sync/fake.ts';
 import { FAKE_CLOUD_BINDING, FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
 
-export const TAGS = ['@smoke', '@regression'] as const;
+/** @sync-live: the real Dexie Cloud service (playwright.live.config.ts), never in CI. */
+export const TAGS = ['@smoke', '@regression', '@sync-live'] as const;
 
 /** Looks up a seeded product by name (throws if it isn't on the menu). */
 export type ProductByName = (name: string) => Product;
@@ -104,9 +105,9 @@ interface Fixtures {
   _requireTag: void;
 }
 
-async function newPhone(browser: Browser, projectName: string, browserName: string) {
+async function newPhone(browser: Browser, projectName: string, browserName: string, baseURL = BASE_URL) {
   const device = isPhoneName(projectName) ? PHONES[projectName] : {};
-  const context = await browser.newContext({ ...device, baseURL: BASE_URL, serviceWorkers: 'allow' });
+  const context = await browser.newContext({ ...device, baseURL, serviceWorkers: 'allow' });
   const page = await context.newPage();
   await prepareFileSharing(page, browserName);
   return { context, app: new App(page, browserName) };
@@ -168,12 +169,12 @@ export const test = base.extend<Options & Fixtures>({
   },
 
   phoneA: async ({ browser, browserName }, use, testInfo) => {
-    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    const phone = await newPhone(browser, testInfo.project.name, browserName, testInfo.project.use.baseURL);
     await use(phone.app);
     await phone.context.close();
   },
   phoneB: async ({ browser, browserName }, use, testInfo) => {
-    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    const phone = await newPhone(browser, testInfo.project.name, browserName, testInfo.project.use.baseURL);
     await use(phone.app);
     await phone.context.close();
   },

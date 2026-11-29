@@ -37,6 +37,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 ## Commands
 - `npm run dev` · `npm run lint` · `npm run typecheck` · `npm test` · `npm run test:coverage` (domain ≥ 90%)
 - `npm run e2e` (builds + previews on :4173; Pixel 7 + iPhone 14 projects) · `npx playwright test --grep @smoke`
+- Cloud sync spike (branch `spike/dexie-cloud`, HANDOFF_E9): `npm run e2e:live` (real Dexie Cloud, demo users; never CI) · `npm run spike:build` + `npm run spike:serve` (sync-on build on :4174 for the phone preview). Secrets/URLs stay in git-ignored `dexie-cloud.key`, `dexie-cloud.json`, `.env.*.local`.
 - CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
 
 ## Workflow
