@@ -1,35 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   MENU,
+  backUp,
   captureFile,
   dumpData,
   expectNoBannedWords,
   gotoTab,
+  mergeIn,
   onboard,
   prepareFileSharing,
   quickSale,
-  type CapturedFile,
 } from './support.ts';
 
-async function backUp(page: Page, browserName: string): Promise<CapturedFile> {
-  await gotoTab(page, 'Settings');
-  const file = await captureFile(page, browserName, () =>
-    page.getByRole('region', { name: 'Backup' }).getByRole('button', { name: 'Back up now' }).click(),
-  );
-  await expect(page.getByRole('region', { name: 'Backup' }).getByRole('status')).toBeVisible();
-  return file;
-}
-
-async function mergeIn(page: Page, file: CapturedFile): Promise<string> {
-  await gotoTab(page, 'Settings');
-  const region = page.getByRole('region', { name: 'Restore or merge' });
-  const msg = region.getByRole('status').or(region.getByRole('alert'));
-  const previous = (await msg.count()) ? await msg.textContent() : null;
-  await region.getByTestId('file-input').setInputFiles(file);
-  await expect(msg).toBeVisible();
-  if (previous !== null) await expect(msg).not.toHaveText(previous);
-  return (await msg.textContent()) ?? '';
-}
 
 async function voidFirstOrder(page: Page, reason: string) {
   await gotoTab(page, 'History');

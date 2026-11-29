@@ -4,4 +4,5 @@ export * from './settings.ts';
 export * from './products.ts';
 export * from './orders.ts';
 export * from './backup.ts';
+export * from './dayCloses.ts';
 export * from './hooks.ts';

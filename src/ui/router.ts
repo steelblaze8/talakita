@@ -11,6 +11,8 @@ export const ROUTES = {
   reports: '/reports',
   products: '/products',
   settings: '/settings',
+  /** End-of-day close (HANDOFF_v2 §4), reached from Reports. */
+  close: '/close',
 } as const;
 export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}`;
 
@@ -27,6 +29,7 @@ export type Location =
   | { name: 'reports' }
   | { name: 'products' }
   | { name: 'settings' }
+  | { name: 'close' }
   | { name: 'slip'; orderId: string }
   | { name: 'orderDetail'; orderId: string };
 
@@ -36,6 +39,7 @@ const SIMPLE: Record<string, Location> = {
   [ROUTES.reports]: { name: 'reports' },
   [ROUTES.products]: { name: 'products' },
   [ROUTES.settings]: { name: 'settings' },
+  [ROUTES.close]: { name: 'close' },
 };
 
 export function parseLocation(path: string): Location {

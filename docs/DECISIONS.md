@@ -239,6 +239,18 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - **Dedupe.** "Add from template" dedupes by `templateKey`: rows already on the phone show "Already added" and can't be ticked. CSV import dedupes by name + category (case-insensitive, trimmed); the seller chooses Skip or Update price for all duplicates, and a name repeated within one file counts once (the first row wins).
 - **CSV import.** Valid rows are saved in one transaction. A blank category becomes "Other". `active` also accepts y/n, true/false, 1/0 and oo/hindi. The sample CSV shows a quoted name, ₱ and comma prices, and a hidden row.
 
+## D40 — Enhancement v2, M5: end-of-day close (HANDOFF_v2 §4)
+- **All sales count as cash.** Payment types aren't tracked yet, so expected sales = this device's non-voided net sales for the Manila business date, and the close screen says "All sales are counted as cash." When payment types are added, `expectedSalesFor` must sum only cash sales. That's the one place to change.
+- **Each phone closes its own day.** Expected sales never include orders merged in from another phone (tested both in the domain and E2E).
+- **"Sales changed" detection** goes beyond comparing sums. A close is stale when the recomputed expected sales differ from the snapshot, *or* when an order for that date on this device was created or voided after the close. That catches a void followed by an equal new sale. Re-closing creates a new `DayClose` with `supersedesId`; history keeps both ("Re-closed" marker), and the newest unsuperseded close is current.
+- **Reminder time [Claude Code: choose]: fixed 8:00 PM Manila**, not a setting. A setting would need a new field in `Settings`, which is part of the backup format, for little gain. The banner on the order screen offers "Close day" and "Later" (hidden until the next visit), and disappears once this phone has closed today.
+- **Denomination counter.** It has rows for ₱1000/500/200/100/50/20 bills (counts) and one coins amount in pesos (₱20 coins go there). It's stored as `denominations` (bill value → count, `coins` → centavos), and must add up to the counted cash.
+- **Note** is optional; its label changes to "why is it over or short?" when there's a variance. It's limited to 200 characters.
+- **Dates.** The date picker's `max` is today, and a typed future date is ignored. The domain also refuses future dates. Past dates are fine.
+- **Daily summary** (Reports → Day) shows "Closed by <phone> · Short ₱x" for each phone's current close, a "Sales changed" tag when stale, and an "All phones" line (sums of expected cash, counted cash and variance) when more than one phone closed that date. The "Close day" entry sits at the top of Reports.
+- **CSV.** `talakita-day-closes-<range>.csv` is available in Settings → Your data with the spec's columns. Re-closes are included and flagged `superseded`. `closed_at` is in Manila time.
+- **E2E helpers.** `backUp` / `mergeIn` moved from `data.spec.ts` to `e2e/support.ts` so the two-phone close test reuses them.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

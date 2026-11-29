@@ -3,10 +3,13 @@
  * Senior/PWD log — shown only when the period has at least one such order.
  */
 import { useId, useState } from 'react';
-import { useOrders, useOrdersWithItems, useSettings } from '../../data/index.ts';
+import { useDayCloses, useOrders, useOrdersWithItems, useSettings } from '../../data/index.ts';
 import {
   TAX_DISCLAIMER,
   centavosToDisplay,
+  closeIsStale,
+  closeStatusText,
+  closesForDate,
   estimateTax,
   manilaDateKey,
   manilaDateTime,
@@ -17,9 +20,11 @@ import {
   salesByOption,
   seniorPwdLog,
   summarizeSales,
+  varianceLabel,
   yearToDateRange,
   type DayRange,
   type OptionSalesRow,
+  type Order,
   type QuarterRef,
   type SalesSummary,
   type SeniorPwdLogRow,
@@ -183,6 +188,31 @@ function SalesByOption({ rows }: { rows: OptionSalesRow[] }) {
   );
 }
 
+/** HANDOFF_v2 §4.2: "Closed by Ana's phone · Short ₱20.00", one line per phone, plus a combined line. */
+function CloseStatus({ date, orders }: { date: string; orders: readonly Order[] }) {
+  const closes = useDayCloses();
+  if (!closes) return null;
+  const { closes: current, combined } = closesForDate(closes, date);
+  return (
+    <section className="card close-status" aria-label="Day close">
+      <h2 className="section-title">Day close</h2>
+      {current.length === 0 && <p className="muted">Not closed yet.</p>}
+      {current.map((c) => (
+        <p key={c.id}>
+          {closeStatusText(c)}
+          {closeIsStale(c, orders) && <span className="tag tag-warn">Sales changed</span>}
+        </p>
+      ))}
+      {current.length > 1 && (
+        <p data-testid="combined-close">
+          <strong>All phones</strong> · Expected {centavosToDisplay(combined.expectedCashCentavos)} · Counted{' '}
+          {centavosToDisplay(combined.countedCashCentavos)} · {varianceLabel(combined.varianceCentavos)}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function PeriodReport({ range, title, quarter, settings }: { range: DayRange; title: string; quarter?: QuarterRef; settings: Settings }) {
   const data = useOrdersWithItems(range);
   if (!data) return <div aria-busy="true" />;
@@ -191,6 +221,7 @@ function PeriodReport({ range, title, quarter, settings }: { range: DayRange; ti
   return (
     <>
       <SummaryCard title={title} summary={summarizeSales(data.orders, range)} />
+      {range.fromKey === range.toKey && !quarter && <CloseStatus date={range.fromKey} orders={data.orders} />}
       {byOption.length > 0 && <SalesByOption rows={byOption} />}
       {quarter && <TaxCard quarter={quarter} settings={settings} />}
       {log.length > 0 && <SeniorPwdLog rows={log} />}
@@ -216,6 +247,7 @@ export function Reports() {
       <header className="screen-header">
         <h1>Reports</h1>
       </header>
+      <a className="button secondary" href={href(ROUTES.close)}>Close day</a>
 
       <div className="segmented" role="radiogroup" aria-label="Period">
         <button type="button" role="radio" aria-checked={mode === 'day'} onClick={() => setMode('day')}>Day</button>

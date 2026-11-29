@@ -1,0 +1,213 @@
+/**
+ * End-of-day close (HANDOFF_v2 §4): count the cash and compare it with what
+ * this phone recorded for one Manila business date.
+ *
+ * Payment types aren't tracked yet, so every sale counts as cash (DECISIONS
+ * D40). When payment types arrive, expectedSales must sum cash sales only.
+ *
+ * Closing never locks orders. A close is a snapshot; when this phone's sales
+ * or voids for the date change afterwards it is "stale", and re-closing adds
+ * a new DayClose that supersedes the old one (both stay in history).
+ */
+import { centavosToDisplay, sumCentavos } from './money.ts';
+import { isInRange, manilaDateKey, manilaParts, type DayRange } from './time.ts';
+import type { DayClose, Order } from './types.ts';
+
+export class DayCloseError extends Error {
+  override name = 'DayCloseError';
+}
+
+/** Bill rows in the denomination counter (₱20 coins go in the coins amount). */
+export const BILL_DENOMINATIONS = [1000, 500, 200, 100, 50, 20] as const;
+export const COINS_KEY = 'coins';
+/** Reminder banner after this Manila hour when today isn't closed [D40]. */
+export const CLOSE_REMINDER_HOUR = 20;
+export const MAX_CLOSE_NOTE = 200;
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface ExpectedSales {
+  salesCentavos: number;
+  orderCount: number;
+}
+
+/** This device's non-voided net sales on a Manila business date. Other phones' orders never count. */
+export function expectedSalesFor(
+  orders: readonly Pick<Order, 'deviceId' | 'createdAt' | 'voided' | 'netCentavos'>[],
+  deviceId: string,
+  businessDate: string,
+): ExpectedSales {
+  const mine = orders.filter((o) => o.deviceId === deviceId && !o.voided && manilaDateKey(o.createdAt) === businessDate);
+  return { salesCentavos: sumCentavos(mine.map((o) => o.netCentavos)), orderCount: mine.length };
+}
+
+/**
+ * Bills × value plus the coins amount. Bill counts are whole numbers ≥ 0;
+ * coins is centavos ≥ 0. Unknown keys are refused.
+ */
+export function denominationTotal(d: Readonly<Record<string, number>>): number {
+  let total = 0;
+  for (const [key, n] of Object.entries(d)) {
+    if (!Number.isSafeInteger(n) || n < 0) throw new DayCloseError(`${key}: enter a whole number of 0 or more`);
+    if (key === COINS_KEY) total += n;
+    else if ((BILL_DENOMINATIONS as readonly number[]).includes(Number(key))) total += Number(key) * 100 * n;
+    else throw new DayCloseError(`unknown denomination ${key}`);
+  }
+  return total;
+}
+
+export type VarianceKind = 'over' | 'short' | 'balanced';
+
+export const varianceKind = (v: number): VarianceKind => (v > 0 ? 'over' : v < 0 ? 'short' : 'balanced');
+
+/** "Over ₱20.00" · "Short ₱20.00" · "Balanced". */
+export function varianceLabel(varianceCentavos: number): string {
+  const kind = varianceKind(varianceCentavos);
+  if (kind === 'balanced') return 'Balanced';
+  return `${kind === 'over' ? 'Over' : 'Short'} ${centavosToDisplay(Math.abs(varianceCentavos))}`;
+}
+
+export interface DayCloseInput {
+  deviceId: string;
+  staffName: string;
+  businessDate: string;
+  startingCashCentavos: number;
+  countedCashCentavos: number;
+  denominations?: Record<string, number>;
+  note?: string;
+  supersedesId?: string;
+}
+
+/**
+ * Builds a close from this phone's orders. `today` is the Manila date key now;
+ * future dates are refused. When denominations are given they must add up to
+ * the counted cash.
+ */
+export function createDayClose(
+  input: DayCloseInput,
+  orders: readonly Order[],
+  ctx: { now: string; newId: () => string; today: string },
+): DayClose {
+  if (!DATE_KEY.test(input.businessDate) || Number.isNaN(Date.parse(input.businessDate))) {
+    throw new DayCloseError('choose a valid date');
+  }
+  if (input.businessDate > ctx.today) throw new DayCloseError('you can’t close a day that hasn’t happened yet');
+  for (const [label, v] of [
+    ['starting cash', input.startingCashCentavos],
+    ['counted cash', input.countedCashCentavos],
+  ] as const) {
+    if (!Number.isSafeInteger(v) || v < 0) throw new DayCloseError(`${label} must be ₱0.00 or more`);
+  }
+  if (input.denominations && denominationTotal(input.denominations) !== input.countedCashCentavos) {
+    throw new DayCloseError('the bills and coins don’t add up to the counted cash');
+  }
+  const note = input.note?.trim();
+  if (note && note.length > MAX_CLOSE_NOTE) throw new DayCloseError(`note is longer than ${MAX_CLOSE_NOTE} characters`);
+
+  const { salesCentavos } = expectedSalesFor(orders, input.deviceId, input.businessDate);
+  const expectedCashCentavos = input.startingCashCentavos + salesCentavos;
+  return {
+    id: ctx.newId(),
+    deviceId: input.deviceId,
+    staffName: input.staffName,
+    businessDate: input.businessDate,
+    startingCashCentavos: input.startingCashCentavos,
+    expectedSalesCentavos: salesCentavos,
+    expectedCashCentavos,
+    countedCashCentavos: input.countedCashCentavos,
+    varianceCentavos: input.countedCashCentavos - expectedCashCentavos,
+    ...(input.denominations ? { denominations: { ...input.denominations } } : {}),
+    ...(note ? { note } : {}),
+    ...(input.supersedesId ? { supersedesId: input.supersedesId } : {}),
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  };
+}
+
+/** Ids replaced by a later re-close. */
+export function supersededIds(closes: readonly Pick<DayClose, 'supersedesId'>[]): Set<string> {
+  return new Set(closes.flatMap((c) => (c.supersedesId ? [c.supersedesId] : [])));
+}
+
+const newestFirst = (a: DayClose, b: DayClose) =>
+  b.businessDate.localeCompare(a.businessDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
+
+/** The close in force for a device and date: the newest one nothing supersedes. */
+export function currentClose(closes: readonly DayClose[], deviceId: string, businessDate: string): DayClose | undefined {
+  const gone = supersededIds(closes);
+  return closes
+    .filter((c) => c.deviceId === deviceId && c.businessDate === businessDate && !gone.has(c.id))
+    .sort(newestFirst)[0];
+}
+
+/**
+ * "Sales changed since this day was closed": this device's expected sales
+ * differ from the snapshot, or an order for the date was created or voided
+ * after the close (catches a void plus an equal new sale).
+ */
+export function closeIsStale(close: DayClose, orders: readonly Order[]): boolean {
+  const { salesCentavos } = expectedSalesFor(orders, close.deviceId, close.businessDate);
+  if (salesCentavos !== close.expectedSalesCentavos) return true;
+  const closedAt = Date.parse(close.createdAt);
+  return orders.some(
+    (o) =>
+      o.deviceId === close.deviceId &&
+      manilaDateKey(o.createdAt) === close.businessDate &&
+      (Date.parse(o.createdAt) > closedAt || (o.voidedAt !== undefined && Date.parse(o.voidedAt) > closedAt)),
+  );
+}
+
+/** Starting cash to prefill: this device's most recent close, else ₱0. */
+export function lastStartingCash(closes: readonly DayClose[], deviceId: string): number {
+  return closes.filter((c) => c.deviceId === deviceId).sort(newestFirst)[0]?.startingCashCentavos ?? 0;
+}
+
+export interface CloseHistoryRow {
+  close: DayClose;
+  /** Replaced by a later re-close ("re-closed" marker). */
+  superseded: boolean;
+}
+
+/** Every close, newest date first, then newest close first; superseded ones flagged, never dropped. */
+export function closeHistory(closes: readonly DayClose[], range?: DayRange): CloseHistoryRow[] {
+  const gone = supersededIds(closes);
+  return closes
+    .filter((c) => !range || isInRange(c.businessDate, range))
+    .sort(newestFirst)
+    .map((close) => ({ close, superseded: gone.has(close.id) }));
+}
+
+export interface DateCloseSummary {
+  /** Current close per device that closed this date, by staff name. */
+  closes: DayClose[];
+  /** Sums across devices (shown when more than one phone closed). */
+  combined: { expectedCashCentavos: number; countedCashCentavos: number; varianceCentavos: number };
+}
+
+/** Daily summary: each phone's current close for the date plus a combined line (HANDOFF_v2 §4.2). */
+export function closesForDate(closes: readonly DayClose[], businessDate: string): DateCloseSummary {
+  const devices = [...new Set(closes.filter((c) => c.businessDate === businessDate).map((c) => c.deviceId))];
+  const current = devices
+    .flatMap((d) => {
+      const c = currentClose(closes, d, businessDate);
+      return c ? [c] : [];
+    })
+    .sort((a, b) => a.staffName.localeCompare(b.staffName));
+  return {
+    closes: current,
+    combined: {
+      expectedCashCentavos: sumCentavos(current.map((c) => c.expectedCashCentavos)),
+      countedCashCentavos: sumCentavos(current.map((c) => c.countedCashCentavos)),
+      varianceCentavos: sumCentavos(current.map((c) => c.varianceCentavos)),
+    },
+  };
+}
+
+/** "Closed by Ana's phone · Short ₱20.00". */
+export const closeStatusText = (c: Pick<DayClose, 'staffName' | 'varianceCentavos'>): string =>
+  `Closed by ${c.staffName} · ${varianceLabel(c.varianceCentavos)}`;
+
+/** Reminder banner: after 8 PM Manila when this phone hasn't closed today. */
+export function closeReminderDue(now: string | Date, closes: readonly DayClose[], deviceId: string): boolean {
+  return manilaParts(now).hour >= CLOSE_REMINDER_HOUR && !currentClose(closes, deviceId, manilaDateKey(now));
+}

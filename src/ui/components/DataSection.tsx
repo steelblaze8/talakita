@@ -118,6 +118,7 @@ function CsvExport() {
         <button type="button" className="secondary grow" onClick={() => void run('sales')}>Sales CSV</button>
         <button type="button" className="secondary grow" onClick={() => void run('orders')}>Orders CSV</button>
       </div>
+      <button type="button" className="secondary" onClick={() => void run('day-closes')}>Day closes CSV</button>
       <button type="button" className="secondary" onClick={() => void run('senior-pwd-log')}>Senior/PWD log CSV</button>
       <p className="muted small">The Senior/PWD log has names and ID numbers. Only share it with your bookkeeper.</p>
       <StatusLine status={status} />

@@ -2,6 +2,7 @@
 import {
   buildBackup,
   csvFilename,
+  dayClosesCsv,
   mergeRecords,
   ordersCsv,
   parseBackup,
@@ -19,6 +20,7 @@ import {
   type Product,
 } from '../domain/index.ts';
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
+import { listDayCloses } from './dayCloses.ts';
 import { listOrdersWithItems } from './orders.ts';
 import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
 
@@ -136,8 +138,12 @@ export async function exportCsv(
   range: DayRange,
   rangeLabel: string = rangeSlug(range),
 ): Promise<CsvExport> {
-  const { orders, items } = await listOrdersWithItems(db, range);
   const filename = csvFilename(kind, rangeLabel);
+  if (kind === 'day-closes') {
+    const closes = await listDayCloses(db, range);
+    return { filename, content: dayClosesCsv(closes, range), rows: closes.length };
+  }
+  const { orders, items } = await listOrdersWithItems(db, range);
   switch (kind) {
     case 'sales':
       return { filename, content: salesCsv(orders, items, range), rows: items.length };

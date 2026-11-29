@@ -194,3 +194,25 @@ export async function expectNoBannedWords(page: Page): Promise<void> {
   expect(text).not.toMatch(/\bPOS\b/);
   expect(text).not.toMatch(/receipt|resibo|invoice|cash register/i);
 }
+
+/** Settings → Back up now; returns the shared/downloaded file. */
+export async function backUp(page: Page, browserName: string): Promise<CapturedFile> {
+  await gotoTab(page, 'Settings');
+  const file = await captureFile(page, browserName, () =>
+    page.getByRole('region', { name: 'Backup' }).getByRole('button', { name: 'Back up now' }).click(),
+  );
+  await expect(page.getByRole('region', { name: 'Backup' }).getByRole('status')).toBeVisible();
+  return file;
+}
+
+/** Settings → Restore or merge: imports a file and returns the status message. */
+export async function mergeIn(page: Page, file: CapturedFile): Promise<string> {
+  await gotoTab(page, 'Settings');
+  const region = page.getByRole('region', { name: 'Restore or merge' });
+  const msg = region.getByRole('status').or(region.getByRole('alert'));
+  const previous = (await msg.count()) ? await msg.textContent() : null;
+  await region.getByTestId('file-input').setInputFiles(file);
+  await expect(msg).toBeVisible();
+  if (previous !== null) await expect(msg).not.toHaveText(previous);
+  return (await msg.textContent()) ?? '';
+}

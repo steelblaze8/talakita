@@ -3,13 +3,14 @@
  * → tap Save on checkout. Tap = +1, long-press = set quantity.
  */
 import { useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { addProduct, getDb, useProducts } from '../../data/index.ts';
+import { addProduct, getDb, useDayCloses, useProducts } from '../../data/index.ts';
 import {
   MAX_CATEGORY_NAME,
   MAX_PRODUCT_NAME,
   cartGross,
   cartUnits,
   centavosToDisplay,
+  closeReminderDue,
   entryName,
   hasOptions,
   lastAddedEntry,
@@ -28,7 +29,7 @@ import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage, formatManilaDate } from '../format.ts';
-import { ROUTES, navigate } from '../router.ts';
+import { ROUTES, href, navigate } from '../router.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
   product: Product;
@@ -138,6 +139,22 @@ function CustomItemSheet({ categories, onClose }: { categories: string[]; onClos
   );
 }
 
+/** HANDOFF_v2 §4.2: after 8 PM Manila, until this phone closes today. "Later" hides it until the next visit. */
+function CloseReminder({ deviceId }: { deviceId: string }) {
+  const closes = useDayCloses();
+  const [later, setLater] = useState(false);
+  if (!closes || later || !closeReminderDue(new Date(), closes, deviceId)) return null;
+  return (
+    <div className="reminder" role="region" aria-label="Close day reminder">
+      <p>Today isn’t closed yet. Count the cash before you go.</p>
+      <div className="row">
+        <a className="button grow" href={href(ROUTES.close)}>Close day</a>
+        <button type="button" className="secondary grow" onClick={() => setLater(true)}>Later</button>
+      </div>
+    </div>
+  );
+}
+
 const SWIPE_MIN_PX = 60;
 
 export function OrderScreen({ settings }: { settings: Settings }) {
@@ -176,6 +193,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       </header>
 
       <BackupReminder />
+      <CloseReminder deviceId={settings.deviceId} />
 
       {categories.length > 1 && (
         <div className="tabs" role="tablist" aria-label="Categories">

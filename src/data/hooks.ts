@@ -6,6 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { DayRange } from '../domain/index.ts';
 import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
+import { listDayCloses } from './dayCloses.ts';
 import { getOrderWithItems, listOrders, listOrdersWithItems } from './orders.ts';
 import { listProducts } from './products.ts';
 import { getSettings } from './settings.ts';
@@ -29,3 +30,6 @@ export const useOrderCount = () => useLiveQuery(() => getDb().orders.count(), []
 
 /** null when never backed up. */
 export const useLastBackupAt = () => useLiveQuery(async () => (await getLastBackupAt(getDb())) ?? null, []);
+
+/** Every phone's day closes (merged ones included). */
+export const useDayCloses = () => useLiveQuery(() => listDayCloses(getDb()), []);

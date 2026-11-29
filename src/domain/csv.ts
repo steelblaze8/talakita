@@ -6,7 +6,8 @@ import { centavosToPlain } from './money.ts';
 import { optionsText } from './options.ts';
 import { ordersInRange, type SeniorPwdLogRow } from './reports.ts';
 import { manilaDateTime, type DayRange } from './time.ts';
-import type { Order, OrderItem } from './types.ts';
+import { closeHistory } from './dayClose.ts';
+import type { DayClose, Order, OrderItem } from './types.ts';
 
 export const CSV_BOM = '﻿';
 
@@ -34,7 +35,7 @@ export function toCsv(header: readonly string[], rows: readonly (readonly CsvCel
   return `${CSV_BOM}${lines.join('\r\n')}\r\n`;
 }
 
-export type CsvKind = 'sales' | 'orders' | 'senior-pwd-log';
+export type CsvKind = 'sales' | 'orders' | 'senior-pwd-log' | 'day-closes';
 
 /** '2026-04-01' for one day, '2026-04-01_to_2026-04-30' otherwise. */
 export function rangeSlug(range: DayRange): string {
@@ -142,4 +143,41 @@ export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[]): string {
       centavosToPlain(r.netCentavos),
     ]),
   );
+}
+
+export const DAY_CLOSES_HEADER = [
+  'date',
+  'staff',
+  'device',
+  'starting_cash',
+  'expected_sales',
+  'expected_cash',
+  'counted_cash',
+  'variance',
+  'note',
+  'superseded',
+  'closed_at',
+] as const;
+
+/**
+ * talakita-day-closes-<range>.csv (HANDOFF_v2 §4.3): every close for business
+ * dates in the range, oldest date first, re-closes flagged as superseded.
+ */
+export function dayClosesCsv(closes: readonly DayClose[], range: DayRange): string {
+  const rows = closeHistory(closes, range)
+    .reverse()
+    .map(({ close: c, superseded }): CsvCell[] => [
+      c.businessDate,
+      c.staffName,
+      c.deviceId,
+      centavosToPlain(c.startingCashCentavos),
+      centavosToPlain(c.expectedSalesCentavos),
+      centavosToPlain(c.expectedCashCentavos),
+      centavosToPlain(c.countedCashCentavos),
+      centavosToPlain(c.varianceCentavos),
+      c.note ?? '',
+      superseded,
+      manilaDateTime(c.createdAt),
+    ]);
+  return toCsv(DAY_CLOSES_HEADER, rows);
 }
