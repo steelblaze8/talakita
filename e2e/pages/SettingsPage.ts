@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { BottomNav } from '../components/BottomNav.ts';
+import { CloudSync } from '../components/CloudSync.ts';
 import { captureFile, type CapturedFile } from '../utils/files.ts';
 
 export interface SettingsChange {
@@ -70,6 +71,7 @@ export class SettingsPage {
   readonly install: Locator;
   readonly storageState: Locator;
   readonly about: AboutSection;
+  readonly cloudSync: CloudSync;
 
   constructor(page: Page) {
     this.page = page;
@@ -96,6 +98,7 @@ export class SettingsPage {
     this.install = page.getByRole('region', { name: 'Install' });
     this.storageState = page.getByTestId('storage-state');
     this.about = new AboutSection(page);
+    this.cloudSync = new CloudSync(page);
   }
 
   /** A tax radio, e.g. /8% option/ or /^Net/. */

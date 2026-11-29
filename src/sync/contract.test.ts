@@ -110,9 +110,11 @@ describe('FakeAdapter', () => {
   it('owner creates a store, invites staff; staff accepts and both see the store', async () => {
     const cloud = new FakeCloud();
     const owner = await signedIn(cloud, 'owner@example.com');
-    const store = await owner.createStore("  Aling Nena's ");
-    expect(store.name).toBe("Aling Nena's");
-    expect(owner.store.get()).toEqual(store);
+    const summary = await owner.createStore("  Aling Nena's ");
+    expect(summary).toEqual({ storeName: "Aling Nena's", products: 0, sales: 0, dayCloses: 0, detailsKeptOnPhone: 0 });
+    const store = owner.store.get()!;
+    expect(store).toEqual({ id: expect.any(String), name: "Aling Nena's", role: 'owner' });
+    await expect(owner.createStore('Second')).rejects.toThrow('already part of a store');
 
     await owner.inviteMember(store.id, 'Staff@Example.com', 'staff');
     await expect(owner.inviteMember(store.id, 'staff@example.com', 'staff')).rejects.toThrow('already invited');
@@ -120,9 +122,9 @@ describe('FakeAdapter', () => {
     expect(staff.invites.get()).toEqual([{ storeId: store.id, storeName: "Aling Nena's" }]);
     expect(staff.store.get()).toBeNull();
 
-    await staff.acceptInvite(store.id);
+    expect(await staff.acceptInvite(store.id)).toMatchObject({ storeName: "Aling Nena's" });
     expect(staff.invites.get()).toEqual([]);
-    expect(staff.store.get()).toEqual(store);
+    expect(staff.store.get()).toEqual({ ...store, role: 'staff' });
     expect(await owner.listMembers(store.id)).toEqual([
       { id: expect.any(String), email: 'staff@example.com', role: 'staff', accepted: true },
     ]);
@@ -131,7 +133,8 @@ describe('FakeAdapter', () => {
   it('only the owner manages members; removing a member takes the store away from them', async () => {
     const cloud = new FakeCloud();
     const owner = await signedIn(cloud, 'owner@example.com');
-    const store = await owner.createStore('Store');
+    await owner.createStore('Store');
+    const store = owner.store.get()!;
     await owner.inviteMember(store.id, 'staff@example.com', 'staff');
     const staff = await signedIn(cloud, 'staff@example.com');
     await staff.acceptInvite(store.id);
@@ -147,7 +150,8 @@ describe('FakeAdapter', () => {
   it('rejecting an invitation removes it', async () => {
     const cloud = new FakeCloud();
     const owner = await signedIn(cloud, 'owner@example.com');
-    const store = await owner.createStore('Store');
+    await owner.createStore('Store');
+    const store = owner.store.get()!;
     await owner.inviteMember(store.id, 'staff@example.com', 'staff');
     const staff = await signedIn(cloud, 'staff@example.com');
     await staff.rejectInvite(store.id);
@@ -171,7 +175,8 @@ describe('FakeAdapter', () => {
   it('account actions need the internet; bad invite emails and unknown members are handled', async () => {
     const cloud = new FakeCloud();
     const owner = await signedIn(cloud, 'owner@example.com');
-    const store = await owner.createStore('Store');
+    await owner.createStore('Store');
+    const store = owner.store.get()!;
     await expect(owner.inviteMember(store.id, 'nope', 'staff')).rejects.toThrow('Enter an email address');
     await owner.removeMember(store.id, 'mbr-unknown'); // nothing to remove: no error
     cloud.online = false;
@@ -183,11 +188,27 @@ describe('FakeAdapter', () => {
   it('an invite to a store that no longer exists still shows, without a name', async () => {
     const cloud = new FakeCloud();
     const owner = await signedIn(cloud, 'owner@example.com');
-    const store = await owner.createStore('Store');
+    await owner.createStore('Store');
+    const store = owner.store.get()!;
     await owner.inviteMember(store.id, 'staff@example.com', 'staff');
     cloud.stores.delete(store.id);
     const staff = await signedIn(cloud, 'staff@example.com');
     expect(staff.invites.get()).toEqual([{ storeId: store.id, storeName: '' }]);
+  });
+
+  it('the upload summary counts what this phone has: everything for a new store, own sales when joining', async () => {
+    const cloud = new FakeCloud();
+    const countLocal = async (whole: boolean) => ({ products: whole ? 12 : 0, sales: 5, dayCloses: 1, detailsKeptOnPhone: 2 });
+    const owner = createFakeAdapter(cloud, { countLocal });
+    await owner.signIn('owner@example.com');
+    await owner.submitCode(FAKE_CODE);
+    expect(await owner.createStore('Store')).toEqual({ storeName: 'Store', products: 12, sales: 5, dayCloses: 1, detailsKeptOnPhone: 2 });
+    await owner.inviteMember(owner.store.get()!.id, 'staff@example.com', 'owner');
+    const staff = createFakeAdapter(cloud, { countLocal });
+    await staff.signIn('staff@example.com');
+    await staff.submitCode(FAKE_CODE);
+    expect(await staff.acceptInvite(owner.store.get()!.id)).toMatchObject({ products: 0, sales: 5 });
+    expect(staff.store.get()?.role).toBe('owner'); // invited as a second owner
   });
 
   it('sign-out keeps nothing of the account on screen, and syncing stops', async () => {

@@ -70,7 +70,7 @@ export default tseslint.config(
   {
     // Inside the data layer, only the database setup file may wire in Dexie Cloud.
     files: ['src/data/**/*.ts'],
-    ignores: ['src/data/db.ts'],
+    ignores: ['src/data/db.ts', 'src/data/**/*.test.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

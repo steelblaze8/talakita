@@ -1,6 +1,7 @@
 import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
 import { AppSections } from './components/AppSection.tsx';
+import { CloudSyncSection } from './components/CloudSyncSection.tsx';
 import { DataSections } from './components/DataSection.tsx';
 import { ROUTES, href, parseLocation, useRoute, type Location, type Route } from './router.ts';
 import { Checkout } from './screens/Checkout.tsx';
@@ -42,6 +43,7 @@ function Screen({ location, settings }: { location: Location; settings: Settings
           settings={settings}
           extra={
             <>
+              <CloudSyncSection businessName={settings.businessName} />
               <DataSections />
               <AppSections />
             </>

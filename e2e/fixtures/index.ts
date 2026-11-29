@@ -4,7 +4,8 @@
  * Page objects:   app (every screen), orderPage, checkoutPage, slipPage, productsPage
  * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
  *                 withOrders(n), seedApp({...}), manilaClock(date),
- *                 phoneA / phoneB (two separate phones; seed them with seedPhone)
+ *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
+ *                 fakeSync() (Cloud sync screens without a server)
  * Options:        test.use({ appSettings: aSettings({...}) }); other menus: seedApp({ menu: [...] })
  *                 (not a menu option: Playwright reads an array passed to test.use as [value, options])
  *
@@ -23,6 +24,7 @@ import type { SlipPage } from '../pages/SlipPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
 import { seedDatabase } from '../utils/idb.ts';
+import { FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
 
 export const TAGS = ['@smoke', '@regression'] as const;
 
@@ -92,6 +94,8 @@ interface Fixtures {
   phoneB: App;
   /** seedPhone with this test's defaults, for phoneA/phoneB. */
   seedOn: (phone: App, spec?: SeedSpec) => Promise<OrderPage>;
+  /** Cloud sync screens backed by the in-memory FakeAdapter (code '123456'). Call before anything loads the app. */
+  fakeSync: () => Promise<void>;
   _requireTag: void;
 }
 
@@ -134,6 +138,14 @@ export const test = base.extend<Options & Fixtures>({
       const first = aMenu(MENU)[0];
       if (!first) throw new Error('withOrders needs a menu');
       return seedApp({ orders: () => Array.from({ length: n }, () => ({ lines: [{ product: first }] })) });
+    });
+  },
+
+  fakeSync: async ({ page }, use) => {
+    await use(async () => {
+      await page.addInitScript((flag) => {
+        (globalThis as Record<string, unknown>)[flag] = true;
+      }, FAKE_SYNC_FLAG);
     });
   },
 

@@ -352,3 +352,53 @@ Branch `spike/dexie-cloud`. All schema changes that sync needs land here, **befo
 **Senior/PWD log on another phone.** `seniorPwdLog(..., thisDeviceId)` marks a row `recordedOn` when the sale is from another phone and this phone has no details for it. The screen shows that text across the Name and ID columns; the CSV puts it in the name column and leaves the ID empty. **[Claude Code: choose] wording:** "Recorded on Ben's phone"; when the staff name already ends in "phone" ("Ana's phone"), it is used as is ("Recorded on Ana's phone"), and a blank name gives "Recorded on another phone".
 
 **Known for M3:** each phone has its own `storeSettings` row today. When a staff phone joins a store, it must drop its own row and use the store's; `getSettings` currently takes the first row.
+
+## D49 — E9 sync spike, M3: Dexie Cloud wired in behind the flag (HANDOFF_E9 §3, §6)
+Branch `spike/dexie-cloud`. Database: `https://zjt6tirk4.dexie.cloud` (created by the owner 2026-11-29; URL not secret).
+
+**Switching it on.** `VITE_SYNC_ENABLED=true` plus `VITE_DEXIE_CLOUD_URL` (`src/config/sync.ts`). Locally they live in `.env.development.local` (git-ignored), so only `npm run dev` has sync. `npm run build` and the E2E build stay sync-off. `.env.example` documents both. `openDb()` loads the addon on demand and only when the flag is on, then configures it (`cloudOptions` in `src/data/db.ts`, pinned by a test):
+- `nameSuffix: false` (keeps the `talakita` database);
+- `requireAuth: false` (the app works signed out);
+- `customLoginGui: true` and `socialAuth: false` (TalaKita's own email → code screens);
+- `unsyncedTables: LOCAL_ONLY_TABLES`;
+- `tryUseServiceWorker: false` (the app's own service worker is kept, and sync runs in the page).
+
+**Checked with the real addon** (Vitest, fake IndexedDB, no network):
+- The database keeps its name.
+- `deviceSettings`, `beneficiaries` and `meta` are not marked for sync; the six synced tables are.
+- A v4 database with sales opens with the addon, records a sale signed out, and reopens without the addon with everything intact. Turning sync on and back off loses nothing.
+
+**Checked in Chrome** (dev server): the existing database opened with its data. Dexie Cloud added its own tables (`realms`, `members`, `roles`, `$syncState`, `$…_mutations`, …) under the same IndexedDB version, and while signed out it recorded no changes.
+
+**Findings that differ from the docs or the handoff (the code wins):**
+- **`logout()` clears every table**, the local-only ones included. It keeps only `$jobs` and `$syncState`. It also takes `{ force }` (in the typings, not in the docs). Left alone, signing out would delete Senior/PWD details, this phone's settings and its device id, and the app would fall back to setup. TalaKita's `signOut`:
+  1. pushes first;
+  2. refuses (answering the addon's logout-confirmation with Cancel) while changes are unsent, so nothing unsynced is ever deleted;
+  3. snapshots the local-only tables and puts them back afterwards (`keepPhoneOnlyData`);
+  4. keeps a copy of the store settings in `meta`, so the app still knows the business.
+
+  **After sign-out the store's sales and menu are no longer on the phone** (they come back on sign-in). This is a go/no-go point for M6: a shared counter phone shouldn't be signed out casually.
+- **Signing in as a different user also calls `logout()`** (clears everything). The UI only offers sign-in when signed out, and our sign-out has already run by then.
+- **First sign-in uploads**: the addon moves everything created while signed out into the user's private realm (`modifyLocalObjectsWithNewUserId`). "Create store" then moves every synced row into the new realm. "Join" moves only this phone's own orders, items, day closes and phone-sync row. The store's menu and settings come from the store.
+- **Signed out, the app still calls the server.** It makes an initial unauthenticated sync request (schema only; nothing of ours is recorded or sent). Until an origin is whitelisted, that request fails with a CORS error in the console, harmlessly.
+
+**[Claude Code: choose] Roles** are per-member `permissions` on the invite (no CLI role import needed):
+- owner = `{ manage: '*' }`;
+- staff = add `orders`, `orderItems`, `dayCloses`, `phoneSyncs`, plus update only the void/print fields of `orders` (and `phoneSyncs`).
+
+Staff can't touch `products` or `storeSettings`. Server-side enforcement is to be confirmed live (M5).
+
+**[Claude Code: choose] A joined phone's own menu.** Products made on a staff phone before it joined stay in that phone's private realm and still show there. The join note says the store's menu replaces it; actually hiding or merging them is M4 work, to be decided after seeing it live.
+
+**Store settings row.** `getStoreSettings` prefers the row whose `realmId` is the current store (`meta.storeId`, set by the adapter). It otherwise uses the first row, and signed out the local copy. This is the one place the data layer reads a sharing field.
+
+**Bundle.** With sync off, the addon chunk (234 KB) is not emitted, because the import is guarded by the literal env check. Without that guard the service worker precached it (742 → 513 KiB precache). The FakeAdapter (3.5 KB) ships as a lazy chunk so the E2E suite can drive the sync screens on the production build (`__TALAKITA_FAKE_SYNC__`, set via `addInitScript`).
+
+**Dexie Cloud-specific things used so far (migration checklist):** `dexie-cloud-addon`; `db.cloud.configure / login / logout / sync / currentUser / syncState / userInteraction / invites / events.syncComplete`; tables `realms`, `members`; fields `realmId`, `owner` on synced rows; member `permissions`; `represents` on realms; the `unauthorized` user id.
+
+**Still to verify live (M5):**
+- the OTP sign-in end to end;
+- staff permissions refused server-side;
+- Senior/PWD rows absent from sync requests while signed in;
+- `$beneficiaries_mutations` staying empty when signed in;
+- invite emails.

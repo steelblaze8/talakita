@@ -34,6 +34,18 @@ export type MemberRole = 'owner' | 'staff';
 export interface StoreRef {
   id: string;
   name: string;
+  /** This user's role in the store. */
+  role: MemberRole;
+}
+
+/** What the first sign-in sent to the store (HANDOFF_E9 §6.3), for the summary shown after it. */
+export interface UploadSummary {
+  storeName: string;
+  products: number;
+  sales: number;
+  dayCloses: number;
+  /** Orders whose Senior/PWD names and IDs stayed on this phone. */
+  detailsKeptOnPhone: number;
 }
 
 export interface Member {
@@ -67,7 +79,10 @@ export interface SyncAdapter {
   submitCode(code: string): Promise<void>;
   /** Abandons a sign-in in progress. */
   cancelSignIn(): void;
-  /** Stops syncing. Data already on this phone stays on this phone. */
+  /**
+   * Stops syncing. Refuses (SyncError) while this phone has changes the cloud
+   * hasn't received. Phone-only data (settings, Senior/PWD details) stays.
+   */
   signOut(): Promise<void>;
   readonly signInStep: Subscribable<SignInStep>;
   readonly user: Subscribable<SyncUser | null>;
@@ -75,14 +90,16 @@ export interface SyncAdapter {
   /** Push and pull now. Never needed for correctness: sales save locally first. */
   syncNow(): Promise<void>;
 
-  createStore(name: string): Promise<StoreRef>;
+  /** Creates a store owned by this user and moves this phone's data into it. */
+  createStore(name: string): Promise<UploadSummary>;
   /** The store this phone's data belongs to, once signed in and set up. */
   readonly store: Subscribable<StoreRef | null>;
   inviteMember(storeId: string, email: string, role: MemberRole): Promise<void>;
   listMembers(storeId: string): Promise<Member[]>;
   removeMember(storeId: string, memberId: string): Promise<void>;
   readonly invites: Subscribable<StoreInvite[]>;
-  acceptInvite(storeId: string): Promise<void>;
+  /** Joins the store and moves this phone's own sales into it (not its menu). */
+  acceptInvite(storeId: string): Promise<UploadSummary>;
   rejectInvite(storeId: string): Promise<void>;
 }
 

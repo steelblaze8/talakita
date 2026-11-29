@@ -10,6 +10,7 @@ import {
   splitSettings,
   type EditableSettings,
   type Settings,
+  type StoreSettings,
 } from '../domain/index.ts';
 import { DEVICE_KEY, systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 
@@ -17,6 +18,10 @@ export const META_KEYS = {
   deviceId: 'deviceId',
   lastBackupAt: 'lastBackupAt',
   lastImportAt: 'lastImportAt',
+  /** Cloud sync: id of the store this phone belongs to (HANDOFF_E9 §6). */
+  storeId: 'storeId',
+  /** Cloud sync: local copy of the store settings, kept when signing out clears the synced tables. */
+  storeSettingsCopy: 'storeSettingsCopy',
 } as const;
 export type MetaKey = (typeof META_KEYS)[keyof typeof META_KEYS];
 
@@ -39,17 +44,30 @@ export async function getOrCreateDeviceId(db: TalaKitaDB, deps: Deps = systemDep
   });
 }
 
+/** Dexie Cloud's sharing field on synced rows. Read here only to pick the right row; never business data. */
+const realmOf = (row: object): string | undefined => (row as { realmId?: string }).realmId;
+
 /**
- * The store's settings row. One per phone today; with cloud sync (M3) the
- * phone keeps the row of the store it belongs to.
+ * The store's settings. A phone that joined a store can hold two rows (its own
+ * from before, and the store's); the store's wins. Signed out, the rows are
+ * gone (sign-out clears synced tables) and the local copy stands in.
  */
-function storeRow(db: TalaKitaDB) {
-  return db.storeSettings.toCollection().first();
+export async function getStoreSettings(db: TalaKitaDB): Promise<StoreSettings | undefined> {
+  const [rows, storeId, copy] = await Promise.all([
+    db.storeSettings.toArray(),
+    getMeta(db, META_KEYS.storeId),
+    getMeta(db, META_KEYS.storeSettingsCopy),
+  ]);
+  const row = (storeId !== undefined ? rows.find((r) => realmOf(r) === storeId) : undefined) ?? rows[0];
+  if (row) return row;
+  return copy ? (JSON.parse(copy) as StoreSettings) : undefined;
 }
+
+const storeRow = getStoreSettings;
 
 /** null until onboarding has saved settings. */
 export async function getSettings(db: TalaKitaDB): Promise<Settings | null> {
-  return db.transaction('r', [db.storeSettings, db.deviceSettings], async () => {
+  return db.transaction('r', [db.storeSettings, db.deviceSettings, db.meta], async () => {
     const [store, device] = await Promise.all([storeRow(db), db.deviceSettings.get(DEVICE_KEY)]);
     return store && device ? joinSettings(store, device) : null;
   });
@@ -88,7 +106,7 @@ export async function updateSettings(
   patch: Partial<EditableSettings>,
   deps: Deps = systemDeps,
 ): Promise<Settings> {
-  return db.transaction('rw', [db.storeSettings, db.deviceSettings], async () => {
+  return db.transaction('rw', [db.storeSettings, db.deviceSettings, db.meta], async () => {
     const current = await getSettings(db);
     if (!current) throw new SettingsError('settings have not been set up yet');
     const next = cleanSettings({ ...current, ...patch, deviceId: current.deviceId });

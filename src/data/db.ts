@@ -5,7 +5,10 @@
  * (never edit an existing version), bump SCHEMA_VERSION in src/domain/schema.ts,
  * add a backup migration in src/domain/backup.ts, and add tests for both.
  */
-import Dexie, { type EntityTable, type Table } from 'dexie';
+import Dexie, { type DexieOptions, type EntityTable, type Table } from 'dexie';
+// Types only: the addon itself is loaded on demand in openDb(), and only when sync is on.
+import type {} from 'dexie-cloud-addon';
+import { SYNC_CONFIG } from '../config/sync.ts';
 import {
   addLineNumbers,
   splitSettings,
@@ -60,8 +63,8 @@ export class TalaKitaDB extends Dexie {
   /** Synced. Each phone's last finished sync, for "do totals include every phone?" (v4). */
   declare phoneSyncs: EntityTable<PhoneSync, 'deviceId'>;
 
-  constructor(name: string = DB_NAME) {
-    super(name);
+  constructor(name: string = DB_NAME, options?: Pick<DexieOptions, 'addons'>) {
+    super(name, options);
     // v1 — HANDOFF §4. Only fields used in queries are indexed.
     this.version(1).stores({
       products: 'id, sortOrder, category',
@@ -134,10 +137,44 @@ export const systemDeps: Deps = {
 
 let instance: TalaKitaDB | undefined;
 
-/** The app's database (opened lazily on first use). */
+/**
+ * The app's database. With sync on it only exists once openDb() has loaded the
+ * Dexie Cloud addon (the UI always waits for openDb first).
+ */
 export function getDb(): TalaKitaDB {
+  if (!instance && SYNC_CONFIG.enabled) throw new Error('openDb() must finish before getDb() when sync is on');
   instance ??= new TalaKitaDB();
   return instance;
+}
+
+/**
+ * Dexie Cloud settings (HANDOFF_E9 §3–4, DECISIONS D47/D49). Exported for the test
+ * that pins them: these are the settings that keep existing phone data safe.
+ */
+export function cloudOptions(databaseUrl: string) {
+  return {
+    databaseUrl,
+    // Keep the existing "talakita" database. The default (true) renames it, so a
+    // phone with sales would open an empty app.
+    nameSuffix: false,
+    // Sync is optional: the app works signed out, as before.
+    requireAuth: false,
+    // TalaKita's own email → code screens; no Dexie-branded dialog, no social login buttons.
+    customLoginGui: true,
+    socialAuth: false,
+    // Senior/PWD details, this phone's settings and meta never leave the phone.
+    unsyncedTables: [...LOCAL_ONLY_TABLES],
+    // The app's own service worker (vite-plugin-pwa) is kept; sync runs in the page.
+    tryUseServiceWorker: false,
+  };
+}
+
+/** Creates the database with Dexie Cloud wired in. Only called when sync is on. */
+async function createCloudDb(databaseUrl: string): Promise<TalaKitaDB> {
+  const { default: dexieCloud } = await import('dexie-cloud-addon');
+  const db = new TalaKitaDB(DB_NAME, { addons: [dexieCloud] });
+  db.cloud.configure(cloudOptions(databaseUrl));
+  return db;
 }
 
 let opening: Promise<TalaKitaDB> | undefined;
@@ -150,8 +187,20 @@ let opening: Promise<TalaKitaDB> | undefined;
  * A failure stays cached; reloading the page retries.
  */
 export function openDb(): Promise<TalaKitaDB> {
-  opening ??= openDatabase(getDb());
+  opening ??= (async () => {
+    // The env check is written out here (not only via SYNC_CONFIG) so a sync-off build drops the
+    // addon chunk entirely; otherwise the service worker would still download it (DECISIONS D49).
+    if (import.meta.env.VITE_SYNC_ENABLED === 'true' && SYNC_CONFIG.enabled && !instance) {
+      instance = await createCloudDb(SYNC_CONFIG.databaseUrl);
+    }
+    return openDatabase(getDb());
+  })();
   return opening;
+}
+
+/** True when this database syncs through Dexie Cloud. */
+export function hasCloud(db: TalaKitaDB): boolean {
+  return Boolean((db as { cloud?: unknown }).cloud);
 }
 
 /** Opens `db`, rejecting with Dexie's open error (its `inner` holds the IndexedDB cause). */

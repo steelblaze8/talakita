@@ -1,0 +1,457 @@
+/**
+ * DexieCloudAdapter against a pretend `db.cloud` (the slice in CloudApi) and a
+ * plain local database with Dexie Cloud's realms/members tables. What the real
+ * service does is checked by the live tests (M5); this checks our mapping.
+ */
+import Dexie from 'dexie';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ROLE_PERMISSIONS,
+  createDexieCloudAdapter,
+  type CloudApi,
+  type CloudInteraction,
+  type CloudInvite,
+  type PhoneHooks,
+} from './dexie-cloud.ts';
+import { SyncError } from './types.ts';
+
+class Subject<T> {
+  private listeners = new Set<(v: T) => void>();
+  value: T;
+  constructor(value: T) {
+    this.value = value;
+  }
+  subscribe(next: (v: T) => void) {
+    this.listeners.add(next);
+    next(this.value);
+    return { unsubscribe: () => void this.listeners.delete(next) };
+  }
+  next(v: T) {
+    this.value = v;
+    for (const l of [...this.listeners]) l(v);
+  }
+}
+
+/** Emits only on next(), like an event stream. */
+class Events<T> {
+  private listeners = new Set<(v: T) => void>();
+  subscribe(next: (v: T) => void) {
+    this.listeners.add(next);
+    return { unsubscribe: () => void this.listeners.delete(next) };
+  }
+  next(v: T) {
+    for (const l of [...this.listeners]) l(v);
+  }
+}
+
+const SYNCED = ['products', 'orders', 'orderItems', 'dayCloses', 'storeSettings', 'phoneSyncs'];
+const dbs: Dexie[] = [];
+afterEach(async () => {
+  await Promise.all(dbs.splice(0).map((d) => d.delete()));
+});
+
+function localDb() {
+  const db = new Dexie(`cloud-test-${crypto.randomUUID()}`);
+  db.version(1).stores({
+    products: 'id',
+    orders: 'id, deviceId',
+    orderItems: 'id, orderId',
+    dayCloses: 'id, deviceId',
+    storeSettings: 'id',
+    phoneSyncs: 'deviceId',
+    realms: 'realmId',
+    members: 'id, realmId',
+  });
+  let n = 0;
+  // Dexie Cloud generates these ids; a plain database needs a stand-in.
+  db.table('realms').hook('creating', (_k, obj: { realmId?: string }) => (obj.realmId ??= `rlm-${++n}`));
+  db.table('members').hook('creating', (_k, obj: { id?: string }) => (obj.id ??= `mmb-${++n}`));
+  dbs.push(db);
+  return db;
+}
+
+function setup(opts: { online?: boolean } = {}) {
+  const db = localDb();
+  let online = opts.online ?? true;
+  const login = { resolve: () => {}, reject: (_e: Error) => {} };
+  const cloud = {
+    currentUser: new Subject<{ userId?: string; email?: string; isLoggedIn?: boolean }>({ userId: 'unauthorized' }),
+    syncState: new Subject<{ status: string; phase: string; error?: Error }>({ status: 'not-started', phase: 'initial' }),
+    userInteraction: new Subject<CloudInteraction | undefined>(undefined),
+    invites: new Subject<CloudInvite[]>([]),
+    events: { syncComplete: new Events<void>() },
+    login: vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          login.resolve = resolve;
+          login.reject = reject;
+        }),
+    ),
+    logout: vi.fn(async () => {}),
+    sync: vi.fn(async () => {}),
+  } satisfies CloudApi;
+  const kept = vi.fn();
+  const phone = {
+    deviceId: vi.fn(async () => 'dev-a'),
+    lastSyncedAt: vi.fn(async () => undefined as string | undefined),
+    recordSync: vi.fn(async () => {}),
+    keepPhoneOnlyData: <T,>(action: () => Promise<T>) => {
+      kept();
+      return action();
+    },
+    setCurrentStore: vi.fn(async () => {}),
+    countLocal: vi.fn(async (whole: boolean) => ({ products: whole ? 3 : 0, sales: 2, dayCloses: 1, detailsKeptOnPhone: 1 })),
+  } satisfies PhoneHooks;
+  const adapter = createDexieCloudAdapter({
+    db,
+    cloud,
+    phone,
+    syncedTables: SYNCED,
+    now: () => '2026-11-29T10:00:00.000Z',
+    isOnline: () => online,
+  });
+  const prompt = (type: string, alerts: CloudInteraction['alerts'] = []) => {
+    const ui: CloudInteraction = { type, alerts, onSubmit: vi.fn(), onCancel: vi.fn() };
+    cloud.userInteraction.next(ui);
+    return ui;
+  };
+  const signInAs = (userId: string, email: string) => {
+    cloud.currentUser.next({ userId, email, isLoggedIn: true });
+  };
+  return { db, cloud, phone, kept, adapter, login, prompt, signInAs, setOnline: (v: boolean) => (online = v) };
+}
+
+/** Lets liveQuery and promise callbacks run. */
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+describe('DexieCloudAdapter: sign-in with TalaKita’s own screens', () => {
+  it('email → code → signed in; the addon’s prompts become our steps', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn(' Owner@Example.com ');
+    expect(t.cloud.login).toHaveBeenCalledWith({ email: 'owner@example.com', grant_type: 'otp' });
+    const otp = t.prompt('otp');
+    await signingIn;
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'code', email: 'owner@example.com' });
+
+    const wrong = t.adapter.submitCode('000000');
+    expect(otp.onSubmit).toHaveBeenCalledWith({ otp: '000000' });
+    const retry = t.prompt('otp', [{ type: 'error', messageCode: 'INVALID_OTP', message: 'Invalid OTP' }]);
+    await wrong;
+    expect(t.adapter.signInStep.get()).toEqual({
+      kind: 'code',
+      email: 'owner@example.com',
+      error: 'That code is not right. Check the email and try again.',
+    });
+
+    const right = t.adapter.submitCode(' 123456 ');
+    expect(retry.onSubmit).toHaveBeenCalledWith({ otp: '123456' });
+    t.signInAs('usr-1', 'owner@example.com');
+    t.login.resolve();
+    await right;
+    await settle();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'done' });
+    expect(t.adapter.user.get()).toEqual({ id: 'usr-1', email: 'owner@example.com' });
+  });
+
+  it('an email prompt from the addon gets the email already typed; a bad email never reaches it', async () => {
+    const t = setup();
+    await t.adapter.signIn('nope');
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'email', error: 'Enter an email address like name@gmail.com.' });
+    expect(t.cloud.login).not.toHaveBeenCalled();
+
+    const signingIn = t.adapter.signIn('a@b.co');
+    const ask = t.prompt('email');
+    expect(ask.onSubmit).toHaveBeenCalledWith({ email: 'a@b.co' });
+    t.prompt('otp');
+    await signingIn;
+    expect(t.adapter.signInStep.get().kind).toBe('code');
+  });
+
+  it('server refusals are put in plain words; an email prompt with an error asks again', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn('a@b.co');
+    t.prompt('email', [{ type: 'error', messageCode: 'NO_SEATS_AVAILABLE', message: 'x' }]);
+    await signingIn;
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'email', error: 'The store has no free sign-in places left. Ask the owner.' });
+  });
+
+  it('a message alert is shown and dismissed; a failed login shows why', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn('a@b.co');
+    t.prompt('otp');
+    await signingIn;
+    const alert = t.prompt('message-alert', [{ type: 'error', messageCode: 'GENERIC_ERROR', message: 'Server busy' }]);
+    expect(alert.onSubmit).toHaveBeenCalledWith({});
+    expect(t.adapter.signInStep.get()).toMatchObject({ kind: 'code', error: 'Server busy' });
+    t.login.reject(new Error('Network down'));
+    await settle();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'email', error: 'Network down' });
+  });
+
+  it('cancel goes back to idle and tells the addon; offline sign-in is refused up front', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn('a@b.co');
+    const otp = t.prompt('otp');
+    await signingIn;
+    t.adapter.cancelSignIn();
+    expect(otp.onCancel).toHaveBeenCalled();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'idle' });
+    t.login.reject(new Error('User cancelled'));
+    await settle();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'idle' });
+
+    t.setOnline(false);
+    await expect(t.adapter.signIn('a@b.co')).rejects.toThrow('No internet');
+    await expect(t.adapter.submitCode('1')).rejects.toThrow('Start by entering your email.');
+  });
+});
+
+describe('DexieCloudAdapter: status', () => {
+  it('maps the sync state, and keeps its own last-synced time (recorded for the other phones)', async () => {
+    const t = setup();
+    expect(t.adapter.status.get()).toEqual({ phase: 'signed-out' });
+    t.signInAs('usr-1', 'a@b.co');
+    expect(t.adapter.status.get()).toEqual({ phase: 'syncing' });
+    t.cloud.syncState.next({ status: 'connected', phase: 'in-sync' });
+    t.cloud.events.syncComplete.next();
+    expect(t.phone.recordSync).toHaveBeenCalledWith('2026-11-29T10:00:00.000Z');
+    expect(t.adapter.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-29T10:00:00.000Z' });
+    t.cloud.syncState.next({ status: 'offline', phase: 'offline' });
+    expect(t.adapter.status.get()).toEqual({ phase: 'offline', lastSyncedAt: '2026-11-29T10:00:00.000Z' });
+    t.cloud.syncState.next({ status: 'error', phase: 'error', error: new Error('Token expired') });
+    expect(t.adapter.status.get()).toMatchObject({ phase: 'error', error: 'Token expired' });
+  });
+
+  it('starts from the last sync this phone recorded; sync-now is safe offline', async () => {
+    const t = setup();
+    t.phone.lastSyncedAt.mockResolvedValue('2026-11-28T01:00:00.000Z');
+    const again = createDexieCloudAdapter({ db: t.db, cloud: t.cloud, phone: t.phone, syncedTables: SYNCED });
+    t.signInAs('usr-1', 'a@b.co');
+    t.cloud.syncState.next({ status: 'connected', phase: 'in-sync' });
+    await settle();
+    expect(again.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-28T01:00:00.000Z' });
+
+    t.setOnline(false);
+    await t.adapter.syncNow();
+    expect(t.adapter.status.get().phase).toBe('offline');
+    expect(t.cloud.sync).not.toHaveBeenCalled();
+    t.setOnline(true);
+    await t.adapter.syncNow();
+    expect(t.cloud.sync).toHaveBeenCalledWith({ wait: true, purpose: 'push' });
+  });
+});
+
+describe('DexieCloudAdapter: store, invites, members', () => {
+  async function ownerWithData() {
+    const t = setup();
+    await t.db.table('products').bulkAdd([{ id: 'p1' }, { id: 'p2' }]);
+    await t.db.table('orders').bulkAdd([
+      { id: 'o1', deviceId: 'dev-a' },
+      { id: 'o2', deviceId: 'dev-b' },
+    ]);
+    await t.db.table('orderItems').bulkAdd([{ id: 'i1', orderId: 'o1' }]);
+    await t.db.table('storeSettings').add({ id: 's1' });
+    t.signInAs('usr-owner', 'owner@example.com');
+    return t;
+  }
+
+  it('creating a store moves everything on this phone into it and returns the summary', async () => {
+    const t = await ownerWithData();
+    const summary = await t.adapter.createStore(" Aling Nena's ");
+    expect(summary).toEqual({ storeName: "Aling Nena's", products: 3, sales: 2, dayCloses: 1, detailsKeptOnPhone: 1 });
+    const [realm] = await t.db.table('realms').toArray();
+    expect(realm).toMatchObject({ name: "Aling Nena's", represents: 'a TalaKita store' });
+    for (const table of ['products', 'orders', 'orderItems', 'storeSettings']) {
+      for (const row of await t.db.table(table).toArray()) expect(row.realmId).toBe(realm.realmId);
+    }
+    expect(t.phone.setCurrentStore).toHaveBeenCalledWith(realm.realmId);
+
+    await t.db.table('realms').update(realm.realmId, { owner: 'usr-owner' }); // set by Dexie Cloud
+    await settle();
+    expect(t.adapter.store.get()).toEqual({ id: realm.realmId, name: "Aling Nena's", role: 'owner' });
+    await expect(t.adapter.createStore('Again')).rejects.toThrow('already part of a store');
+  });
+
+  it('store names are required; creating needs a signed-in user online', async () => {
+    const t = setup();
+    await expect(t.adapter.createStore('X')).rejects.toThrow('Sign in first.');
+    t.signInAs('u', 'a@b.co');
+    await expect(t.adapter.createStore('  ')).rejects.toThrow('Enter the store name.');
+    t.setOnline(false);
+    await expect(t.adapter.createStore('X')).rejects.toThrow('No internet');
+  });
+
+  it('the owner invites with role permissions, lists and removes members; staff can’t', async () => {
+    const t = await ownerWithData();
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-owner' });
+    await settle();
+    await t.adapter.inviteMember('rlm-store', 'Staff@Example.com', 'staff');
+    await t.adapter.inviteMember('rlm-store', 'co@example.com', 'owner');
+    await expect(t.adapter.inviteMember('rlm-store', 'staff@example.com', 'staff')).rejects.toThrow('already invited');
+    await expect(t.adapter.inviteMember('rlm-store', 'nope', 'staff')).rejects.toThrow('Enter an email address');
+    const rows = await t.db.table('members').toArray();
+    expect(rows.find((m) => m.email === 'staff@example.com')).toMatchObject({ invite: true, permissions: ROLE_PERMISSIONS.staff });
+    expect(rows.find((m) => m.email === 'co@example.com')?.permissions).toEqual({ manage: '*' });
+
+    const members = await t.adapter.listMembers('rlm-store');
+    expect(members).toEqual([
+      { id: expect.any(String), email: 'staff@example.com', role: 'staff', accepted: false },
+      { id: expect.any(String), email: 'co@example.com', role: 'owner', accepted: false },
+    ]);
+    await t.adapter.removeMember('rlm-store', members[0]!.id);
+    expect(await t.adapter.listMembers('rlm-store')).toHaveLength(1);
+    await expect(t.adapter.listMembers('rlm-other')).rejects.toThrow('not a member');
+    await expect(t.adapter.inviteMember('rlm-other', 'x@example.com', 'staff')).rejects.toThrow('Only the store owner');
+  });
+
+  it('staff: the staff permission set can add sales and void, never touch the menu or settings', () => {
+    const staff = ROLE_PERMISSIONS.staff;
+    expect(staff.add).toEqual(['orders', 'orderItems', 'dayCloses', 'phoneSyncs']);
+    expect(staff.add).not.toContain('products');
+    expect(Object.keys(staff.update as object)).toEqual(['orders', 'phoneSyncs']);
+    expect(staff.manage).toBeUndefined();
+  });
+
+  it('accepting an invite pulls the store first, then moves only this phone’s own sales into it', async () => {
+    const t = await ownerWithData();
+    const accept = vi.fn(async () => {});
+    t.cloud.invites.next([
+      { realmId: 'rlm-store', realm: { name: 'Store' }, invitedBy: { email: 'boss@example.com' }, accept, reject: vi.fn() },
+      { realmId: 'rlm-old', accepted: new Date(), accept, reject: vi.fn() },
+    ]);
+    expect(t.adapter.invites.get()).toEqual([{ storeId: 'rlm-store', storeName: 'Store', invitedBy: 'boss@example.com' }]);
+
+    const summary = await t.adapter.acceptInvite('rlm-store');
+    expect(accept).toHaveBeenCalled();
+    expect(t.cloud.sync).toHaveBeenCalledWith({ wait: true, purpose: 'pull' });
+    expect(summary).toEqual({ storeName: 'Store', products: 0, sales: 2, dayCloses: 1, detailsKeptOnPhone: 1 });
+    expect((await t.db.table('orders').get('o1')).realmId).toBe('rlm-store');
+    expect((await t.db.table('orderItems').get('i1')).realmId).toBe('rlm-store');
+    expect((await t.db.table('orders').get('o2')).realmId).toBeUndefined(); // another phone's sale
+    expect((await t.db.table('products').get('p1')).realmId).toBeUndefined(); // the store's menu wins
+
+    // Membership arrives by sync: the phone is now staff of the store.
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-boss' });
+    await t.db.table('members').add({ realmId: 'rlm-store', email: 'owner@example.com', accepted: new Date(), permissions: ROLE_PERMISSIONS.staff });
+    await settle();
+    expect(t.adapter.store.get()).toEqual({ id: 'rlm-store', name: 'Store', role: 'staff' });
+    await expect(t.adapter.acceptInvite('rlm-none')).rejects.toThrow('no longer open');
+  });
+
+  it('rejecting an invite tells the service', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    const reject = vi.fn(async () => {});
+    t.cloud.invites.next([{ realmId: 'r', accept: vi.fn(), reject }]);
+    await t.adapter.rejectInvite('r');
+    expect(reject).toHaveBeenCalled();
+    await t.adapter.rejectInvite('gone'); // nothing to do
+  });
+});
+
+describe('DexieCloudAdapter: sign-out', () => {
+  it('pushes first, keeps the phone-only data around logout, and forgets the store', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.logout.mockImplementation(async () => {
+      t.cloud.currentUser.next({ userId: 'unauthorized' });
+    });
+    await t.adapter.signOut();
+    expect(t.cloud.sync).toHaveBeenCalledWith({ wait: true, purpose: 'push' });
+    expect(t.kept).toHaveBeenCalled();
+    expect(t.phone.setCurrentStore).toHaveBeenCalledWith(null);
+    expect(t.adapter.user.get()).toBeNull();
+    expect(t.adapter.status.get()).toEqual({ phase: 'signed-out' });
+  });
+
+  it('refuses while changes are unsent, instead of letting the addon delete them', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.sync.mockRejectedValue(new Error('offline'));
+    t.cloud.logout.mockImplementation(async () => {
+      const ask = t.prompt('logout-confirmation', [{ type: 'warning', messageCode: 'LOGOUT_CONFIRMATION', message: '3 unsynced' }]);
+      expect(ask.onCancel).toHaveBeenCalled();
+      throw new Error('User cancelled logout due to unsynced changes');
+    });
+    const err = await t.adapter.signOut().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyncError);
+    expect((err as Error).message).toMatch(/haven’t reached the cloud yet/);
+    expect(t.adapter.user.get()).toEqual({ id: 'u', email: 'a@b.co' });
+    expect(t.phone.setCurrentStore).not.toHaveBeenCalledWith(null);
+  });
+
+  it('other logout failures pass through; signed out, sign-out does nothing', async () => {
+    const t = setup();
+    await t.adapter.signOut();
+    expect(t.cloud.logout).not.toHaveBeenCalled();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.logout.mockRejectedValue(new Error('disk'));
+    await expect(t.adapter.signOut()).rejects.toThrow('disk');
+  });
+});
+
+describe('DexieCloudAdapter: edges', () => {
+  it('a message alert before any code shows as an email error; one with no text changes nothing', async () => {
+    const t = setup();
+    expect(t.adapter.isEnabled()).toBe(true);
+    t.prompt('message-alert', [{ type: 'info', messageCode: 'GENERIC_INFO', message: 'Check your email' }]);
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'email', error: 'Check your email' });
+    t.prompt('message-alert', []);
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'email', error: 'Check your email' });
+    // A logout confirmation we didn't ask for is left alone.
+    const ask = t.prompt('logout-confirmation');
+    expect(ask.onCancel).not.toHaveBeenCalled();
+    t.cloud.userInteraction.next(undefined);
+  });
+
+  it('after sign-in, cancel does nothing; signing out elsewhere resets the step', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn('a@b.co');
+    t.signInAs('u', 'a@b.co');
+    t.login.resolve();
+    await signingIn;
+    await settle();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'done' });
+    t.adapter.cancelSignIn();
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'done' });
+    t.cloud.currentUser.next({ userId: 'unauthorized' });
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'idle' });
+    expect(t.adapter.user.get()).toBeNull();
+  });
+
+  it('a failed sync-now leaves the status to the sync state; members need the internet', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.sync.mockRejectedValue(new Error('x'));
+    t.cloud.syncState.next({ status: 'error', phase: 'error' });
+    await t.adapter.syncNow();
+    expect(t.adapter.status.get()).toEqual({ phase: 'error', error: 'Sync stopped. Try Sync now.' });
+    t.setOnline(false);
+    await expect(t.adapter.listMembers('r')).rejects.toThrow('No internet');
+    await expect(t.adapter.removeMember('r', 'm')).rejects.toThrow('No internet');
+    await expect(t.adapter.acceptInvite('r')).rejects.toThrow('No internet');
+    await expect(t.adapter.rejectInvite('r')).rejects.toThrow('No internet');
+    await expect(t.adapter.inviteMember('r', 'a@b.co', 'staff')).rejects.toThrow('No internet');
+  });
+
+  it('several stores: the first by name; a realm the user is not in, or the private one, is not a store', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    await t.db.table('realms').bulkAdd([
+      { realmId: 'u', name: 'Private', owner: 'u' },
+      { realmId: 'r-z', name: 'Zeta', owner: 'u' },
+      { realmId: 'r-a', name: 'Alpha', owner: 'u' },
+      { realmId: 'r-x', name: 'Aaa not mine', owner: 'someone' },
+    ]);
+    await t.db.table('members').add({ realmId: 'r-x', email: 'a@b.co', rejected: new Date() });
+    await settle();
+    expect(t.adapter.store.get()).toEqual({ id: 'r-a', name: 'Alpha', role: 'owner' });
+    await t.db.table('realms').update('r-a', { name: 'Alpha 2' });
+    await settle();
+    expect(t.adapter.store.get()?.name).toBe('Alpha 2');
+    t.cloud.currentUser.next({ userId: 'unauthorized' });
+    await t.db.table('realms').update('r-z', { name: 'Zeta 2' });
+    await settle();
+    expect(t.adapter.store.get()).toBeNull();
+  });
+});
