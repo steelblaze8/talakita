@@ -1,0 +1,182 @@
+{
+  "templateVersion": 1,
+  "key": "milktea",
+  "name": "Milktea shop",
+  "description": "Milktea, fruit tea and snacks, with sizes, flavors and add-ons",
+  "note": "Prices are round placeholders, NOT market data. Every product saved from this template is marked 'Check price' until the seller confirms or edits it.",
+  "categories": ["Milktea", "Fruit Tea", "Snacks"],
+  "products": [
+    {
+      "templateKey": "milktea/classic-milktea",
+      "name": "Classic Milktea",
+      "category": "Milktea",
+      "basePrice": "89.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Okinawa", "priceDelta": "0.00" },
+            { "name": "Wintermelon", "priceDelta": "0.00" },
+            { "name": "Taro", "priceDelta": "0.00" },
+            { "name": "Matcha", "priceDelta": "0.00" },
+            { "name": "Cookies & Cream", "priceDelta": "0.00" }
+          ]
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "16oz", "priceDelta": "0.00", "isDefault": true },
+            { "name": "22oz", "priceDelta": "20.00" }
+          ]
+        },
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Pearls", "priceDelta": "10.00" },
+            { "name": "Nata", "priceDelta": "10.00" },
+            { "name": "Pudding", "priceDelta": "15.00" },
+            { "name": "Cream cheese", "priceDelta": "20.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "milktea/cream-cheese-milktea",
+      "name": "Cream Cheese Milktea",
+      "category": "Milktea",
+      "basePrice": "109.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Wintermelon", "priceDelta": "0.00" },
+            { "name": "Matcha", "priceDelta": "0.00" },
+            { "name": "Red Velvet", "priceDelta": "0.00" }
+          ]
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "16oz", "priceDelta": "0.00", "isDefault": true },
+            { "name": "22oz", "priceDelta": "20.00" }
+          ]
+        },
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Pearls", "priceDelta": "10.00" },
+            { "name": "Nata", "priceDelta": "10.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "milktea/fruit-tea",
+      "name": "Fruit Tea",
+      "category": "Fruit Tea",
+      "basePrice": "79.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Lychee", "priceDelta": "0.00" },
+            { "name": "Strawberry", "priceDelta": "0.00" },
+            { "name": "Passion Fruit", "priceDelta": "0.00" },
+            { "name": "Green Apple", "priceDelta": "0.00" }
+          ]
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "16oz", "priceDelta": "0.00", "isDefault": true },
+            { "name": "22oz", "priceDelta": "20.00" }
+          ]
+        },
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Nata", "priceDelta": "10.00" },
+            { "name": "Popping Boba", "priceDelta": "15.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "milktea/yakult-fruit-tea",
+      "name": "Yakult Fruit Tea",
+      "category": "Fruit Tea",
+      "basePrice": "99.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Lychee", "priceDelta": "0.00" },
+            { "name": "Green Apple", "priceDelta": "0.00" }
+          ]
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "16oz", "priceDelta": "0.00", "isDefault": true },
+            { "name": "22oz", "priceDelta": "20.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "milktea/fries",
+      "name": "Fries",
+      "category": "Snacks",
+      "basePrice": "59.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Cheese", "priceDelta": "0.00", "isDefault": true },
+            { "name": "Sour Cream", "priceDelta": "0.00" },
+            { "name": "BBQ", "priceDelta": "0.00" }
+          ]
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Regular", "priceDelta": "0.00", "isDefault": true },
+            { "name": "Large", "priceDelta": "30.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "milktea/siomai",
+      "name": "Siomai (4 pcs)",
+      "category": "Snacks",
+      "basePrice": "50.00"
+    }
+  ]
+}

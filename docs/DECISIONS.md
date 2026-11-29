@@ -221,6 +221,24 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - **Editor saves options separately** ("Save options") from name, price and category, so a half-built option list never blocks a quick price change. The price range preview updates as you type.
 - **Sales by option** appears in Reports (day and quarter) only when something with options sold. It's one table per group, with a note not to add groups together.
 
+## D39 — Enhancement v2, M4: starter menus (HANDOFF_v2 §3)
+- **Templates [Claude Code: choose].**
+  - Milktea and Carinderia ship as JSON in `src/templates/`. Coffee, Merienda/Snacks and Bakery are **omitted**, not stubbed as "coming soon", per the spec's preference: an empty card is a dead end.
+  - Milktea models flavors as **one product with a Flavor group** (Classic Milktea, Cream Cheese Milktea, Fruit Tea…), as preferred. Size is a choose-one group with a default; Add-ons is choose-several.
+  - Carinderia rice meals have an optional Add-ons group (extra rice, egg). Fried chicken has a required "Part" group with a default, so long-press still adds instantly.
+  - Every file has a `note` saying its prices are round placeholders, not market data.
+- **Validator [Claude Code: choose]: hand-written** (`templateProblems`), the same approach as backup import (`backup.ts`), so no zod in the bundle. Template prices must be plain `"89"` / `"89.00"`, since we write these files. A unit test validates every bundled file. At runtime an invalid file is skipped rather than crashing setup.
+- **`needsPriceReview`:**
+  - Set to true for template items whose price wasn't changed on the review screen.
+  - Cleared by a price edit (D37) or by "Price is correct".
+  - Products from a menu file (Share/Import menu, the "custom starter file") always arrive with it false.
+  - Full-backup merges keep whatever the file says, since that is the phone's own state.
+  - The "N prices to check" banner counts only products on the order screen; hidden ones still show their badge.
+- **Selling unreviewed products [Claude Code: choose]: not blocked**, per the spec's preference. The Products list shows a badge and the order grid a small dot.
+- **Onboarding.** The products step opens on "Choose a starter menu" (template cards, Start blank, Import a menu file). Once the phone has products it shows the usual list and form, so a reload mid-setup never hides what was saved. A menu import's success message is lifted into the step, because the import button unmounts when the list appears (a bug found by E2E).
+- **Dedupe.** "Add from template" dedupes by `templateKey`: rows already on the phone show "Already added" and can't be ticked. CSV import dedupes by name + category (case-insensitive, trimmed); the seller chooses Skip or Update price for all duplicates, and a name repeated within one file counts once (the first row wins).
+- **CSV import.** Valid rows are saved in one transaction. A blank category becomes "Other". `active` also accepts y/n, true/false, 1/0 and oo/hindi. The sample CSV shows a quoted name, ₱ and comma prices, and a hidden row.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

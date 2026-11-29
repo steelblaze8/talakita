@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ProductError } from '../domain/index.ts';
-import { addProduct, getProduct, listProducts, reorder, setProductActive, updateProduct } from './products.ts';
+import { ProductError, parseMenuCsv, planMenuCsv } from '../domain/index.ts';
+import { makeMilktea } from '../domain/testing/fixtures.ts';
+import {
+  addProduct,
+  addProducts,
+  applyMenuCsv,
+  confirmPrice,
+  getProduct,
+  listProducts,
+  reorder,
+  setProductActive,
+  updateProduct,
+} from './products.ts';
 import { freshDb, testDeps } from './testing/setup.ts';
 
 async function menu() {
@@ -57,5 +68,58 @@ describe('products repository', () => {
     expect(moved).toBe(3);
     expect((await listProducts(db)).map((p) => p.name)).toEqual(['Extra rice', 'Pancit', 'Iced tea']);
     expect(await reorder(db, [rice.id, pancit.id, tea.id], deps)).toBe(0);
+  });
+});
+
+describe('starter menus and CSV import (HANDOFF_v2 §3)', () => {
+  it('addProducts saves a batch after the current menu, with option groups and template keys', async () => {
+    const { db, deps } = await menu();
+    const added = await addProducts(
+      db,
+      [
+        { name: 'Milktea', priceCentavos: 8900, category: 'Milktea', optionGroups: makeMilktea().optionGroups, templateKey: 'milktea/milktea', needsPriceReview: true },
+        { name: 'Fries', priceCentavos: 5900, category: 'Snacks', active: false },
+      ],
+      deps,
+    );
+    expect(added.map((p) => [p.name, p.sortOrder, p.needsPriceReview, p.active])).toEqual([
+      ['Milktea', 3, true, true],
+      ['Fries', 4, false, false],
+    ]);
+    expect((await getProduct(db, added[0]!.id))?.optionGroups).toHaveLength(3);
+    expect(await addProducts(db, [], deps)).toEqual([]);
+  });
+
+  it('a bad product in a batch writes nothing', async () => {
+    const { db, deps } = await menu();
+    await expect(addProducts(db, [{ name: 'OK', priceCentavos: 1 }, { name: ' ', priceCentavos: 1 }], deps)).rejects.toThrow(ProductError);
+    expect(await listProducts(db, { includeHidden: true })).toHaveLength(3);
+  });
+
+  it('"Price is correct" and editing the price both clear the Check price flag', async () => {
+    const { db, deps } = await menu();
+    const [a, b] = await addProducts(
+      db,
+      [
+        { name: 'A', priceCentavos: 100, needsPriceReview: true },
+        { name: 'B', priceCentavos: 100, needsPriceReview: true },
+      ],
+      deps,
+    );
+    expect((await confirmPrice(db, a!.id, deps)).needsPriceReview).toBe(false);
+    expect((await updateProduct(db, b!.id, { priceCentavos: 150 }, deps)).needsPriceReview).toBe(false);
+  });
+
+  it('applyMenuCsv adds new rows and updates duplicates in one transaction', async () => {
+    const { db, deps, pancit } = await menu();
+    const r = parseMenuCsv('name,category,price\nPancit,Meals,125\nSisig,Meals,120\n');
+    if (!r.ok) throw new Error(r.error);
+    const existing = await listProducts(db, { includeHidden: true });
+    expect(await applyMenuCsv(db, planMenuCsv(r.rows, existing, 'update'), deps)).toEqual({ added: 1, updated: 1 });
+    expect((await getProduct(db, pancit.id))?.priceCentavos).toBe(12_500);
+    expect((await listProducts(db)).map((p) => p.name)).toContain('Sisig');
+    // Same file again with Skip: nothing changes.
+    const again = planMenuCsv(r.rows, await listProducts(db, { includeHidden: true }), 'skip');
+    expect(await applyMenuCsv(db, again, deps)).toEqual({ added: 0, updated: 0 });
   });
 });

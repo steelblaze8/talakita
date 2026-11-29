@@ -1,0 +1,124 @@
+{
+  "templateVersion": 1,
+  "key": "carinderia",
+  "name": "Carinderia",
+  "description": "Rice meals, extras and drinks",
+  "note": "Prices are round placeholders, NOT market data. Every product saved from this template is marked 'Check price' until the seller confirms or edits it.",
+  "categories": ["Rice Meals", "Extras", "Drinks"],
+  "products": [
+    {
+      "templateKey": "carinderia/adobo",
+      "name": "Adobo with rice",
+      "category": "Rice Meals",
+      "basePrice": "90.00",
+      "optionGroups": [
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Extra rice", "priceDelta": "15.00" },
+            { "name": "Egg", "priceDelta": "15.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "carinderia/sinigang",
+      "name": "Sinigang na baboy with rice",
+      "category": "Rice Meals",
+      "basePrice": "110.00",
+      "optionGroups": [
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Extra rice", "priceDelta": "15.00" },
+            { "name": "Egg", "priceDelta": "15.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "carinderia/menudo",
+      "name": "Menudo with rice",
+      "category": "Rice Meals",
+      "basePrice": "90.00",
+      "optionGroups": [
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Extra rice", "priceDelta": "15.00" },
+            { "name": "Egg", "priceDelta": "15.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "carinderia/fried-chicken",
+      "name": "Fried chicken with rice",
+      "category": "Rice Meals",
+      "basePrice": "100.00",
+      "optionGroups": [
+        {
+          "name": "Part",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Leg", "priceDelta": "0.00", "isDefault": true },
+            { "name": "Thigh", "priceDelta": "0.00" },
+            { "name": "Breast", "priceDelta": "10.00" }
+          ]
+        },
+        {
+          "name": "Add-ons",
+          "required": false,
+          "multi": true,
+          "options": [
+            { "name": "Extra rice", "priceDelta": "15.00" },
+            { "name": "Egg", "priceDelta": "15.00" }
+          ]
+        }
+      ]
+    },
+    {
+      "templateKey": "carinderia/pinakbet",
+      "name": "Pinakbet with rice",
+      "category": "Rice Meals",
+      "basePrice": "80.00"
+    },
+    {
+      "templateKey": "carinderia/extra-rice",
+      "name": "Extra rice",
+      "category": "Extras",
+      "basePrice": "15.00"
+    },
+    {
+      "templateKey": "carinderia/fried-egg",
+      "name": "Fried egg",
+      "category": "Extras",
+      "basePrice": "15.00"
+    },
+    {
+      "templateKey": "carinderia/iced-tea",
+      "name": "Iced tea",
+      "category": "Drinks",
+      "basePrice": "25.00"
+    },
+    {
+      "templateKey": "carinderia/softdrinks",
+      "name": "Softdrinks",
+      "category": "Drinks",
+      "basePrice": "30.00"
+    },
+    {
+      "templateKey": "carinderia/bottled-water",
+      "name": "Bottled water",
+      "category": "Drinks",
+      "basePrice": "20.00"
+    }
+  ]
+}

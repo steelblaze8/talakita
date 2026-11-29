@@ -23,6 +23,8 @@ export interface ProductInput {
   /** True for products saved from a starter template with an unconfirmed price (E5). */
   needsPriceReview?: boolean;
   templateKey?: string;
+  /** Default true. False = saved hidden (e.g. CSV import with active=no). */
+  active?: boolean;
 }
 
 function cleanName(name: string): string {
@@ -59,7 +61,7 @@ export function createProduct(
     priceCentavos: cleanPrice(input.priceCentavos),
     category: cleanCategory(input.category),
     sortOrder: ctx.sortOrder,
-    active: true,
+    active: input.active ?? true,
     optionGroups: cleanOptionGroups(input.optionGroups ?? []),
     needsPriceReview: input.needsPriceReview ?? false,
     ...(input.templateKey ? { templateKey: input.templateKey } : {}),

@@ -39,9 +39,11 @@ test.describe('first-run setup', () => {
     await expect(page.getByText(/No products yet/)).toBeVisible();
   });
 
-  test('price and name validation on the product form', async ({ page }) => {
+  test('price and name validation on the product form (Start blank)', async ({ page }) => {
     await onboardUntilProducts(page);
     await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Choose a starter menu' })).toBeVisible();
+    await page.getByRole('button', { name: 'Start blank' }).click();
     await page.getByRole('button', { name: 'Add product', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveText('Enter a product name.');
     await page.getByLabel('Product name').fill('Halo-halo');

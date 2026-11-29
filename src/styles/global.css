@@ -997,3 +997,101 @@ button.chip {
   color: var(--color-text);
   font-weight: 600;
 }
+
+/* ---------- Starter menus & price checks (HANDOFF_v2 §3) ---------- */
+
+.template-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.template-card {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  text-align: left;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 2px solid var(--color-brand);
+}
+
+.template-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.template-row .check {
+  align-items: flex-start;
+}
+
+.template-price {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 0 0 6.5rem;
+}
+
+.template-price input {
+  width: 100%;
+  text-align: right;
+}
+
+.tag-warn {
+  background: #fff3c4;
+  color: #6b4e00;
+  border-color: #c99a00;
+}
+
+.price-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: #fff3c4;
+  border: 1px solid #c99a00;
+  color: #6b4e00;
+  font-weight: 700;
+}
+
+/* Subtle "check price" dot on the order grid tile. */
+.price-dot {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.link-button {
+  min-height: auto;
+  padding: 0.25rem 0;
+  background: none;
+  border: 0;
+  color: var(--color-brand);
+  text-decoration: underline;
+  justify-content: flex-start;
+}
+
+.csv-preview .row-error td {
+  color: var(--color-danger);
+}
+
+.price-banner.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.template-row .small,
+.price-banner .small {
+  font-weight: 400;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { voidOrder, type CartLine } from '../domain/index.ts';
-import { makeDayClose } from '../domain/testing/fixtures.ts';
+import { makeDayClose, makeMilktea } from '../domain/testing/fixtures.ts';
 import {
   exportBackup,
   exportCsv,
@@ -152,6 +152,22 @@ describe('import (merge)', () => {
     const voided = voidOrder(order, 'from file', '2026-05-01T00:00:00.000Z');
     await importFile(a, JSON.stringify({ ...backup, orders: [voided] }), deps);
     expect((await a.orders.get(order.id))?.voided).toBe(true);
+  });
+
+  it('a custom starter menu file keeps option groups and arrives with no Check price badges', async () => {
+    const depsMain = testDeps('2026-04-10T00:00:00.000Z', 'm');
+    const main = await onboardedDb(depsMain);
+    await addProduct(
+      main,
+      { name: 'Milktea', priceCentavos: 8900, optionGroups: makeMilktea().optionGroups, needsPriceReview: true, templateKey: 'milktea/x' },
+      depsMain,
+    );
+    const file = JSON.stringify(await exportMenu(main, depsMain));
+    const second = freshDb();
+    expect(await importMenuFile(second, file)).toMatchObject({ ok: true, plan: { added: 1 } });
+    const [p] = await listProducts(second);
+    expect(p).toMatchObject({ name: 'Milktea', needsPriceReview: false, templateKey: 'milktea/x' });
+    expect(p!.optionGroups.map((g) => g.name)).toEqual(['Size', 'Flavor', 'Add-ons']);
   });
 
   it('menu sharing updates products from the main phone', async () => {

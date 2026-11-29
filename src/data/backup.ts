@@ -154,12 +154,14 @@ export type MenuImportResult = { ok: true; plan: MergePlan<Product> } | { ok: fa
 
 /**
  * "Import menu": merges only the products from a menu file (or from a full
- * backup), never orders. Same newer-wins rule as a full merge.
+ * backup), never orders. Same newer-wins rule as a full merge. Option groups
+ * come along. Prices in a menu file are the owner's real prices (the "custom
+ * starter file", HANDOFF_v2 §3.4), so imported products never need a price check.
  */
 export async function importMenuFile(db: TalaKitaDB, text: string): Promise<MenuImportResult> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  const products = parsed.backup.products;
+  const products = parsed.backup.products.map((p) => ({ ...p, needsPriceReview: false }));
   if (products.length === 0) return { ok: false, error: 'This file has no products in it.' };
   const plan = await db.transaction('rw', db.products, async () => {
     const p = mergeRecords(await db.products.toArray(), products);

@@ -6,6 +6,8 @@ export * from './money.ts';
 export * from './order.ts';
 export * from './product.ts';
 export * from './options.ts';
+export * from './templates.ts';
+export * from './menuCsv.ts';
 export * from './settings.ts';
 export * from './cart.ts';
 export * from './slip.ts';

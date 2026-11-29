@@ -6,6 +6,7 @@ import {
   nextSortOrder,
   reorderProducts,
   sortProducts,
+  type MenuCsvPlan,
   type Product,
   type ProductInput,
   type ProductPatch,
@@ -31,6 +32,40 @@ export async function addProduct(db: TalaKitaDB, input: ProductInput, deps: Deps
     });
     await db.products.add(product);
     return product;
+  });
+}
+
+/** Adds several products at once (starter template, CSV import), in list order after the current menu. */
+export async function addProducts(db: TalaKitaDB, inputs: readonly ProductInput[], deps: Deps = systemDeps): Promise<Product[]> {
+  return db.transaction('rw', db.products, async () => {
+    const start = nextSortOrder(await db.products.toArray());
+    const now = deps.now();
+    const products = inputs.map((input, i) => createProduct(input, { now, newId: deps.newId, sortOrder: start + i }));
+    await db.products.bulkAdd(products);
+    return products;
+  });
+}
+
+/** "Price is correct" (HANDOFF_v2 §3.3). */
+export function confirmPrice(db: TalaKitaDB, id: string, deps: Deps = systemDeps): Promise<Product> {
+  return updateProduct(db, id, { needsPriceReview: false }, deps);
+}
+
+/** Saves a reviewed CSV import plan in one transaction; all or nothing. */
+export async function applyMenuCsv(
+  db: TalaKitaDB,
+  plan: MenuCsvPlan,
+  deps: Deps = systemDeps,
+): Promise<{ added: number; updated: number }> {
+  return db.transaction('rw', db.products, async () => {
+    await addProducts(db, plan.toAdd, deps);
+    let updated = 0;
+    for (const u of plan.toUpdate) {
+      const before = await db.products.get(u.id);
+      const after = await updateProduct(db, u.id, { priceCentavos: u.priceCentavos, active: u.active }, deps);
+      if (after !== before) updated += 1;
+    }
+    return { added: plan.toAdd.length, updated };
   });
 }
 

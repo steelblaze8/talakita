@@ -1,7 +1,25 @@
 /** Products management (HANDOFF §6.7): add, edit, hide/show, reorder, share/import menu. */
 import { useState } from 'react';
-import { addProduct, getDb, reorder, setProductActive, updateProduct, useProducts, useSettings } from '../../data/index.ts';
-import { centavosToDisplay, listCategories, priceRange, type Product } from '../../domain/index.ts';
+import {
+  addProduct,
+  confirmPrice,
+  getDb,
+  reorder,
+  setProductActive,
+  updateProduct,
+  useProducts,
+  useSettings,
+} from '../../data/index.ts';
+import {
+  centavosToDisplay,
+  countPricesToCheck,
+  listCategories,
+  priceRange,
+  type Product,
+  type StarterTemplate,
+} from '../../domain/index.ts';
+import { MenuCsvImport } from '../components/MenuCsvImport.tsx';
+import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
 import { ImportMenuButton, ShareMenuButton } from '../components/MenuTransfer.tsx';
 import { OptionGroupsEditor } from '../components/OptionGroupsEditor.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
@@ -34,6 +52,14 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
     return (
       <li className="list-row editing" aria-label={`Editing ${p.name}`}>
         <div className="stack grow">
+          {p.needsPriceReview && (
+            <div className="price-banner">
+              <span>Price not checked yet ({centavosToDisplay(p.priceCentavos)})</span>
+              <button type="button" className="secondary small-button" onClick={() => void confirmPrice(db, p.id)}>
+                Price is correct
+              </button>
+            </div>
+          )}
           <ProductForm
             initial={p}
             categories={categories}
@@ -70,6 +96,7 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
         <span>
           {p.name}
           {!p.active && <span className="tag">Hidden</span>}
+          {p.needsPriceReview && <span className="tag tag-warn">Check price</span>}
         </span>
         <span className="amount">{priceText(p)}</span>
       </button>
@@ -82,9 +109,13 @@ export function Products() {
   const settings = useSettings();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [template, setTemplate] = useState<StarterTemplate | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (!products || !settings) return <main className="screen" aria-busy="true" />;
   const categories = listCategories(products);
+  const toCheck = countPricesToCheck(products);
 
   return (
     <main className="screen">
@@ -110,6 +141,41 @@ export function Products() {
           + Add product
         </button>
       )}
+
+      {toCheck > 0 && (
+        <p className="price-banner stacked" role="status">
+          {toCheck} {toCheck === 1 ? 'price' : 'prices'} to check
+          <span className="block small">Tap a product marked “Check price”.</span>
+        </p>
+      )}
+
+      {templateOpen ? (
+        <section className="card stack" aria-label="Add from template">
+          <h2 className="section-title">Add from a starter menu</h2>
+          {template ? (
+            <TemplateReview template={template} existing={products} submitLabel="Add selected"
+              onSaved={(n) => {
+                setTemplate(null);
+                setTemplateOpen(false);
+                setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from ${template.name}.`);
+              }}
+              onCancel={() => setTemplate(null)} />
+          ) : (
+            <>
+              <TemplateCards onPick={setTemplate} />
+              <button type="button" className="secondary" onClick={() => setTemplateOpen(false)}>Cancel</button>
+            </>
+          )}
+        </section>
+      ) : (
+        <button type="button" className="secondary block" onClick={() => {
+          setNotice(null);
+          setTemplateOpen(true);
+        }}>
+          Add from template
+        </button>
+      )}
+      {notice && <p className="notice" role="status">{notice}</p>}
 
       {products.length === 0 && <p className="muted center">No products yet. Add one, or import the menu.</p>}
 
@@ -139,6 +205,8 @@ export function Products() {
           <ImportMenuButton className="secondary grow" />
         </div>
       </section>
+
+      <MenuCsvImport products={products} />
     </main>
   );
 }

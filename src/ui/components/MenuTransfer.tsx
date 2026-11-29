@@ -17,7 +17,12 @@ function StatusLine({ status }: { status: Status }) {
 }
 
 /** "Import menu from main phone". Takes only products from a menu file or a full backup. */
-export function ImportMenuButton({ label = 'Import menu', className }: { label?: string; className?: string }) {
+export function ImportMenuButton({ label = 'Import menu', className, onImported }: {
+  label?: string;
+  className?: string;
+  /** Called with the success message, for screens that unmount this button once products exist. */
+  onImported?: (text: string) => void;
+}) {
   const [status, setStatus] = useState<Status>(null);
 
   async function onFile(file: File) {
@@ -25,7 +30,9 @@ export function ImportMenuButton({ label = 'Import menu', className }: { label?:
       const result = await importMenuFile(getDb(), await file.text());
       if (!result.ok) return setStatus({ kind: 'error', text: result.error });
       const p = result.plan;
-      setStatus({ kind: 'ok', text: `Menu imported: ${p.added} new, ${p.updated} updated.` });
+      const text = `Menu imported: ${p.added} new, ${p.updated} updated.`;
+      setStatus({ kind: 'ok', text });
+      onImported?.(text);
     } catch (e) {
       setStatus({ kind: 'error', text: errorMessage(e) });
     }

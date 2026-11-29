@@ -129,6 +129,11 @@ export async function onboardUntilProducts(page: Page, o: OnboardOptions = {}): 
 
 /** Finishes setup from the products step. */
 export async function finishOnboarding(page: Page, products: ProductSpec[] = []): Promise<void> {
+  const stepTitle = page.getByRole('heading', { level: 2, name: /^(Choose a starter menu|Add your products)$/ });
+  await expect(stepTitle).toBeVisible();
+  if (products.length > 0 && (await stepTitle.textContent()) === 'Choose a starter menu') {
+    await page.getByRole('button', { name: 'Start blank' }).click();
+  }
   for (const p of products) await addProduct(page, p);
   await page.getByRole('button', { name: products.length ? 'Next' : /Next|Skip for now/ }).click();
   await page.getByRole('button', { name: 'Start selling' }).click();

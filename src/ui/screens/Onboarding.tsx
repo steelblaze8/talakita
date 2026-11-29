@@ -14,8 +14,11 @@ import {
   MAX_STAFF_NAME,
   centavosToDisplay,
   listCategories,
+  type Product,
+  type StarterTemplate,
   type TaxRegime,
 } from '../../domain/index.ts';
+import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
 import { ImportMenuButton } from '../components/MenuTransfer.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
 import { errorMessage } from '../format.ts';
@@ -50,7 +53,8 @@ interface StepProps {
   title: string;
   children: ReactNode;
   onBack?: () => void;
-  onNext: () => void;
+  /** Omit to hide the Back/Next row (the step has its own buttons). */
+  onNext?: () => void;
   nextLabel?: string;
   nextDisabled?: boolean;
   /** Rendered below the step card (e.g. "Restore from a backup"). */
@@ -69,16 +73,18 @@ function StepFrame({ step, title, children, onBack, onNext, nextLabel = 'Next', 
         </p>
         <h2 id="step-title">{title}</h2>
         {children}
-        <div className="row">
-          {onBack && (
-            <button type="button" className="secondary grow" onClick={onBack}>
-              Back
+        {onNext && (
+          <div className="row">
+            {onBack && (
+              <button type="button" className="secondary grow" onClick={onBack}>
+                Back
+              </button>
+            )}
+            <button type="button" className="grow" disabled={nextDisabled} onClick={onNext}>
+              {nextLabel}
             </button>
-          )}
-          <button type="button" className="grow" disabled={nextDisabled} onClick={onNext}>
-            {nextLabel}
-          </button>
-        </div>
+          </div>
+        )}
       </section>
       {footer}
     </main>
@@ -189,6 +195,76 @@ function RestoreFromBackup() {
   );
 }
 
+/**
+ * HANDOFF_v2 §3.2: "Choose a starter menu" (template cards, Start blank,
+ * Import a menu file) → review checklist → the usual product list and form.
+ * Once the phone has products the list is shown, so a reload never loses them.
+ */
+function ProductsStep({ products, onBack, onNext }: { products: Product[]; onBack: () => void; onNext: () => void }) {
+  const [mode, setMode] = useState<'choose' | 'review' | 'blank'>('choose');
+  const [template, setTemplate] = useState<StarterTemplate | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const showList = mode === 'blank' || (mode === 'choose' && products.length > 0);
+
+  if (mode === 'review' && template) {
+    return (
+      <StepFrame step="products" title={`Review: ${template.name}`}>
+        <TemplateReview template={template} existing={products} submitLabel="Use this menu"
+          onSaved={(n) => {
+            setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from ${template.name}.`);
+            setMode('blank');
+          }}
+          onCancel={() => setMode('choose')} />
+      </StepFrame>
+    );
+  }
+
+  if (!showList) {
+    return (
+      <StepFrame step="products" title="Choose a starter menu" onBack={onBack} onNext={onNext} nextLabel="Skip for now">
+        <p className="muted small">Start from a sample menu and fix the prices, or add your own products.</p>
+        <TemplateCards onPick={(t) => {
+          setTemplate(t);
+          setMode('review');
+        }} />
+        <button type="button" className="secondary" onClick={() => setMode('blank')}>Start blank</button>
+        <ImportMenuButton label="Import a menu file" className="secondary" onImported={setNotice} />
+      </StepFrame>
+    );
+  }
+
+  return (
+    <StepFrame step="products" title="Add your products" onBack={onBack} onNext={onNext}
+      nextLabel={products.length > 0 ? 'Next' : 'Skip for now'}>
+      <p className="muted small">You can skip this and use custom items, or add more later.</p>
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {products.length > 0 && (
+        <ul className="list" aria-label="Products added">
+          {products.map((p) => (
+            <li key={p.id} className="list-row">
+              <span>
+                {p.name} <span className="muted small">· {p.category}</span>
+                {p.needsPriceReview && <span className="tag tag-warn">Check price</span>}
+              </span>
+              <span className="amount">{centavosToDisplay(p.priceCentavos)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ProductForm
+        categories={listCategories(products)}
+        submitLabel="Add product"
+        onSubmit={(input) => addProduct(getDb(), input)}
+      />
+      {mode === 'blank' && products.length === 0 && (
+        <button type="button" className="link-button" onClick={() => setMode('choose')}>
+          ‹ Back to starter menus
+        </button>
+      )}
+    </StepFrame>
+  );
+}
+
 export function Onboarding() {
   const [step, setStep] = useState<Step>('business');
   const [draft, setDraft] = useState<Draft>({ businessName: '', staffName: '', taxRegime: 'unset', menuOwner: true });
@@ -274,32 +350,8 @@ export function Onboarding() {
           {!draft.menuOwner && <ImportMenuButton label="Import menu from main phone" className="secondary" />}
         </StepFrame>
       );
-    case 'products': {
-      const list = products ?? [];
-      return (
-        <StepFrame step={step} title="Add your products" onBack={go('menu')} onNext={go('install')}
-          nextLabel={list.length > 0 ? 'Next' : 'Skip for now'}>
-          <p className="muted small">You can skip this and use custom items, or add more later.</p>
-          {list.length > 0 && (
-            <ul className="list" aria-label="Products added">
-              {list.map((p) => (
-                <li key={p.id} className="list-row">
-                  <span>
-                    {p.name} <span className="muted small">· {p.category}</span>
-                  </span>
-                  <span className="amount">{centavosToDisplay(p.priceCentavos)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <ProductForm
-            categories={listCategories(list)}
-            submitLabel="Add product"
-            onSubmit={(input) => addProduct(getDb(), input)}
-          />
-        </StepFrame>
-      );
-    }
+    case 'products':
+      return <ProductsStep products={products ?? []} onBack={go('menu')} onNext={go('install')} />;
     case 'install':
       return (
         <StepFrame step={step} title="Put TalaKita on your home screen" onBack={go('products')} onNext={() => void finish()}
