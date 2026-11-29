@@ -402,3 +402,29 @@ Staff can't touch `products` or `storeSettings`. Server-side enforcement is to b
 - Senior/PWD rows absent from sync requests while signed in;
 - `$beneficiaries_mutations` staying empty when signed in;
 - invite emails.
+
+## D50 — E9 sync spike: first live run against Dexie Cloud (2026-11-29)
+The owner approved allowing `http://localhost:5173` (`npx dexie-cloud whitelist`; it is the only allowed origin). The run used `npm run dev` with sync on, in Chrome, in the existing `talakita` database (1 product, 1 sale). The owner provided the sign-in code; user `jgg.projectbuilds+storeA@gmail.com`.
+
+**Worked live:**
+- **Signed out:** the app connects anonymously (WebSocket up) and sends nothing of ours.
+- **Sign-in:** OTP sign-in through TalaKita's screens. Dexie Cloud's user id is the email address, lowercased.
+- **First sign-in upload:** this phone's menu, sale and store settings went to the user's private realm; no changes were left pending.
+- **"Create store":** made a realm and moved the data into it. The owner screen and upload summary showed as designed.
+- **Senior/PWD privacy:**
+  - A Senior sale with a test name and ID, recorded while signed in, reached the cloud. The name and ID were in none of the sync requests: a fetch spy on every request to the database found the table name only in the schema description, marked not for sync.
+  - `$beneficiaries_mutations` stayed at 0.
+  - `npx dexie-cloud export` held realms, members, orders, orderItems, products, storeSettings and phoneSyncs, with no beneficiaries and neither the name nor the ID.
+
+**Found and fixed:**
+- **Sync loop.** Writing this phone's `phoneSyncs` row after every finished sync is itself a change, so it synced again: one round trip every ~12 s, all day. The row is now written at most every 5 minutes (`RECORD_SYNC_EVERY_MS`), well inside the 15-minute freshness rule; the screen still shows the exact time. Re-measured: no writes for 20 s while in sync.
+- **The code is 8 letters and digits** (e.g. `AB12CD34`), not 6 digits. The screen no longer says "6-digit" and no longer asks for a number pad (`inputMode="numeric"` would have made the letters impossible to type on a phone). It now uses `autoCapitalize="characters"`.
+
+**Noted for M4:**
+- **"Last synced" stops advancing while idle.** While connected and in sync with nothing to send, no sync completes, so the time stays at the last real sync. The status chip should treat "connected and in sync" as current.
+- **Missed whitelisting fails only in the console.** Before an origin is whitelisted, every sync fails with a CORS error, and the app only shows "Sync stopped". The detail sheet should say "This address isn't allowed for cloud sync" for that case.
+
+**Still to verify live (M5):**
+- a second phone: invite email, accept, staff permissions refused server-side;
+- sign-out on a real device;
+- long-offline behaviour.

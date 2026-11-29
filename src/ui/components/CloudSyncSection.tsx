@@ -58,10 +58,13 @@ function SignIn() {
   if (step.kind === 'code') {
     return (
       <form className="stack" onSubmit={run(() => sync.submitCode(code))} noValidate aria-label="Enter the code">
-        <p>We sent a 6-digit code to <strong>{step.email}</strong>. It may take a minute; check Spam too.</p>
+        <p>
+          We emailed a sign-in code{step.email ? <> to <strong>{step.email}</strong></> : null}. It may take a minute; check Spam
+          too.
+        </p>
         <div className="field">
           <label htmlFor={`${id}-code`}>Code</label>
-          <input id={`${id}-code`} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <input id={`${id}-code`} autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </div>
         {(step.error ?? failure) && <p className="error" role="alert">{step.error ?? failure}</p>}
         <div className="row">

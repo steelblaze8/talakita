@@ -6,6 +6,7 @@
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  RECORD_SYNC_EVERY_MS,
   ROLE_PERMISSIONS,
   createDexieCloudAdapter,
   type CloudApi,
@@ -153,6 +154,18 @@ describe('DexieCloudAdapter: sign-in with TalaKita’s own screens', () => {
     expect(t.adapter.user.get()).toEqual({ id: 'usr-1', email: 'owner@example.com' });
   });
 
+  it('a repeated code prompt keeps showing the email even when the addon has moved on', async () => {
+    const t = setup();
+    const signingIn = t.adapter.signIn('a@b.co');
+    t.prompt('otp');
+    await signingIn;
+    t.adapter.cancelSignIn(); // clears the typed email…
+    t.prompt('otp'); // …but the addon prompts again: no email to show, and no crash
+    expect(t.adapter.signInStep.get()).toEqual({ kind: 'code', email: '' });
+    t.prompt('otp', [{ type: 'error', messageCode: 'INVALID_OTP', message: 'x' }]);
+    expect(t.adapter.signInStep.get()).toMatchObject({ kind: 'code', email: '' });
+  });
+
   it('an email prompt from the addon gets the email already typed; a bad email never reaches it', async () => {
     const t = setup();
     await t.adapter.signIn('nope');
@@ -220,6 +233,29 @@ describe('DexieCloudAdapter: status', () => {
     expect(t.adapter.status.get()).toEqual({ phase: 'offline', lastSyncedAt: '2026-11-29T10:00:00.000Z' });
     t.cloud.syncState.next({ status: 'error', phase: 'error', error: new Error('Token expired') });
     expect(t.adapter.status.get()).toMatchObject({ phase: 'error', error: 'Token expired' });
+  });
+
+  it('records the phone last-sync row at most every 5 minutes, so that write cannot start a sync loop', async () => {
+    const t = setup();
+    let clock = Date.parse('2026-11-29T10:00:00.000Z');
+    const recordSync = vi.fn(async () => {});
+    const a = createDexieCloudAdapter({
+      db: t.db,
+      cloud: t.cloud,
+      phone: { ...t.phone, recordSync },
+      syncedTables: SYNCED,
+      now: () => new Date(clock).toISOString(),
+    });
+    await settle();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.events.syncComplete.next();
+    clock += 12_000; // the write above synced: another completion seconds later
+    t.cloud.events.syncComplete.next();
+    expect(recordSync).toHaveBeenCalledTimes(1);
+    expect(a.status.get().lastSyncedAt).toBe('2026-11-29T10:00:12.000Z'); // shown exactly
+    clock += RECORD_SYNC_EVERY_MS;
+    t.cloud.events.syncComplete.next();
+    expect(recordSync).toHaveBeenCalledTimes(2);
   });
 
   it('starts from the last sync this phone recorded; sync-now is safe offline', async () => {

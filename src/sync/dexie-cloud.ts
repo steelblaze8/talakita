@@ -108,6 +108,12 @@ export interface DexieCloudAdapterDeps {
 
 // ── Roles (HANDOFF_E9 §6.2) ─────────────────────────────────────────────────
 
+/**
+ * How often this phone's "last synced" row is rewritten. Well inside the 15
+ * minutes after which other phones count it as behind (SYNC_FRESH_MS).
+ */
+export const RECORD_SYNC_EVERY_MS = 5 * 60_000;
+
 /** Dexie Cloud's id for a signed-out user. */
 const UNAUTHORIZED = 'unauthorized';
 
@@ -203,14 +209,22 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
     refreshInvites();
   });
   cloud.syncState.subscribe(updateStatus);
+  // Writing the phone-sync row is itself a change that syncs, so recording every
+  // sync completion loops (one write, one sync, every few seconds: seen live, D50).
+  // Record at most every RECORD_SYNC_EVERY_MS; the screen still shows the exact time.
+  let lastRecordedAt: string | undefined;
   cloud.events.syncComplete.subscribe(() => {
     if (!user.get()) return;
     lastSyncedAt = now();
-    void phone.recordSync(lastSyncedAt);
+    if (!lastRecordedAt || Date.parse(lastSyncedAt) - Date.parse(lastRecordedAt) >= RECORD_SYNC_EVERY_MS) {
+      lastRecordedAt = lastSyncedAt;
+      void phone.recordSync(lastSyncedAt);
+    }
     updateStatus();
   });
   void phone.lastSyncedAt().then((at) => {
     lastSyncedAt ??= at;
+    lastRecordedAt ??= at;
     updateStatus();
   });
 
@@ -226,9 +240,13 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
           signInStep.set(error ? { kind: 'email', error } : { kind: 'email' });
         }
         return;
-      case 'otp':
-        signInStep.set({ kind: 'code', email: pendingEmail ?? '', ...(error ? { error } : {}) });
+      case 'otp': {
+        // The addon may show the prompt again (e.g. after a wrong code): keep the email we already show.
+        const shown = signInStep.get();
+        const email = pendingEmail ?? (shown.kind === 'code' ? shown.email : '');
+        signInStep.set({ kind: 'code', email, ...(error ? { error } : {}) });
         return;
+      }
       case 'logout-confirmation':
         if (signingOut) {
           refusedSignOut = true;
