@@ -6,7 +6,17 @@
  * add a backup migration in src/domain/backup.ts, and add tests for both.
  */
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import { addLineNumbers, type Meta, type Order, type OrderItem, type Product, type Settings } from '../domain/index.ts';
+import {
+  addLineNumbers,
+  upgradeItemToV3,
+  upgradeProductToV3,
+  type DayClose,
+  type Meta,
+  type Order,
+  type OrderItem,
+  type Product,
+  type Settings,
+} from '../domain/index.ts';
 
 export const DB_NAME = 'talakita';
 export const SETTINGS_KEY = 'settings';
@@ -19,6 +29,7 @@ export class TalaKitaDB extends Dexie {
   /** Single row stored under the out-of-line key 'settings'. */
   declare settings: Table<Settings, string>;
   declare meta: EntityTable<Meta, 'key'>;
+  declare dayCloses: EntityTable<DayClose, 'id'>;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -39,6 +50,19 @@ export class TalaKitaDB extends Dexie {
         const all = await items.toArray();
         const missing = all.filter((it) => it.lineNo === undefined);
         if (missing.length > 0) await items.bulkPut(addLineNumbers(missing));
+      });
+    // v3 — HANDOFF_v2 §1: product options + price review (E1/E5), item option
+    // snapshots + displayName (E1), and the dayCloses table (E4). Defaults come
+    // from the same domain functions as the v2 → v3 backup migration.
+    this.version(3)
+      .stores({ dayCloses: 'id, businessDate, deviceId, updatedAt' })
+      .upgrade(async (tx) => {
+        await tx.table('products').toCollection().modify((p: Record<string, unknown>) => {
+          Object.assign(p, upgradeProductToV3(p));
+        });
+        await tx.table('orderItems').toCollection().modify((it: Record<string, unknown>) => {
+          Object.assign(it, upgradeItemToV3(it));
+        });
       });
   }
 }

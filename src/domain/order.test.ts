@@ -1,5 +1,6 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SENIOR_PWD_RATE } from './constants.ts';
+import { SCHEMA_VERSION } from './schema.ts';
 import {
   OrderError,
   computeChange,
@@ -122,7 +123,7 @@ describe('createOrder', () => {
       beneficiaries: [],
       voided: false,
       printStatus: 'none',
-      schemaVersion: 2,
+      schemaVersion: SCHEMA_VERSION,
     });
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({ id: 'id-2', orderId: 'id-1', productId: 'p1', discountCentavos: 2400 });

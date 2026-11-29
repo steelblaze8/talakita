@@ -1,6 +1,6 @@
 # TalaKita — conventions
 
-Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full spec: `docs/HANDOFF.md`. Decisions: `docs/DECISIONS.md`.
+Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full spec: `docs/HANDOFF.md`; enhancements (options, starter menus, day close): `docs/HANDOFF_v2.md`. Decisions: `docs/DECISIONS.md`.
 
 ## Rules
 - TypeScript strict; no `any` in `src/domain` (ESLint enforces).
@@ -23,4 +23,4 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
 
 ## Workflow
-- Build in the milestone order of HANDOFF §12; pause and summarize for the owner after each milestone.
+- Build in the milestone order of HANDOFF §12 (MVP, done) then HANDOFF_v2 §5; pause and summarize for the owner after each milestone.

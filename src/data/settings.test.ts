@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { SettingsError } from '../domain/index.ts';
-import { makeItem } from '../domain/testing/fixtures.ts';
+import { makeItem, makeProduct } from '../domain/testing/fixtures.ts';
 import { DB_NAME, TalaKitaDB, getDb, openDatabase, openDb } from './db.ts';
 import {
   META_KEYS,
@@ -16,10 +16,10 @@ import {
 import { SETUP, freshDb, testDeps } from './testing/setup.ts';
 
 describe('schema', () => {
-  it('opens at v2 with the expected tables and indexes', async () => {
+  it('opens at v3 with the expected tables and indexes', async () => {
     const db = freshDb();
     await db.open();
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3);
     const schema = Object.fromEntries(
       db.tables.map((t) => [t.name, [t.schema.primKey.keyPath ?? '(outbound)', ...t.schema.indexes.map((i) => i.name)]]),
     );
@@ -29,7 +29,34 @@ describe('schema', () => {
       orderItems: ['id', 'orderId', '[orderId+lineNo]'],
       settings: ['(outbound)'],
       meta: ['key'],
+      dayCloses: ['id', 'businessDate', 'deviceId', 'updatedAt'],
     });
+  });
+
+  it('upgrades a v2 database to v3: simple products, displayName = productName, empty dayCloses', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v2 = new Dexie(name);
+    v2.version(1).stores({
+      products: 'id, sortOrder, category',
+      orders: 'id, createdAt, deviceId, updatedAt',
+      orderItems: 'id, orderId',
+      settings: '',
+      meta: 'key',
+    });
+    v2.version(2).stores({ orderItems: 'id, orderId, [orderId+lineNo]' });
+    const { optionGroups: _o, needsPriceReview: _n, ...oldProduct } = makeProduct({ id: 'p1', name: 'Pancit' });
+    const { selectedOptions: _s, displayName: _d, ...oldItem } = makeItem({ id: 'i1', orderId: 'o1', productName: 'Iced tea' });
+    await v2.table('products').add(oldProduct);
+    await v2.table('orderItems').add(oldItem);
+    v2.close();
+
+    const db = new TalaKitaDB(name);
+    await db.open();
+    expect(db.verno).toBe(3);
+    expect(await db.products.get('p1')).toEqual({ ...oldProduct, optionGroups: [], needsPriceReview: false });
+    expect(await db.orderItems.get('i1')).toEqual({ ...oldItem, selectedOptions: [], displayName: 'Iced tea' });
+    expect(await db.dayCloses.count()).toBe(0);
+    await db.delete();
   });
 
   it('upgrades a v1 database: existing items get line numbers per order, data kept', async () => {
@@ -42,18 +69,22 @@ describe('schema', () => {
       settings: '',
       meta: 'key',
     });
-    const item = (id: string, orderId: string) => ({ ...makeItem({ id, orderId }), lineNo: undefined });
+    const item = (id: string, orderId: string) => {
+      const { lineNo: _l, selectedOptions: _s, displayName: _d, ...v1Item } = makeItem({ id, orderId });
+      return v1Item;
+    };
     await v1.table('orderItems').bulkAdd([item('b', 'o1'), item('a', 'o1'), item('c', 'o2')]);
     await v1.table('meta').add({ key: 'deviceId', value: 'dev-old' });
     v1.close();
 
     const db = new TalaKitaDB(name);
     const items = await db.orderItems.orderBy('id').toArray();
-    expect(items.map((i) => [i.id, i.orderId, i.lineNo])).toEqual([
-      ['a', 'o1', 0],
-      ['b', 'o1', 1],
-      ['c', 'o2', 0],
+    expect(items.map((i) => [i.id, i.orderId, i.lineNo, i.displayName, i.selectedOptions])).toEqual([
+      ['a', 'o1', 0, 'Pancit', []],
+      ['b', 'o1', 1, 'Pancit', []],
+      ['c', 'o2', 0, 'Pancit', []],
     ]);
+    expect(db.verno).toBe(3);
     expect(await getOrCreateDeviceId(db)).toBe('dev-old');
     await db.delete();
   });

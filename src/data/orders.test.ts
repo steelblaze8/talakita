@@ -1,5 +1,5 @@
-﻿import { describe, expect, it } from 'vitest';
-import { OrderError, type CartLine } from '../domain/index.ts';
+import { describe, expect, it } from 'vitest';
+import { OrderError, SCHEMA_VERSION, type CartLine } from '../domain/index.ts';
 import {
   getOrderWithItems,
   listItemsForOrders,
@@ -28,7 +28,7 @@ describe('recordSale', () => {
       cashReceivedCentavos: 20_000,
       voided: false,
       printStatus: 'none',
-      schemaVersion: 2,
+      schemaVersion: SCHEMA_VERSION,
     });
     expect(await getOrderWithItems(db, order.id)).toEqual({ order, items });
     expect(items.map((i) => i.productName)).toEqual(['Pancit', 'Iced tea']);

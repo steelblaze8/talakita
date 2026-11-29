@@ -12,12 +12,47 @@ export type TaxBase = 'gross' | 'net';
 export interface Product {
   id: string;
   name: string;
+  /** Base price; selected options add their deltas (schema v3). */
   priceCentavos: number;
   category: string;
   sortOrder: number;
   active: boolean;
+  /** [] = simple product (schema v3, E1). */
+  optionGroups: OptionGroup[];
+  /** Set for products saved from a starter template until the seller confirms the price (schema v3, E5). */
+  needsPriceReview: boolean;
+  /** Stable template id, e.g. "milktea/milktea", for "Add from template" dedupe (schema v3, E5). */
+  templateKey?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface OptionGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  /** false = choose one (exactly one if required, else zero or one); true = choose zero or more. */
+  multi: boolean;
+  sortOrder: number;
+  options: ProductOption[];
+}
+
+/** HANDOFF_v2 calls this `Option`; renamed to avoid shadowing the DOM's `Option` constructor. */
+export interface ProductOption {
+  id: string;
+  name: string;
+  /** Integer centavos ≥ 0 added to the base price. */
+  priceDeltaCentavos: number;
+  isDefault?: boolean;
+  /** Soft-hide: hidden options can't be chosen for new orders; never deleted. */
+  active: boolean;
+}
+
+/** What was chosen, copied at the time of sale so later menu edits never change history. */
+export interface SelectedOption {
+  groupName: string;
+  optionName: string;
+  priceDeltaCentavos: number;
 }
 
 export interface Beneficiary {
@@ -56,6 +91,34 @@ export interface OrderItem {
   lineNo: number;
   discountType: DiscountType;
   discountCentavos: number;
+  /** Snapshot of chosen options; [] for simple products (schema v3). */
+  selectedOptions: SelectedOption[];
+  /** "Milktea – Okinawa, 700ml, Pearls"; equals productName when no options (schema v3). */
+  displayName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** End-of-day cash count for one phone and one Manila business date (schema v3, E4). */
+export interface DayClose {
+  id: string;
+  deviceId: string;
+  staffName: string;
+  /** "YYYY-MM-DD" in Asia/Manila. */
+  businessDate: string;
+  startingCashCentavos: number;
+  /** Snapshot at close time: this device's non-voided net sales for the date. */
+  expectedSalesCentavos: number;
+  /** startingCash + expectedSales. */
+  expectedCashCentavos: number;
+  countedCashCentavos: number;
+  /** counted − expected; negative = short. */
+  varianceCentavos: number;
+  /** Optional count: bill value ("1000", "500", …) → number of bills; "coins" → centavos. */
+  denominations?: Record<string, number>;
+  note?: string;
+  /** Set when this close replaces an earlier one for the same device and date. */
+  supersedesId?: string;
   createdAt: string;
   updatedAt: string;
 }

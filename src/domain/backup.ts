@@ -5,7 +5,17 @@
  */
 import { SCHEMA_VERSION } from './schema.ts';
 import { manilaStamp, normalizeIso } from './time.ts';
-import type { Beneficiary, Order, OrderItem, Product, Settings } from './types.ts';
+import type {
+  Beneficiary,
+  DayClose,
+  OptionGroup,
+  Order,
+  OrderItem,
+  Product,
+  ProductOption,
+  SelectedOption,
+  Settings,
+} from './types.ts';
 
 export const BACKUP_APP_ID = 'TalaKita';
 
@@ -22,6 +32,8 @@ export interface BackupFile {
   products: Product[];
   orders: Order[];
   orderItems: OrderItem[];
+  /** Schema v3 (E4). */
+  dayCloses: DayClose[];
   settings?: Settings;
 }
 
@@ -31,6 +43,7 @@ export interface BackupSource {
   products: readonly Product[];
   orders?: readonly Order[];
   orderItems?: readonly OrderItem[];
+  dayCloses?: readonly DayClose[];
   settings?: Settings;
 }
 
@@ -45,6 +58,7 @@ export function buildBackup(src: BackupSource, now: string, kind: BackupKind = '
     products: [...src.products],
     orders: kind === 'backup' ? [...(src.orders ?? [])] : [],
     orderItems: kind === 'backup' ? [...(src.orderItems ?? [])] : [],
+    dayCloses: kind === 'backup' ? [...(src.dayCloses ?? [])] : [],
     ...(kind === 'backup' && src.settings ? { settings: src.settings } : {}),
   };
 }
@@ -87,16 +101,75 @@ function hasBase(r: Obj): boolean {
   return isStr(r.id) && r.id.length > 0 && isIso(r.createdAt) && isIso(r.updatedAt);
 }
 
+const isNonNegInt = (v: unknown): v is number => isInt(v) && v >= 0;
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isDateKey = (v: unknown): v is string => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+function isProductOption(v: unknown): v is ProductOption {
+  return (
+    isObj(v) &&
+    isStr(v.id) &&
+    v.id.length > 0 &&
+    isStr(v.name) &&
+    isNonNegInt(v.priceDeltaCentavos) &&
+    (v.isDefault === undefined || isBool(v.isDefault)) &&
+    isBool(v.active)
+  );
+}
+
+export function isOptionGroup(v: unknown): v is OptionGroup {
+  return (
+    isObj(v) &&
+    isStr(v.id) &&
+    v.id.length > 0 &&
+    isStr(v.name) &&
+    isBool(v.required) &&
+    isBool(v.multi) &&
+    isInt(v.sortOrder) &&
+    Array.isArray(v.options) &&
+    v.options.every(isProductOption)
+  );
+}
+
 export function isProduct(v: unknown): v is Product {
   return (
     isObj(v) &&
     hasBase(v) &&
     isStr(v.name) &&
-    isInt(v.priceCentavos) &&
-    v.priceCentavos >= 0 &&
+    isNonNegInt(v.priceCentavos) &&
     isStr(v.category) &&
     isInt(v.sortOrder) &&
-    typeof v.active === 'boolean'
+    isBool(v.active) &&
+    Array.isArray(v.optionGroups) &&
+    v.optionGroups.every(isOptionGroup) &&
+    isBool(v.needsPriceReview) &&
+    optStr(v.templateKey)
+  );
+}
+
+function isSelectedOption(v: unknown): v is SelectedOption {
+  return isObj(v) && isStr(v.groupName) && isStr(v.optionName) && isNonNegInt(v.priceDeltaCentavos);
+}
+
+/** Field types plus the close's own arithmetic (expected = start + sales, variance = counted − expected). */
+export function isDayClose(v: unknown): v is DayClose {
+  return (
+    isObj(v) &&
+    hasBase(v) &&
+    isStr(v.deviceId) &&
+    isStr(v.staffName) &&
+    isDateKey(v.businessDate) &&
+    isNonNegInt(v.startingCashCentavos) &&
+    isInt(v.expectedSalesCentavos) &&
+    isInt(v.expectedCashCentavos) &&
+    isNonNegInt(v.countedCashCentavos) &&
+    isInt(v.varianceCentavos) &&
+    v.expectedCashCentavos === v.startingCashCentavos + v.expectedSalesCentavos &&
+    v.varianceCentavos === v.countedCashCentavos - v.expectedCashCentavos &&
+    (v.denominations === undefined ||
+      (isObj(v.denominations) && Object.values(v.denominations).every(isNonNegInt))) &&
+    optStr(v.note) &&
+    optStr(v.supersedesId)
   );
 }
 
@@ -138,7 +211,10 @@ export function isOrderItem(v: unknown): v is OrderItem {
     isInt(v.lineNo) &&
     v.lineNo >= 0 &&
     oneOf('none', 'senior', 'pwd')(v.discountType) &&
-    isInt(v.discountCentavos)
+    isInt(v.discountCentavos) &&
+    Array.isArray(v.selectedOptions) &&
+    v.selectedOptions.every(isSelectedOption) &&
+    isStr(v.displayName)
   );
 }
 
@@ -177,12 +253,41 @@ export function addLineNumbers<T extends { orderId: unknown; id: unknown }>(item
   return items.map((it) => ({ ...it, lineNo: lineNoById.get(it.id) ?? 0 }));
 }
 
+/**
+ * v2 → v3 defaults for one product (simple, price already confirmed). Shared
+ * by the Dexie upgrade and the backup migration so a migrated local record and
+ * a migrated imported copy of it come out identical.
+ */
+export function upgradeProductToV3<T extends object>(p: T): T & Pick<Product, 'optionGroups' | 'needsPriceReview'> {
+  const r = p as T & Partial<Product>;
+  return { ...p, optionGroups: r.optionGroups ?? [], needsPriceReview: r.needsPriceReview ?? false };
+}
+
+/** v2 → v3 defaults for one order item: no options, displayName = productName. */
+export function upgradeItemToV3<T extends object>(it: T): T & Pick<OrderItem, 'selectedOptions' | 'displayName'> {
+  const r = it as T & Partial<OrderItem>;
+  return {
+    ...it,
+    selectedOptions: r.selectedOptions ?? [],
+    displayName: r.displayName ?? (typeof r.productName === 'string' ? r.productName : ''),
+  };
+}
+
+const mapObjects = (list: unknown, fn: (o: Obj) => Obj): unknown =>
+  Array.isArray(list) ? list.map((r) => (isObj(r) ? fn(r) : r)) : list;
+
 export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {
   1: (raw) => ({
     ...raw,
     orderItems: Array.isArray(raw.orderItems)
       ? addLineNumbers((raw.orderItems as unknown[]).filter(isObj) as { orderId: unknown; id: unknown }[])
       : raw.orderItems,
+  }),
+  2: (raw) => ({
+    ...raw,
+    products: mapObjects(raw.products, upgradeProductToV3),
+    orderItems: mapObjects(raw.orderItems, upgradeItemToV3),
+    dayCloses: raw.dayCloses ?? [],
   }),
 };
 
@@ -276,7 +381,8 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
   const products = checkList(migrated, 'products', isProduct);
   const orders = checkList(migrated, 'orders', isOrder);
   const orderItems = checkList(migrated, 'orderItems', isOrderItem);
-  for (const r of [products, orders, orderItems]) {
+  const dayCloses = checkList(migrated, 'dayCloses', isDayClose);
+  for (const r of [products, orders, orderItems, dayCloses]) {
     if (typeof r === 'string') return { ok: false, error: `Backup is damaged: ${r}.` };
   }
   const inconsistent = checkOrderTotals(orders as Order[], orderItems as OrderItem[]);
@@ -300,6 +406,7 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
         ...(o.voidedAt !== undefined ? { voidedAt: normalizeIso(o.voidedAt) } : {}),
       })),
       orderItems: (orderItems as OrderItem[]).map(normalizeTimes),
+      dayCloses: (dayCloses as DayClose[]).map(normalizeTimes),
       ...(isSettings(migrated.settings) ? { settings: migrated.settings } : {}),
     },
   };

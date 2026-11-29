@@ -6,7 +6,7 @@
  */
 import type { BackupFile } from './backup.ts';
 import { isAllowedItemChange, isAllowedOrderChange } from './order.ts';
-import type { Order, OrderItem, Product } from './types.ts';
+import type { DayClose, Order, OrderItem, Product } from './types.ts';
 
 export interface Versioned {
   id: string;
@@ -57,12 +57,15 @@ export interface LocalData {
   products: readonly Product[];
   orders: readonly Order[];
   orderItems: readonly OrderItem[];
+  dayCloses: readonly DayClose[];
 }
 
 export interface ImportPlan {
   products: MergePlan<Product>;
   orders: MergePlan<Order>;
   orderItems: MergePlan<OrderItem>;
+  /** Same newer-wins rule (HANDOFF_v2 §1); a re-close is a new record, not an edit. */
+  dayCloses: MergePlan<DayClose>;
 }
 
 export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
@@ -70,11 +73,14 @@ export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
     products: mergeRecords(local.products, backup.products),
     orders: mergeRecords(local.orders, backup.orders, isAllowedOrderChange),
     orderItems: mergeRecords(local.orderItems, backup.orderItems, isAllowedItemChange),
+    dayCloses: mergeRecords(local.dayCloses, backup.dayCloses),
   };
 }
 
 export function importChangesAnything(plan: ImportPlan): boolean {
-  return plan.products.toPut.length + plan.orders.toPut.length + plan.orderItems.toPut.length > 0;
+  return (
+    plan.products.toPut.length + plan.orders.toPut.length + plan.orderItems.toPut.length + plan.dayCloses.toPut.length > 0
+  );
 }
 
 /** "3 new orders, 1 updated, 5 skipped" — orders are what the seller cares about. */
@@ -83,7 +89,9 @@ export function importSummaryText(plan: ImportPlan): string {
   const p = plan.products;
   const orders = `${o.added} new ${o.added === 1 ? 'order' : 'orders'}, ${o.updated} updated, ${o.skipped} skipped`;
   const products = p.added + p.updated > 0 ? `; products: ${p.added} new, ${p.updated} updated` : '';
+  const c = plan.dayCloses;
+  const closes = c.added + c.updated > 0 ? `; day closes: ${c.added} new, ${c.updated} updated` : '';
   const rejected = o.rejected + plan.orderItems.rejected;
   const rejectedText = rejected > 0 ? `; ${rejected} not applied (saved orders can't be edited)` : '';
-  return orders + products + rejectedText;
+  return orders + products + closes + rejectedText;
 }

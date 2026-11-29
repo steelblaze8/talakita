@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { voidOrder, type CartLine } from '../domain/index.ts';
+import { makeDayClose } from '../domain/testing/fixtures.ts';
 import {
   exportBackup,
   exportCsv,
@@ -24,6 +25,7 @@ async function snapshot(db: Awaited<ReturnType<typeof onboardedDb>>) {
     products: sortById(await db.products.toArray()),
     orders: sortById(await db.orders.toArray()),
     orderItems: sortById(await db.orderItems.toArray()),
+    dayCloses: sortById(await db.dayCloses.toArray()),
   };
 }
 
@@ -178,6 +180,68 @@ describe('import (merge)', () => {
     const s = await getSettings(fresh);
     expect(s).toMatchObject({ businessName: "Aling Nena's Carinderia", taxRegime: 'eight', taxBase: 'net', onboardingDone: true });
     expect(s?.deviceId).toBe('new-1');
+  });
+
+  describe('older backup files into this (schema v3) app', () => {
+    /** Rewrites a current export into the shape an older app version wrote. */
+    function asOldFile(backup: Awaited<ReturnType<typeof exportBackup>>, version: 1 | 2): string {
+      const { dayCloses: _c, ...rest } = backup;
+      return JSON.stringify({
+        ...rest,
+        schemaVersion: version,
+        products: backup.products.map(({ optionGroups: _o, needsPriceReview: _n, ...p }) => p),
+        orderItems: backup.orderItems.map(({ selectedOptions: _s, displayName: _d, lineNo, ...it }) =>
+          version === 1 ? it : { ...it, lineNo },
+        ),
+      });
+    }
+
+    it.each([1, 2] as const)('a v%s backup restores into a fresh phone with v3 defaults', async (version) => {
+      const deps = testDeps();
+      const a = await onboardedDb(deps);
+      await addProduct(a, { name: 'Pancit', priceCentavos: 12_000 }, deps);
+      await recordSale(a, { lines: [tea, pancitSenior] }, deps);
+      const old = asOldFile(await exportBackup(a, deps), version);
+
+      const fresh = freshDb();
+      const r = await restoreFromFile(fresh, old, testDeps('2026-05-01T00:00:00.000Z', 'new'));
+      expect(r).toMatchObject({ ok: true, plan: { orders: { added: 1 }, orderItems: { added: 2 } } });
+      expect(await snapshot(fresh)).toEqual(await snapshot(a));
+    });
+
+    it('re-importing an old v2 file into a phone that already has those orders changes nothing', async () => {
+      const deps = testDeps();
+      const a = await onboardedDb(deps);
+      await recordSale(a, { lines: [tea] }, deps);
+      const before = await snapshot(a);
+      const r = await importFile(a, asOldFile(await exportBackup(a, deps), 2), deps);
+      expect(r).toMatchObject({
+        ok: true,
+        plan: { orders: { skipped: 1, rejected: 0 }, orderItems: { skipped: 1, rejected: 0 } },
+      });
+      expect(await snapshot(a)).toEqual(before);
+    });
+  });
+
+  it('day closes travel in backups and merge newer-wins between phones', async () => {
+    const depsA = testDeps('2026-04-10T00:00:00.000Z', 'a');
+    const depsB = testDeps('2026-04-10T00:00:00.000Z', 'b');
+    const a = await onboardedDb(depsA);
+    const b = await onboardedDb(depsB);
+    const closeB = makeDayClose({ id: 'close-b', deviceId: 'dev-b', staffName: "Ben's phone" });
+    await b.dayCloses.add(closeB);
+
+    const fileB = await exportBackup(b, depsB);
+    expect(fileB.dayCloses).toEqual([closeB]);
+    expect((await exportMenu(b, depsB)).dayCloses).toEqual([]);
+
+    const first = await importFile(a, JSON.stringify(fileB), depsA);
+    expect(first).toMatchObject({ ok: true, plan: { dayCloses: { added: 1 } } });
+    expect(first.ok && first.summary).toMatch(/day closes: 1 new/);
+    expect(await a.dayCloses.get('close-b')).toEqual(closeB);
+
+    const again = await importFile(a, JSON.stringify(fileB), depsA);
+    expect(again).toMatchObject({ ok: true, plan: { dayCloses: { added: 0, skipped: 1 } } });
   });
 
   it('restoreFromFile is all-or-nothing: a failed settings write leaves no restored data', async () => {

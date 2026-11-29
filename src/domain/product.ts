@@ -54,6 +54,8 @@ export function createProduct(
     category: cleanCategory(input.category),
     sortOrder: ctx.sortOrder,
     active: true,
+    optionGroups: [],
+    needsPriceReview: false,
     createdAt: ctx.now,
     updatedAt: ctx.now,
   };

@@ -147,6 +147,8 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
       lineNo,
       discountType: l.discountType,
       discountCentavos: l.discountCentavos,
+      selectedOptions: [],
+      displayName: l.productName.trim(),
       createdAt: ctx.now,
       updatedAt: ctx.now,
     }),

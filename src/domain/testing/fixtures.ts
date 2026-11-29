@@ -1,5 +1,5 @@
 // Test-only builders. Excluded from coverage; never imported by app code.
-import type { Order, OrderItem, Product } from '../types.ts';
+import type { DayClose, Order, OrderItem, Product } from '../types.ts';
 
 let seq = 0;
 export const nextId = (prefix = 'id'): string => `${prefix}-${++seq}`;
@@ -35,6 +35,31 @@ export function makeItem(overrides: Partial<OrderItem> = {}): OrderItem {
     lineNo: 0,
     discountType: 'none',
     discountCentavos: 0,
+    selectedOptions: [],
+    displayName: overrides.productName ?? 'Pancit',
+    createdAt,
+    updatedAt: createdAt,
+    ...overrides,
+  };
+}
+
+/** A schema v3 day close whose numbers add up (expected = start + sales; variance = counted − expected). */
+export function makeDayClose(overrides: Partial<DayClose> = {}): DayClose {
+  const startingCashCentavos = overrides.startingCashCentavos ?? 50_000;
+  const expectedSalesCentavos = overrides.expectedSalesCentavos ?? 324_000;
+  const countedCashCentavos = overrides.countedCashCentavos ?? 372_000;
+  const expectedCashCentavos = startingCashCentavos + expectedSalesCentavos;
+  const createdAt = overrides.createdAt ?? '2026-04-10T13:00:00.000Z';
+  return {
+    id: nextId('close'),
+    deviceId: 'device-a',
+    staffName: "Ana's phone",
+    businessDate: '2026-04-10',
+    startingCashCentavos,
+    expectedSalesCentavos,
+    expectedCashCentavos,
+    countedCashCentavos,
+    varianceCentavos: countedCashCentavos - expectedCashCentavos,
     createdAt,
     updatedAt: createdAt,
     ...overrides,
@@ -49,6 +74,8 @@ export function makeProduct(overrides: Partial<Product> = {}): Product {
     category: 'Meals',
     sortOrder: 0,
     active: true,
+    optionGroups: [],
+    needsPriceReview: false,
     createdAt: '2026-01-05T00:00:00.000Z',
     updatedAt: '2026-01-05T00:00:00.000Z',
     ...overrides,

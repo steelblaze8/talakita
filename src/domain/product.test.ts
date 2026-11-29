@@ -25,6 +25,8 @@ describe('createProduct', () => {
       category: DEFAULT_CATEGORY,
       sortOrder: 4,
       active: true,
+      optionGroups: [],
+      needsPriceReview: false,
       createdAt: now,
       updatedAt: now,
     });

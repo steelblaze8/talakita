@@ -189,6 +189,18 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
   - React Testing Library: screens are covered by E2E on both phones, and the pure parts (`cart/store.ts`, `crash.ts`) now have unit tests.
   - Branch protection and PR-only merges: the owner's process call, made in GitHub settings.
 
+## D36 — Enhancement v2, M1: schema v3 (HANDOFF_v2 §1)
+- **Numbering.** HANDOFF_v2 calls this bump "schema version 2", but the repo was already at v2 (`OrderItem.lineNo`, D31), so it ships as **v3**. Its "v1 backup" requirement becomes "v1 and v2 backups import", and both are tested. "GitLab CI" in the handoff means the GitHub Actions pipeline (D11).
+- **`Option` is `ProductOption` in code**, so it doesn't shadow the DOM's global `Option` constructor. The fields are exactly as in the spec.
+- **One source of defaults.** `upgradeProductToV3` / `upgradeItemToV3` (domain) are used by both the Dexie `version(3)` upgrade and the v2 → v3 backup migration. A local item upgraded by Dexie and the same item from an old backup file therefore come out identical, and the append-only merge check treats re-importing an old file as "skipped", not "rejected". A test covers exactly this.
+- **Defaults:**
+  - Products get `optionGroups: []` and `needsPriceReview: false`. Existing prices are the seller's own, so nothing needs review.
+  - Items get `selectedOptions: []` and `displayName = productName`.
+  - `templateKey` stays absent.
+- **Import validation** now covers option groups, option snapshots and day closes. A day close must satisfy its own arithmetic (expected = starting + sales, variance = counted − expected, business date in `YYYY-MM-DD` form), the same idea as D35's order-total check.
+- **Day closes merge newer-wins**, like products. A re-close is a new record with `supersedesId`, never an edit, so there's no append-only rule to add. Menu files never carry day closes.
+- `dayCloses` indexes: `businessDate` and `deviceId` (close screen and daily summary), plus `updatedAt`, matching the other tables.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

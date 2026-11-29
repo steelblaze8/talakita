@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BACKUP_MIGRATIONS,
   backupFilename,
   buildBackup,
   checkOrderTotals,
+  isDayClose,
+  isOptionGroup,
   isOrder,
   isOrderItem,
   isProduct,
@@ -13,7 +16,7 @@ import {
   type BackupMigration,
 } from './backup.ts';
 import { SCHEMA_VERSION } from './schema.ts';
-import { makeItem, makeOrder, makeProduct } from './testing/fixtures.ts';
+import { makeDayClose, makeItem, makeOrder, makeProduct } from './testing/fixtures.ts';
 import type { Settings } from './types.ts';
 
 const settings: Settings = {
@@ -142,17 +145,19 @@ describe('parseBackup', () => {
 
   it('reports a missing migration step instead of importing half-upgraded data', () => {
     const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), SCHEMA_VERSION + 1);
-    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 2/) });
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 3/) });
   });
 
-  it('real v1 → v2 migration: numbers each order’s items, then validates', () => {
+  it('real v1 file → v3: numbers each order’s items, adds option/close defaults, then validates', () => {
     const item = (id: string, orderId: string) => {
-      const { lineNo: _drop, ...v1 } = makeItem({ id, orderId });
+      const { lineNo: _l, selectedOptions: _s, displayName: _d, ...v1 } = makeItem({ id, orderId });
       return v1;
     };
+    const { optionGroups: _o, needsPriceReview: _n, ...v1Product } = makeProduct({ id: 'p1' });
     const v1 = {
       app: 'TalaKita',
       schemaVersion: 1,
+      products: [v1Product],
       orders: [
         makeOrder({ id: 'o1', schemaVersion: 1, grossCentavos: 24_000, netCentavos: 24_000 }),
         makeOrder({ id: 'o2', schemaVersion: 1, grossCentavos: 12_000, netCentavos: 12_000 }),
@@ -162,18 +167,170 @@ describe('parseBackup', () => {
     const r = parseBackup(JSON.stringify(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.backup.schemaVersion).toBe(2);
-    expect(r.backup.orderItems.map((i) => [i.id, i.lineNo])).toEqual([
-      ['z', 1],
-      ['c', 0],
-      ['a', 0],
+    expect(r.backup.schemaVersion).toBe(3);
+    expect(r.backup.orderItems.map((i) => [i.id, i.lineNo, i.displayName, i.selectedOptions])).toEqual([
+      ['z', 1, 'Pancit', []],
+      ['c', 0, 'Pancit', []],
+      ['a', 0, 'Pancit', []],
     ]);
+    expect(r.backup.products[0]).toMatchObject({ optionGroups: [], needsPriceReview: false });
+    expect(r.backup.dayCloses).toEqual([]);
+  });
+
+  it('real v2 file → v3: products become simple, items get displayName = productName', () => {
+    const { selectedOptions: _s, displayName: _d, ...v2Item } = makeItem({ orderId: 'o1', productName: 'Iced tea' });
+    const { optionGroups: _o, needsPriceReview: _n, ...v2Product } = makeProduct();
+    const v2 = {
+      app: 'TalaKita',
+      schemaVersion: 2,
+      products: [v2Product],
+      orders: [makeOrder({ id: 'o1', schemaVersion: 2, grossCentavos: 12_000, netCentavos: 12_000 })],
+      orderItems: [v2Item],
+    };
+    const r = parseBackup(JSON.stringify(v2));
+    expect(r).toMatchObject({
+      ok: true,
+      backup: {
+        schemaVersion: 3,
+        products: [{ optionGroups: [], needsPriceReview: false }],
+        orderItems: [{ displayName: 'Iced tea', selectedOptions: [] }],
+        dayCloses: [],
+      },
+    });
+  });
+
+  it('the v2 → v3 step keeps values that are already there', () => {
+    const migrated = BACKUP_MIGRATIONS[2]!({
+      products: [{ id: 'p', optionGroups: [{ x: 1 }], needsPriceReview: true }, 'junk'],
+      orderItems: [{ id: 'i', productName: 'A', displayName: 'A – Large', selectedOptions: [{ y: 1 }] }, { id: 'j' }],
+      dayCloses: [{ id: 'c' }],
+    });
+    expect(migrated).toEqual({
+      products: [{ id: 'p', optionGroups: [{ x: 1 }], needsPriceReview: true }, 'junk'],
+      orderItems: [
+        { id: 'i', productName: 'A', displayName: 'A – Large', selectedOptions: [{ y: 1 }] },
+        { id: 'j', displayName: '', selectedOptions: [] },
+      ],
+      dayCloses: [{ id: 'c' }],
+    });
+    expect(BACKUP_MIGRATIONS[2]!({ products: 'x' })).toEqual({ products: 'x', orderItems: undefined, dayCloses: [] });
+  });
+
+  it('round-trips a v3 backup with option groups, option snapshots and day closes', () => {
+    const milktea = makeProduct({
+      id: 'p-mt',
+      name: 'Milktea',
+      priceCentavos: 8900,
+      templateKey: 'milktea/milktea',
+      needsPriceReview: true,
+      optionGroups: [
+        {
+          id: 'g-size',
+          name: 'Size',
+          required: true,
+          multi: false,
+          sortOrder: 0,
+          options: [
+            { id: 'o-500', name: '500ml', priceDeltaCentavos: 0, isDefault: true, active: true },
+            { id: 'o-700', name: '700ml', priceDeltaCentavos: 2000, active: true },
+          ],
+        },
+        {
+          id: 'g-add',
+          name: 'Add-ons',
+          required: false,
+          multi: true,
+          sortOrder: 1,
+          options: [{ id: 'o-pearl', name: 'Pearls', priceDeltaCentavos: 1000, active: false }],
+        },
+      ],
+    });
+    const item = makeItem({
+      orderId: 'o-mt',
+      productId: 'p-mt',
+      productName: 'Milktea',
+      displayName: 'Milktea – 700ml, Pearls',
+      unitPriceCentavos: 11_900,
+      qty: 2,
+      lineTotalCentavos: 23_800,
+      discountType: 'senior',
+      discountCentavos: 4760,
+      selectedOptions: [
+        { groupName: 'Size', optionName: '700ml', priceDeltaCentavos: 2000 },
+        { groupName: 'Add-ons', optionName: 'Pearls', priceDeltaCentavos: 1000 },
+      ],
+    });
+    const order = makeOrder({ id: 'o-mt', grossCentavos: 23_800, discountCentavos: 4760, netCentavos: 19_040 });
+    const close = makeDayClose({ denominations: { '1000': 3, '500': 1, coins: 22_000 }, note: 'short', supersedesId: 'c0' });
+    const b = buildBackup(
+      { deviceId: 'd', staffName: 'S', products: [milktea], orders: [order], orderItems: [item], dayCloses: [close] },
+      '2026-04-10T10:00:00.000Z',
+    );
+    expect(b.schemaVersion).toBe(3);
+    expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
+  });
+
+  it('menu files carry option groups but never day closes', () => {
+    const p = makeProduct({
+      optionGroups: [{ id: 'g', name: 'Size', required: true, multi: false, sortOrder: 0, options: [] }],
+    });
+    const menu = buildBackup({ deviceId: 'd', staffName: 'S', products: [p], dayCloses: [makeDayClose()] }, 'now', 'menu');
+    expect(menu.products[0]!.optionGroups).toHaveLength(1);
+    expect(menu.dayCloses).toEqual([]);
   });
 
   it('a v2 file with an item missing lineNo is damaged', () => {
     const { lineNo: _drop, ...noLine } = makeItem();
     const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 2, orderItems: [noLine] }));
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/orderItems #1/) });
+  });
+
+  it('a damaged day close is reported', () => {
+    const bad = { ...makeDayClose(), varianceCentavos: 0 };
+    const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 3, dayCloses: [bad] }));
+    expect(r).toEqual({ ok: false, error: 'Backup is damaged: dayCloses #1 is not valid.' });
+  });
+});
+
+describe('schema v3 guards', () => {
+  const group = { id: 'g', name: 'Size', required: true, multi: false, sortOrder: 0, options: [] };
+  const option = { id: 'o', name: '700ml', priceDeltaCentavos: 2000, active: true };
+
+  it('accept valid v3 records', () => {
+    expect(isOptionGroup({ ...group, options: [option, { ...option, id: 'o2', isDefault: true }] })).toBe(true);
+    expect(isDayClose(makeDayClose())).toBe(true);
+    expect(isDayClose(makeDayClose({ denominations: { '20': 0, coins: 550 }, note: '', supersedesId: 'x' }))).toBe(true);
+  });
+
+  it.each([
+    ['option negative delta', () => isOptionGroup({ ...group, options: [{ ...option, priceDeltaCentavos: -1 }] })],
+    ['option fractional delta', () => isOptionGroup({ ...group, options: [{ ...option, priceDeltaCentavos: 1.5 }] })],
+    ['option no id', () => isOptionGroup({ ...group, options: [{ ...option, id: '' }] })],
+    ['option bad isDefault', () => isOptionGroup({ ...group, options: [{ ...option, isDefault: 'yes' }] })],
+    ['option no active', () => isOptionGroup({ ...group, options: [{ ...option, active: undefined }] })],
+    ['group bad multi', () => isOptionGroup({ ...group, multi: 'no' })],
+    ['group no id', () => isOptionGroup({ ...group, id: '' })],
+    ['group options not list', () => isOptionGroup({ ...group, options: {} })],
+    ['product no optionGroups', () => isProduct({ ...makeProduct(), optionGroups: undefined })],
+    ['product bad group', () => isProduct({ ...makeProduct(), optionGroups: [{ ...group, required: 1 }] })],
+    ['product no needsPriceReview', () => isProduct({ ...makeProduct(), needsPriceReview: undefined })],
+    ['product bad templateKey', () => isProduct({ ...makeProduct(), templateKey: 5 })],
+    ['item no displayName', () => isOrderItem({ ...makeItem(), displayName: undefined })],
+    ['item no selectedOptions', () => isOrderItem({ ...makeItem(), selectedOptions: undefined })],
+    [
+      'item bad selected option',
+      () => isOrderItem({ ...makeItem(), selectedOptions: [{ groupName: 'Size', optionName: 'L', priceDeltaCentavos: -5 }] }),
+    ],
+    ['close bad date', () => isDayClose(makeDayClose({ businessDate: '2026-4-1' }))],
+    ['close expected ≠ start + sales', () => isDayClose({ ...makeDayClose(), expectedCashCentavos: 1 })],
+    ['close variance ≠ counted − expected', () => isDayClose({ ...makeDayClose(), varianceCentavos: 1 })],
+    ['close negative counted', () => isDayClose(makeDayClose({ countedCashCentavos: -1 }))],
+    ['close negative starting cash', () => isDayClose(makeDayClose({ startingCashCentavos: -1 }))],
+    ['close bad denominations', () => isDayClose(makeDayClose({ denominations: { '1000': -1 } }))],
+    ['close denominations not object', () => isDayClose({ ...makeDayClose(), denominations: [1] })],
+    ['close bad note', () => isDayClose({ ...makeDayClose(), note: 5 })],
+  ])('reject %s', (_l, check) => {
+    expect(check()).toBe(false);
   });
 });
 

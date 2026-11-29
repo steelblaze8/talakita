@@ -16,6 +16,7 @@ function apply(local: LocalData, plan: ReturnType<typeof planImport>): LocalData
     products: upsert(local.products, plan.products.toPut),
     orders: upsert(local.orders, plan.orders.toPut),
     orderItems: upsert(local.orderItems, plan.orderItems.toPut),
+    dayCloses: upsert(local.dayCloses, plan.dayCloses.toPut),
   };
 }
 
@@ -89,7 +90,7 @@ describe('two-phone merge scenarios (§5.6)', () => {
       unitPriceCentavos: netCentavos,
       lineTotalCentavos: netCentavos,
     });
-    return { products: menu, orders: [order], orderItems: [item] };
+    return { products: menu, orders: [order], orderItems: [item], dayCloses: [] };
   }
 
   it('B → A: totals combine; second import of the same file changes nothing', () => {
@@ -135,13 +136,13 @@ describe('two-phone merge scenarios (§5.6)', () => {
 
   it('backup → restore into an empty phone gives identical data', () => {
     const original = phoneWithOrder('o-1', 'dev-a', 12_000);
-    const empty: LocalData = { products: [], orders: [], orderItems: [] };
+    const empty: LocalData = { products: [], orders: [], orderItems: [], dayCloses: [] };
     const { phone } = importInto(empty, exportFrom(original, 'A'));
     expect(phone).toEqual(original);
   });
 
   it('menu sharing: newer product edits from the menu phone win', () => {
-    const a: LocalData = { products: menu, orders: [], orderItems: [] };
+    const a: LocalData = { products: menu, orders: [], orderItems: [], dayCloses: [] };
     const renamed = { ...menu[0]!, name: 'Pancit Canton', priceCentavos: 13_000, updatedAt: '2026-04-11T00:00:00.000Z' };
     const menuFile = JSON.stringify(
       buildBackup({ deviceId: 'main', staffName: 'Main', products: [renamed, menu[1]!] }, '2026-04-11T00:00:00Z', 'menu'),
@@ -157,6 +158,7 @@ describe('importSummaryText', () => {
     orders: { toPut: [], added: o[0], updated: o[1], skipped: o[2], rejected },
     products: { toPut: [], added: p[0], updated: p[1], skipped: 0, rejected: 0 },
     orderItems: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
+    dayCloses: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
   });
 
   it('pluralises and only mentions products when they changed', () => {
@@ -175,14 +177,14 @@ describe('append-only during merge', () => {
   it('a newer copy that edits amounts is rejected, not applied', () => {
     const o = makeOrder({ id: 'o1' });
     const tampered = { ...o, netCentavos: 1, updatedAt: '2026-05-01T00:00:00.000Z' };
-    const p = planImport({ products: [], orders: [o], orderItems: [] }, { ...emptyBackup(), orders: [tampered] });
+    const p = planImport({ products: [], orders: [o], orderItems: [], dayCloses: [] }, { ...emptyBackup(), orders: [tampered] });
     expect(p.orders).toMatchObject({ rejected: 1, updated: 0, toPut: [] });
   });
 
   it('a newer copy of an item that edits it is rejected', () => {
     const it1 = makeItem({ id: 'i1' });
     const changed = { ...it1, qty: 5, updatedAt: '2026-05-01T00:00:00.000Z' };
-    const p = planImport({ products: [], orders: [], orderItems: [it1] }, { ...emptyBackup(), orderItems: [changed] });
+    const p = planImport({ products: [], orders: [], orderItems: [it1], dayCloses: [] }, { ...emptyBackup(), orderItems: [changed] });
     expect(p.orderItems).toMatchObject({ rejected: 1 });
   });
 });

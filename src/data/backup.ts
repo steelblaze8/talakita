@@ -33,7 +33,7 @@ async function source(db: TalaKitaDB, deps: Deps) {
 
 /** Everything on this phone, including Senior/PWD details. */
 export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Promise<BackupFile> {
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.settings, db.meta], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.settings, db.meta], async () => {
     const { settings, deviceId, staffName } = await source(db, deps);
     return buildBackup(
       {
@@ -42,6 +42,7 @@ export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Pro
         products: await db.products.toArray(),
         orders: await db.orders.toArray(),
         orderItems: await db.orderItems.toArray(),
+        dayCloses: await db.dayCloses.toArray(),
         ...(settings ? { settings } : {}),
       },
       deps.now(),
@@ -82,18 +83,20 @@ export async function importFile(db: TalaKitaDB, text: string, deps: Deps = syst
 }
 
 async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Promise<ImportResult> {
-  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.meta], async () => {
+  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.meta], async () => {
     const p = planImport(
       {
         products: await db.products.toArray(),
         orders: await db.orders.toArray(),
         orderItems: await db.orderItems.toArray(),
+        dayCloses: await db.dayCloses.toArray(),
       },
       backup,
     );
     await db.products.bulkPut(p.products.toPut);
     await db.orders.bulkPut(p.orders.toPut);
     await db.orderItems.bulkPut(p.orderItems.toPut);
+    await db.dayCloses.bulkPut(p.dayCloses.toPut);
     await setMeta(db, META_KEYS.lastImportAt, deps.now());
     return p;
   });
@@ -115,7 +118,7 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
   const restored = backup.settings;
   // One transaction: either the data and the settings both land, or neither
   // does (no restored-but-not-set-up phone if the settings write fails).
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.meta, db.settings], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.meta, db.settings], async () => {
     const result = await applyImport(db, backup, deps);
     if (await getSettings(db)) return result;
     const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
