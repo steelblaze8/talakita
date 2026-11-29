@@ -507,3 +507,37 @@ Branch `spike/dexie-cloud`.
 **Manual checklist:** `docs/E9_manual_test.md` (HANDOFF_E9 §9.2 steps 1–8, joining steps and extra checks), for the owner's two-phone run.
 
 **Allowed origins now:** `http://localhost:5173` and this run's tunnel address. Remove the latter when done (`npx dexie-cloud whitelist -D <url>`).
+
+## D53 — E9 sync spike, M6: report and recommendation (HANDOFF_E9 §8, §10)
+Report: `docs/E9_spike_report.md`. **Recommendation: GO, conditionally.** Keep Dexie Cloud for a small opt-in beta; no move to Supabase. The conditions are:
+- the owner's real-phone run;
+- three questions to Dexie support (shared login, deleting a store, automating evaluation → production seats);
+- staff screens without menu editing;
+- invite-only sign-up;
+- no "delete store" button;
+- a stable HTTPS address;
+- keep the file backup.
+
+**Answers to §8** are in the report. Summary:
+1. **UUID keys:** our UUIDs work as they are.
+2. **Local-only tables:** `unsyncedTables`; Senior/PWD details were proven absent live (request capture, change log, server export).
+3. **Owner-only menu:** yes, via member permissions; the live service undid a staff price change.
+4. **Offline for days:** documented as months; real-phone check pending.
+5. **Export:** yes, `npx dexie-cloud export`.
+6. **Shared login:** the terms are silent; ask support.
+7. **Limits:** none hit. Pro €0.12 per user per month (€3 per 25 seats). New users are *evaluation* users and stop syncing after 30 active days unless upgraded to production seats.
+8. **iPhone:** WebKit E2E passes; periodic background sync is Chromium-only; Safari storage eviction for sites not on the Home Screen; real iPhone pending.
+
+**Pricing re-checked 2026-11-29** (dexie.org/pricing); this replaces the "inconsistent page" note in D47.
+- **Free:** 3 production seats, 10 connections, 50 syncs per 5 minutes per user, 25 MB object and 75 MB blob storage.
+- **Pro:** €3/month per 25 seats, 1 GB object storage per 25 seats.
+- **On-prem:** €3,495 / €7,995 one-time.
+- **Cancelling:** data stays exportable for 30 days.
+
+Seats are counted per database (all stores together), one per signed-in email whatever its role; demo and evaluation users don't take seats.
+
+**Cost** (1 owner + 2 staff per store):
+- 1 store: free at first;
+- 10 stores: €6/month;
+- 50 stores: €18/month;
+- with a shared login per store (if allowed): about a third of that.
