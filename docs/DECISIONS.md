@@ -428,3 +428,49 @@ The owner approved allowing `http://localhost:5173` (`npx dexie-cloud whitelist`
 - a second phone: invite email, accept, staff permissions refused server-side;
 - sign-out on a real device;
 - long-offline behaviour.
+
+## D51 — E9 sync spike, M4: syncing into the store, sign-out keeps data, status and coverage (HANDOFF_E9 §6–7, §9.2)
+Branch `spike/dexie-cloud`.
+
+**New records go into the store.** Live, a sale recorded after "Create store" landed in the owner's private realm, where other phones never see it: Dexie Cloud files any record without a `realmId` there. The adapter now hooks the synced tables:
+- **creating:** the current store's `realmId` (owners: every table; staff: only the tables they may add to, so a staff phone's custom product stays private instead of being refused by the server);
+- **updating:** a whole-object `put()` without `realmId` (backup import, settings save) keeps the one the record had.
+
+Checked live: a new sale got the store's realm, so the hook runs before Dexie Cloud's own realm setter.
+
+**Claiming.** After sign-in, when the store is found, and after each finished sync, this phone's records that are still outside the store move in: those made signed out, or before joining. Owners claim everything; staff only their own sales, their items, day closes and phone-sync row. Checked live: the sale misfiled earlier moved into the store by itself.
+
+**Sign-out keeps everything (HANDOFF_E9 §6.1).** Dexie Cloud's `logout()` clears every table (D49).
+- `keepLocalData` snapshots all tables and, only if the logout really cleared them, puts everything back and notes `signedOutAt`. A refused sign-out (unsent changes) writes nothing, because old copies must never undo newer changes.
+- Before the next sign-in, `dropSignedOutCopies` removes the store copies kept at sign-out; they come back from the cloud. Otherwise the sign-in upload, which resends every local record the server doesn't know as a whole object (`listSyncifiedChanges`), could overwrite newer edits from other phones (e.g. un-void a sale). It keeps what was made or changed while signed out.
+- A logout that signs out and then fails its follow-up pull (offline) counts as signed out.
+
+**Status chip (HANDOFF_E9 §7).** Shown at the top of every screen while signed in:
+- "Synced · 2 min ago" (or just "Synced" while connected live);
+- "Syncing…";
+- "Offline · 5 sales waiting to sync";
+- "Sync error · tap for details".
+
+Tapping it opens a sheet with status, waiting count, store, account, Sync now and a link to Cloud sync settings. The waiting count is `pendingCount`: this phone's sales changed since its last finished sync. A fetch that fails while online reads "Can't reach the sync server… this web address may not be allowed", the live whitelisting case from D50.
+
+**Coverage line in Reports.** Under each period's summary while in a store: "All phones synced", or one line per phone behind ("Ben's phone last synced yesterday 6:12 PM") plus "These totals may be missing their latest sales" (`syncCoverage`, D47). A phone that never synced to the store isn't listed (known limit).
+
+**[Claude Code: choose] Backup reminder when signed in:** "Cloud sync is on. A file backup is still recommended monthly." The interval is 30 days (`BACKUP_REMINDER_DAYS_SYNCED`) instead of 7, because the sales are also in the cloud.
+
+**FakeAdapter now syncs data**, for the E2E suite:
+- `FakeCloud` keeps each store's records (newer `updatedAt` wins) and refuses staff writes to the menu or settings, or edits of saved orders beyond void and print.
+- It logs every push, so tests can check what left the phone.
+- It is clock-independent: it remembers each record's last sent or received version, so a wrong phone clock can't hide changes.
+- In E2E the cloud lives in the test process and every phone reaches it through `exposeFunction` (`fake-bridge.ts`), so two browser contexts share a store. The adapter polls every second while signed in.
+
+**Tests added:**
+- **unit:** two phones through the FakeCloud with real databases: menu and sales to the second phone, both offline then identical totals, void and price edit travel, staff menu edit refused, no duplicates after re-sign-in, no Senior/PWD data in any push. Also the adapter hooks and claiming.
+- **E2E:**
+  - second phone gets the menu and the sales;
+  - "Recorded on Ana's phone" in the log there;
+  - names never pushed;
+  - staff sale and void reach the owner;
+  - "All phones synced";
+  - chip offline → "1 sale waiting to sync" → synced, with the sale saved offline.
+
+**Gates:** lint, typecheck, 849 unit tests (`src/sync` branches 92%), 166 E2E on Pixel 7 and iPhone 14 (2 expected iPhone skips).

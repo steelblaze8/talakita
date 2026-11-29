@@ -48,6 +48,11 @@ export class CloudSync {
     this.signOutNote = this.root.getByRole('group', { name: 'Sign out?' });
   }
 
+  /** "Join <store>" on an invitation. */
+  joinButton(storeName: string): Locator {
+    return this.root.getByRole('button', { name: `Join ${storeName}` });
+  }
+
   member(email: string): Locator {
     return this.members.getByRole('listitem').filter({ hasText: email });
   }

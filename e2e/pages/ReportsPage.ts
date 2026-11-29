@@ -22,8 +22,11 @@ export class ReportsPage {
   readonly closeDayLink: Locator;
   readonly dayCloseStatus: Locator;
   readonly combinedClose: Locator;
+  /** "All phones synced" / "Phone B last synced …" (cloud sync only). */
+  readonly syncCoverage: Locator;
 
   constructor(page: Page) {
+    this.syncCoverage = page.getByTestId('sync-coverage');
     this.page = page;
     this.nav = new BottomNav(page);
     this.summary = page.getByRole('region', { name: /Today|Q\d \d{4}/ }).first();

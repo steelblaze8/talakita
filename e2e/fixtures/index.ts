@@ -5,7 +5,8 @@
  * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
  *                 withOrders(n), seedApp({...}), manilaClock(date),
  *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
- *                 fakeSync() (Cloud sync screens without a server)
+ *                 fakeSync(phone?) (Cloud sync screens without a server; every phone
+ *                 of a test shares one fakeCloud, so two phones can sync)
  * Options:        test.use({ appSettings: aSettings({...}) }); other menus: seedApp({ menu: [...] })
  *                 (not a menu option: Playwright reads an array passed to test.use as [value, options])
  *
@@ -24,7 +25,8 @@ import type { SlipPage } from '../pages/SlipPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
 import { seedDatabase } from '../utils/idb.ts';
-import { FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
+import { FakeCloud } from '../../src/sync/fake.ts';
+import { FAKE_CLOUD_BINDING, FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
 
 export const TAGS = ['@smoke', '@regression'] as const;
 
@@ -95,7 +97,10 @@ interface Fixtures {
   /** seedPhone with this test's defaults, for phoneA/phoneB. */
   seedOn: (phone: App, spec?: SeedSpec) => Promise<OrderPage>;
   /** Cloud sync screens backed by the in-memory FakeAdapter (code '123456'). Call before anything loads the app. */
-  fakeSync: () => Promise<void>;
+  /** The test's pretend cloud, shared by every phone that called fakeSync. */
+  fakeCloud: FakeCloud;
+  /** Cloud sync backed by fakeCloud (code '123456') on `phone` (default: this test's page). Call before anything loads the app. */
+  fakeSync: (phone?: App) => Promise<void>;
   _requireTag: void;
 }
 
@@ -141,11 +146,20 @@ export const test = base.extend<Options & Fixtures>({
     });
   },
 
-  fakeSync: async ({ page }, use) => {
-    await use(async () => {
-      await page.addInitScript((flag) => {
+  fakeCloud: async ({}, use) => {
+    await use(new FakeCloud());
+  },
+  fakeSync: async ({ page, fakeCloud }, use) => {
+    await use(async (phone) => {
+      const target = phone?.page ?? page;
+      await target.addInitScript((flag) => {
         (globalThis as Record<string, unknown>)[flag] = true;
       }, FAKE_SYNC_FLAG);
+      await target.exposeFunction(FAKE_CLOUD_BINDING, (method: string, args: unknown[]) => {
+        const fn = (fakeCloud as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
+        if (typeof fn !== 'function') throw new Error(`unknown fake cloud call ${method}`);
+        return fn.apply(fakeCloud, args);
+      });
     });
   },
 

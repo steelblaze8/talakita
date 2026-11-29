@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { BottomNav } from '../components/BottomNav.ts';
+import { SyncChip } from '../components/SyncChip.ts';
 import { Toast } from '../components/Toast.ts';
 import { AppShellPage } from './AppShellPage.ts';
 import { CheckoutPage } from './CheckoutPage.ts';
@@ -32,6 +33,7 @@ export class App {
   readonly dayClose: DayClosePage;
   readonly products: ProductsPage;
   readonly settings: SettingsPage;
+  readonly syncChip: SyncChip;
 
   constructor(page: Page, browserName: string) {
     this.page = page;
@@ -48,11 +50,17 @@ export class App {
     this.dayClose = new DayClosePage(page);
     this.products = new ProductsPage(page);
     this.settings = new SettingsPage(page);
+    this.syncChip = new SyncChip(page);
   }
 
   /** The editor of one product (open it with products.edit(name)). */
   editor(productName: string): ProductEditorPage {
     return new ProductEditorPage(this.page, productName);
+  }
+
+  /** Turns this phone's connection off or on (airplane mode). */
+  async setOnline(online: boolean): Promise<void> {
+    await this.page.context().setOffline(!online);
   }
 
   /** Order tab → tap each item → Checkout → Save; then New order unless `stayOnSlip`. */

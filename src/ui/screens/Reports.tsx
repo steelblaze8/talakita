@@ -30,6 +30,7 @@ import {
   type SeniorPwdLogRow,
   type Settings,
 } from '../../domain/index.ts';
+import { SyncCoverage } from '../components/SyncCoverage.tsx';
 import { formatManilaDate } from '../format.ts';
 import { ROUTES, href } from '../router.ts';
 
@@ -227,6 +228,7 @@ function PeriodReport({ range, title, quarter, settings }: { range: DayRange; ti
   return (
     <>
       <SummaryCard title={title} summary={summarizeSales(data.orders, range)} />
+      <SyncCoverage deviceId={settings.deviceId} dateKey={range.toKey} />
       {range.fromKey === range.toKey && !quarter && <CloseStatus date={range.fromKey} orders={data.orders} />}
       {byOption.length > 0 && <SalesByOption rows={byOption} />}
       {quarter && <TaxCard quarter={quarter} settings={settings} />}
