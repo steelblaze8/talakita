@@ -3,6 +3,7 @@
  * quoting, CRLF line endings, pesos with 2 decimals, Manila 'YYYY-MM-DD HH:mm'.
  */
 import { centavosToPlain } from './money.ts';
+import { optionsText } from './options.ts';
 import { ordersInRange, type SeniorPwdLogRow } from './reports.ts';
 import { manilaDateTime, type DayRange } from './time.ts';
 import type { Order, OrderItem } from './types.ts';
@@ -52,6 +53,8 @@ export const SALES_HEADER = [
   'date',
   'staff',
   'product',
+  /** HANDOFF_v2 §2.7: "Size: 700ml; Flavor: Okinawa; Add-ons: Pearls"; empty for simple items. */
+  'options',
   'unit_price',
   'qty',
   'line_total',
@@ -73,6 +76,7 @@ export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], 
         manilaDateTime(o.createdAt),
         o.staffName,
         it.productName,
+        optionsText(it.selectedOptions),
         centavosToPlain(it.unitPriceCentavos),
         it.qty,
         centavosToPlain(it.lineTotalCentavos),

@@ -201,6 +201,17 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - **Day closes merge newer-wins**, like products. A re-close is a new record with `supersedesId`, never an edit, so there's no append-only rule to add. Menu files never carry day closes.
 - `dayCloses` indexes: `businessDate` and `deviceId` (close screen and daily summary), plus `updatedAt`, matching the other tables.
 
+## D37 — Enhancement v2, M2: option rules (HANDOFF_v2 §2.1–2.4, §2.7)
+- **Where the rules live.** `src/domain/options.ts` holds pricing, validation, snapshot, display name, defaults, quick-add, price range and editor cleanup. The cart gets `addConfiguredToCart` and `repeatLast`; with no option groups, `addConfiguredToCart` behaves exactly like `addProductToCart` (tested).
+- **Merge key** = productId + product name + unit price + sorted option ids, plus discount type (the spec's key, with name and price added as before, so a menu edit in the middle of a sale starts a new line). Option lines never merge with the simple version of the same product.
+- **Required choose-several groups** (the spec only defines required choose-one) need at least one option. Optional ones allow zero or more.
+- **Repeat last** remembers the entry most recently added to (`Cart.lastKey`), even when the add merged into an older line. It always adds one *unmarked* unit, because a repeat is for the next customer, not the same senior. If the last line was removed, it falls back to the cart's last line.
+- **Slip/checkout naming [Claude Code: choose].** The slip line name is `displayName` ("Milktea – Okinawa, 700ml, Pearls"), with no separate options list, because the display name already carries them and the 32-column slip wraps long names. The checkout UI (M3) shows the product name with the options underneath in smaller text, which reads better on a narrow screen.
+- **Price edit clears "Check price"** (E5 §3.3) inside `editProduct`, so every edit path gets it. Setting the same price again does not clear it; the seller uses "Price is correct" for that.
+- **Option group order.** In the editor's list, order is authoritative: `cleanOptionGroups` renumbers `sortOrder` 0, 1, 2… and the editor builds its list from `sortedGroups`.
+- **Sales by option** groups by the *snapshot* names, so an option renamed later shows under the name it was sold as. A line counts under each of its options, so Size rows and Flavor rows each add up to the same cups and are not meant to be summed together. The UI will say so.
+- **Sales CSV**: new `options` column right after `product` ("Size: 700ml; Flavor: Okinawa"), empty for simple items. `product` stays the bare product name.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

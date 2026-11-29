@@ -9,7 +9,7 @@
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
 import { SCHEMA_VERSION } from './schema.ts';
-import type { Beneficiary, DiscountType, Order, OrderItem } from './types.ts';
+import type { Beneficiary, DiscountType, Order, OrderItem, SelectedOption } from './types.ts';
 
 export class OrderError extends Error {
   override name = 'OrderError';
@@ -22,6 +22,10 @@ export interface CartLine {
   unitPriceCentavos: number;
   qty: number;
   discountType: DiscountType;
+  /** Options chosen (schema v3). unitPriceCentavos already includes their deltas. */
+  selectedOptions?: SelectedOption[];
+  /** Defaults to productName. */
+  displayName?: string;
 }
 
 export interface PricedLine extends CartLine {
@@ -147,8 +151,8 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
       lineNo,
       discountType: l.discountType,
       discountCentavos: l.discountCentavos,
-      selectedOptions: [],
-      displayName: l.productName.trim(),
+      selectedOptions: (l.selectedOptions ?? []).map((s) => ({ ...s })),
+      displayName: l.displayName?.trim() || l.productName.trim(),
       createdAt: ctx.now,
       updatedAt: ctx.now,
     }),

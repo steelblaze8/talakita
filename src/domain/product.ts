@@ -3,6 +3,7 @@
  * hidden, so old orders keep their snapshots.
  */
 import { assertCentavos } from './money.ts';
+import { cleanOptionGroups } from './options.ts';
 import type { Product } from './types.ts';
 
 export class ProductError extends Error {
@@ -17,6 +18,11 @@ export interface ProductInput {
   name: string;
   priceCentavos: number;
   category?: string;
+  /** Validated with cleanOptionGroups. Default [] (simple product). */
+  optionGroups?: Product['optionGroups'];
+  /** True for products saved from a starter template with an unconfirmed price (E5). */
+  needsPriceReview?: boolean;
+  templateKey?: string;
 }
 
 function cleanName(name: string): string {
@@ -54,17 +60,25 @@ export function createProduct(
     category: cleanCategory(input.category),
     sortOrder: ctx.sortOrder,
     active: true,
-    optionGroups: [],
-    needsPriceReview: false,
+    optionGroups: cleanOptionGroups(input.optionGroups ?? []),
+    needsPriceReview: input.needsPriceReview ?? false,
+    ...(input.templateKey ? { templateKey: input.templateKey } : {}),
     createdAt: ctx.now,
     updatedAt: ctx.now,
   };
 }
 
-export type ProductPatch = Partial<Pick<Product, 'name' | 'priceCentavos' | 'category' | 'active' | 'sortOrder'>>;
+export type ProductPatch = Partial<
+  Pick<Product, 'name' | 'priceCentavos' | 'category' | 'active' | 'sortOrder' | 'optionGroups' | 'needsPriceReview'>
+>;
 
-/** Returns the edited product, or the same object when nothing changed. */
+/**
+ * Returns the edited product, or the same object when nothing changed.
+ * Editing the price also confirms it (clears needsPriceReview, HANDOFF_v2 §3.3).
+ * Option groups are validated with cleanOptionGroups (throws OptionError).
+ */
 export function editProduct(product: Product, patch: ProductPatch, now: string): Product {
+  const priceEdited = patch.priceCentavos !== undefined && cleanPrice(patch.priceCentavos) !== product.priceCentavos;
   const next: Product = {
     ...product,
     ...(patch.name !== undefined ? { name: cleanName(patch.name) } : {}),
@@ -72,8 +86,13 @@ export function editProduct(product: Product, patch: ProductPatch, now: string):
     ...(patch.category !== undefined ? { category: cleanCategory(patch.category) } : {}),
     ...(patch.active !== undefined ? { active: patch.active } : {}),
     ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
+    ...(patch.optionGroups !== undefined ? { optionGroups: cleanOptionGroups(patch.optionGroups) } : {}),
+    ...(patch.needsPriceReview !== undefined ? { needsPriceReview: patch.needsPriceReview } : {}),
+    ...(priceEdited ? { needsPriceReview: false } : {}),
   };
-  const changed = (Object.keys(patch) as (keyof ProductPatch)[]).some((k) => next[k] !== product[k]);
+  const keys: (keyof Product)[] = ['name', 'priceCentavos', 'category', 'active', 'sortOrder', 'needsPriceReview'];
+  const changed =
+    keys.some((k) => next[k] !== product[k]) || JSON.stringify(next.optionGroups) !== JSON.stringify(product.optionGroups);
   return changed ? { ...next, updatedAt: now } : product;
 }
 

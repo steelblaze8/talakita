@@ -132,9 +132,9 @@ test.describe('exports and imports', () => {
     const text = sales.buffer.toString('utf8');
     expect(text.charCodeAt(0)).toBe(0xfeff);
     const lines = text.slice(1).trimEnd().split('\r\n');
-    expect(lines[0]).toBe('order_id,date,staff,product,unit_price,qty,line_total,discount_type,discount,voided,void_reason');
+    expect(lines[0]).toBe('order_id,date,staff,product,options,unit_price,qty,line_total,discount_type,discount,voided,void_reason');
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Ana's phone,Pancit,120\.00,2,240\.00,none,0\.00,no,$/);
+    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Ana's phone,Pancit,,120\.00,2,240\.00,none,0\.00,no,$/);
     await expect(csv.getByRole('status')).toContainText('(2 rows)');
 
     const orders = await captureFile(page, browserName, () => csv.getByRole('button', { name: 'Orders CSV' }).click());

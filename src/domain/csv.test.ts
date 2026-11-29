@@ -131,10 +131,10 @@ describe('export files', () => {
 
   it('sales: one row per item, order columns repeated, pesos with 2 decimals, Manila dates', () => {
     expect(body(salesCsv([o1, o2, outside], items, range))).toEqual([
-      ['order_id', 'date', 'staff', 'product', 'unit_price', 'qty', 'line_total', 'discount_type', 'discount', 'voided', 'void_reason'],
-      ['o2', '2026-04-10 07:00', "Ana's phone", 'Lomi', '10.03', '1', '10.03', 'none', '0.00', 'yes', 'Wrong, re-entered'],
-      ['o1', '2026-04-10 12:05', "Ana's phone", 'Pancit', '120.00', '1', '120.00', 'senior', '24.00', 'no', ''],
-      ['o1', '2026-04-10 12:05', "Ana's phone", 'Iced tea, large', '35.00', '2', '70.00', 'none', '0.00', 'no', ''],
+      ['order_id', 'date', 'staff', 'product', 'options', 'unit_price', 'qty', 'line_total', 'discount_type', 'discount', 'voided', 'void_reason'],
+      ['o2', '2026-04-10 07:00', "Ana's phone", 'Lomi', '', '10.03', '1', '10.03', 'none', '0.00', 'yes', 'Wrong, re-entered'],
+      ['o1', '2026-04-10 12:05', "Ana's phone", 'Pancit', '', '120.00', '1', '120.00', 'senior', '24.00', 'no', ''],
+      ['o1', '2026-04-10 12:05', "Ana's phone", 'Iced tea, large', '', '35.00', '2', '70.00', 'none', '0.00', 'no', ''],
     ]);
   });
 

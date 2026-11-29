@@ -60,7 +60,8 @@ export function buildSlip(order: Order, items: readonly OrderItem[], businessNam
     orderRef: orderRef(order.id),
     lines: items.map(
       (it): SlipLine => ({
-        name: it.productName,
+        // HANDOFF_v2 §2.5: "Milktea – Okinawa, 700ml, Pearls"; just the product name for simple items.
+        name: it.displayName || it.productName,
         qty: it.qty,
         unitPriceCentavos: it.unitPriceCentavos,
         lineTotalCentavos: it.lineTotalCentavos,

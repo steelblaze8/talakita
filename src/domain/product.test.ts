@@ -10,7 +10,8 @@ import {
   sortProducts,
 } from './product.ts';
 import { cleanSettings, defaultSettings, SettingsError } from './settings.ts';
-import { makeProduct } from './testing/fixtures.ts';
+import { OptionError } from './options.ts';
+import { makeMilktea, makeProduct } from './testing/fixtures.ts';
 
 const now = '2026-04-10T02:00:00.000Z';
 const later = '2026-04-10T03:00:00.000Z';
@@ -31,6 +32,22 @@ describe('createProduct', () => {
       updatedAt: now,
     });
     expect(createProduct({ name: 'Tea', priceCentavos: 0, category: ' Drinks ' }, ctx).category).toBe('Drinks');
+  });
+
+  it('accepts option groups, a template key and the price-review flag', () => {
+    const p = createProduct(
+      {
+        name: 'Milktea',
+        priceCentavos: 8900,
+        optionGroups: makeMilktea().optionGroups,
+        templateKey: 'milktea/milktea',
+        needsPriceReview: true,
+      },
+      ctx,
+    );
+    expect(p).toMatchObject({ templateKey: 'milktea/milktea', needsPriceReview: true });
+    expect(p.optionGroups).toHaveLength(3);
+    expect(createProduct({ name: 'X', priceCentavos: 1, templateKey: '' }, ctx)).not.toHaveProperty('templateKey');
   });
 
   it.each([
@@ -59,6 +76,29 @@ describe('editProduct', () => {
     const p = makeProduct({ name: 'Pancit' });
     expect(editProduct(p, { name: ' Pancit ' }, later)).toBe(p);
     expect(editProduct(p, {}, later)).toBe(p);
+    const m = editProduct(makeProduct(), { optionGroups: makeMilktea().optionGroups }, later);
+    expect(editProduct(m, { optionGroups: structuredClone(m.optionGroups) }, '2026-12-01T00:00:00.000Z')).toBe(m);
+  });
+
+  it('editing the price confirms it (clears the Check price flag); same price does not', () => {
+    const p = makeProduct({ priceCentavos: 8900, needsPriceReview: true });
+    expect(editProduct(p, { priceCentavos: 9500 }, later)).toMatchObject({ priceCentavos: 9500, needsPriceReview: false });
+    expect(editProduct(p, { priceCentavos: 8900 }, later)).toBe(p);
+    expect(editProduct(p, { needsPriceReview: false }, later)).toMatchObject({ needsPriceReview: false, updatedAt: later });
+    expect(editProduct(p, { name: 'Other' }, later).needsPriceReview).toBe(true);
+  });
+
+  it('replaces option groups after validating them', () => {
+    const p = makeProduct();
+    const groups = makeMilktea().optionGroups;
+    const e = editProduct(p, { optionGroups: groups }, later);
+    expect(e.optionGroups.map((g) => [g.name, g.sortOrder])).toEqual([
+      ['Size', 0],
+      ['Flavor', 1],
+      ['Add-ons', 2],
+    ]);
+    expect(e.updatedAt).toBe(later);
+    expect(() => editProduct(p, { optionGroups: [{ ...groups[0]!, name: ' ' }] }, later)).toThrow(OptionError);
   });
 
   it('validates edited fields', () => {

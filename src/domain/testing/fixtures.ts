@@ -43,6 +43,58 @@ export function makeItem(overrides: Partial<OrderItem> = {}): OrderItem {
   };
 }
 
+/**
+ * HANDOFF_v2 worked-example product: Milktea base ₱89.00; Flavor (required,
+ * no default), Size (required, 500ml default, 700ml +₱20), Add-ons
+ * (choose several: Pearls +₱10, Nata +₱10, hidden Pudding +₱15).
+ * Group sortOrder puts Flavor first even though it's listed second.
+ */
+export function makeMilktea(overrides: Partial<Product> = {}): Product {
+  return makeProduct({
+    id: 'p-milktea',
+    name: 'Milktea',
+    category: 'Milktea',
+    priceCentavos: 8900,
+    optionGroups: [
+      {
+        id: 'g-size',
+        name: 'Size',
+        required: true,
+        multi: false,
+        sortOrder: 1,
+        options: [
+          { id: 'o-500', name: '500ml', priceDeltaCentavos: 0, isDefault: true, active: true },
+          { id: 'o-700', name: '700ml', priceDeltaCentavos: 2000, active: true },
+        ],
+      },
+      {
+        id: 'g-flavor',
+        name: 'Flavor',
+        required: true,
+        multi: false,
+        sortOrder: 0,
+        options: [
+          { id: 'o-okinawa', name: 'Okinawa', priceDeltaCentavos: 0, active: true },
+          { id: 'o-winter', name: 'Wintermelon', priceDeltaCentavos: 0, active: true },
+        ],
+      },
+      {
+        id: 'g-add',
+        name: 'Add-ons',
+        required: false,
+        multi: true,
+        sortOrder: 2,
+        options: [
+          { id: 'o-pearls', name: 'Pearls', priceDeltaCentavos: 1000, active: true },
+          { id: 'o-nata', name: 'Nata', priceDeltaCentavos: 1000, active: true },
+          { id: 'o-pudding', name: 'Pudding', priceDeltaCentavos: 1500, active: false },
+        ],
+      },
+    ],
+    ...overrides,
+  });
+}
+
 /** A schema v3 day close whose numbers add up (expected = start + sales; variance = counted − expected). */
 export function makeDayClose(overrides: Partial<DayClose> = {}): DayClose {
   const startingCashCentavos = overrides.startingCashCentavos ?? 50_000;

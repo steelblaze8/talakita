@@ -115,8 +115,11 @@ export function listStaff(orders: readonly Pick<Order, 'deviceId' | 'staffName' 
 }
 
 /** "Pancit ×2, Iced tea ×1" for list rows. */
-export function itemsSummary(items: readonly Pick<OrderItem, 'productName' | 'qty'>[], max = 3): string {
-  const parts = items.slice(0, max).map((i) => `${i.productName} ×${i.qty}`);
+export function itemsSummary(
+  items: readonly (Pick<OrderItem, 'productName' | 'qty'> & { displayName?: string })[],
+  max = 3,
+): string {
+  const parts = items.slice(0, max).map((i) => `${i.displayName || i.productName} ×${i.qty}`);
   return items.length > max ? `${parts.join(', ')} +${items.length - max} more` : parts.join(', ');
 }
 
@@ -164,11 +167,46 @@ export function seniorPwdLog(
           types: [...types].sort(),
           names: o.beneficiaries.flatMap((b) => (b.name ? [b.name] : [])),
           idNumbers: o.beneficiaries.flatMap((b) => (b.idNumber ? [b.idNumber] : [])),
-          items: marked.map((it) => `${it.productName} ×${it.qty}`),
+          items: marked.map((it) => `${it.displayName || it.productName} ×${it.qty}`),
           discountedGrossCentavos,
           discountCentavos,
           netCentavos: discountedGrossCentavos - discountCentavos,
         },
       ];
     });
+}
+
+export interface OptionSalesRow {
+  groupName: string;
+  optionName: string;
+  /** Units sold with this option (sum of line quantities). */
+  qty: number;
+  /** Net of the lines that had this option (line total − Senior/PWD discount). */
+  netCentavos: number;
+}
+
+/**
+ * "Sales by option" (HANDOFF_v2 §2.7): per group → option, the quantity and
+ * net sales of the lines that included it. Voided orders excluded. Grouped by
+ * the snapshot names, so renamed options show under the name they were sold as.
+ * A line counts once under each of its options, so rows of different groups
+ * don't add up to total sales (Size and Flavor each cover the same cups).
+ * Sorted by group name, then net sales (highest first), then option name.
+ */
+export function salesByOption(orders: readonly Order[], items: readonly OrderItem[], range: DayRange): OptionSalesRow[] {
+  const live = new Set(ordersInRange(orders, range).filter((o) => !o.voided).map((o) => o.id));
+  const rows = new Map<string, OptionSalesRow>();
+  for (const it of items) {
+    if (!live.has(it.orderId)) continue;
+    const net = it.lineTotalCentavos - it.discountCentavos;
+    for (const s of it.selectedOptions) {
+      const key = JSON.stringify([s.groupName, s.optionName]);
+      const row = rows.get(key) ?? { groupName: s.groupName, optionName: s.optionName, qty: 0, netCentavos: 0 };
+      rows.set(key, { ...row, qty: row.qty + it.qty, netCentavos: sumCentavos([row.netCentavos, net]) });
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) =>
+      a.groupName.localeCompare(b.groupName) || b.netCentavos - a.netCentavos || a.optionName.localeCompare(b.optionName),
+  );
 }
