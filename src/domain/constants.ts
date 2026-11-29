@@ -21,6 +21,11 @@ export const PERCENTAGE_TAX_FILING_DAYS = 25;
 
 /** Show the backup reminder when the last backup is older than this. */
 export const BACKUP_REMINDER_DAYS = 7;
+/**
+ * With cloud sync on, the sales are also in the cloud, so the file backup is a
+ * second copy [Claude Code: choose, HANDOFF_E9 §7]: monthly (DECISIONS D51).
+ */
+export const BACKUP_REMINDER_DAYS_SYNCED = 30;
 
 /** Philippine time. No DST since 1978, so UTC+8 year-round. */
 export const MANILA_TIME_ZONE = 'Asia/Manila';

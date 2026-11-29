@@ -21,6 +21,8 @@ export interface SyncStatus {
   lastSyncedAt?: string;
   /** Present when phase is 'error'. Plain words for the detail sheet. */
   error?: string;
+  /** In sync and connected: changes arrive as they happen, so "last synced" is now. */
+  live?: boolean;
 }
 
 export interface SyncUser {

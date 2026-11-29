@@ -64,3 +64,12 @@ export function coverageText(c: Coverage, now: Date): string[] {
   if (c.complete) return ['All phones synced'];
   return c.behind.map((p) => `${p.staffName} last synced ${relativeManilaTime(p.lastSyncedAt, now)}`);
 }
+
+/** "just now", "2 min ago", "1 hr ago", then the Manila time ("yesterday 6:12 PM"). */
+export function syncedAgo(iso: string, now: Date): string {
+  const min = Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 180) return `${Math.floor(min / 60)} hr ago`;
+  return relativeManilaTime(iso, now);
+}

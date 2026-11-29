@@ -6,25 +6,42 @@
  */
 import {
   SYNCED_TABLES,
+  applySyncedRows,
   countLocal,
   getLastSyncedAt,
   getOrCreateDeviceId,
   hasCloud,
-  keepPhoneOnlyData,
+  dropSignedOutCopies,
+  keepLocalData,
   openDb,
   recordPhoneSync,
   setCurrentStore,
+  syncedChangesSince,
   type TalaKitaDB,
 } from '../../data/index.ts';
-import { FAKE_SYNC_FLAG } from '../../sync/flags.ts';
+import { FAKE_CLOUD_BINDING, FAKE_SYNC_FLAG } from '../../sync/flags.ts';
 import { createNoopAdapter } from '../../sync/noop.ts';
 import type { SyncAdapter } from '../../sync/types.ts';
 
 
 async function create(db: TalaKitaDB): Promise<SyncAdapter> {
   if ((globalThis as Record<string, unknown>)[FAKE_SYNC_FLAG] === true) {
-    const { FakeCloud, createFakeAdapter } = await import('../../sync/fake.ts');
-    return createFakeAdapter(new FakeCloud(), { countLocal: (whole) => countLocal(db, whole) });
+    const [{ FakeCloud, createFakeAdapter }, { bridgedFakeServer }] = await Promise.all([
+      import('../../sync/fake.ts'),
+      import('../../sync/fake-bridge.ts'),
+    ]);
+    const call = (globalThis as Record<string, unknown>)[FAKE_CLOUD_BINDING];
+    const server = typeof call === 'function' ? bridgedFakeServer(call as Parameters<typeof bridgedFakeServer>[0]) : new FakeCloud();
+    return createFakeAdapter(server, {
+      countLocal: (whole) => countLocal(db, whole),
+      pollMs: 1000,
+      local: {
+        changesSince: (since) => syncedChangesSince(db, since),
+        apply: (changes) => applySyncedRows(db, changes),
+        recordSync: (at) => recordPhoneSync(db, at),
+        lastSyncedAt: () => getLastSyncedAt(db),
+      },
+    });
   }
   if (import.meta.env.VITE_SYNC_ENABLED === 'true' && hasCloud(db)) {
     const { createDexieCloudAdapter } = await import('../../sync/dexie-cloud.ts');
@@ -36,7 +53,8 @@ async function create(db: TalaKitaDB): Promise<SyncAdapter> {
         deviceId: () => getOrCreateDeviceId(db),
         lastSyncedAt: () => getLastSyncedAt(db),
         recordSync: (at) => recordPhoneSync(db, at),
-        keepPhoneOnlyData: (action) => keepPhoneOnlyData(db, action),
+        keepLocalData: (action) => keepLocalData(db, action),
+        dropSignedOutCopies: () => dropSignedOutCopies(db),
         setCurrentStore: (id) => setCurrentStore(db, id),
         countLocal: (whole) => countLocal(db, whole),
       },

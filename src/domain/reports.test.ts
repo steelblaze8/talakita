@@ -179,5 +179,8 @@ describe('needsBackupReminder (§6.9)', () => {
     expect(needsBackupReminder('2026-04-03T10:00:00.000Z', now)).toBe(false); // exactly 7 days
     expect(needsBackupReminder('2026-04-03T09:59:59.000Z', now)).toBe(true);
     expect(needsBackupReminder('2026-04-09T10:00:00.000Z', now)).toBe(false);
+    // With cloud sync on: monthly.
+    expect(needsBackupReminder('2026-03-12T10:00:00.000Z', now, 30)).toBe(false);
+    expect(needsBackupReminder('2026-03-11T09:00:00.000Z', now, 30)).toBe(true);
   });
 });

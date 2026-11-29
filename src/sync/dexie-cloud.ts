@@ -91,7 +91,10 @@ export interface PhoneHooks {
   deviceId(): Promise<string>;
   lastSyncedAt(): Promise<string | undefined>;
   recordSync(at: string): Promise<unknown>;
-  keepPhoneOnlyData<T>(action: () => Promise<T>): Promise<T>;
+  /** Runs sign-out so that everything stays on the phone (Dexie Cloud's logout clears every table). */
+  keepLocalData<T>(action: () => Promise<T>): Promise<T>;
+  /** Before signing in again: drops the copies sign-out kept, so old versions aren't uploaded. */
+  dropSignedOutCopies(): Promise<number>;
   setCurrentStore(storeId: string | null): Promise<void>;
   countLocal(whole: boolean): Promise<Omit<UploadSummary, 'storeName'>>;
 }
@@ -153,12 +156,24 @@ function alertText(alerts: readonly CloudAlert[]): string | undefined {
   return a ? (messageFor(a.messageCode) ?? a.message) : undefined;
 }
 
+/**
+ * Plain words for a stopped sync. A fetch that fails while the phone is online is
+ * almost always this web address not being allowed on the database (seen live, D50).
+ */
+export function syncErrorText(error: Error | undefined): string {
+  if (!error) return 'Sync stopped. Try Sync now.';
+  if (/failed to fetch|load failed|networkerror/i.test(error.message)) {
+    return 'Can’t reach the sync server. If this keeps happening, this web address may not be allowed for cloud sync yet.';
+  }
+  return error.message;
+}
+
 // ── The adapter ─────────────────────────────────────────────────────────────
 
 export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapter {
   const { db, cloud, phone } = deps;
   const now = deps.now ?? (() => new Date().toISOString());
-  const isOnline = deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const isOnline = deps.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
 
   const signInStep = new Value<SignInStep>({ kind: 'idle' });
   const user = new Value<SyncUser | null>(null);
@@ -172,6 +187,8 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
   /** Set while signOut is waiting on logout(): a logout confirmation means unsynced changes. */
   let signingOut = false;
   let refusedSignOut = false;
+  /** The store new records go into (see the hooks below). */
+  let current: StoreRef | null = null;
 
   const requireOnline = () => {
     if (!isOnline()) throw new SyncError(OFFLINE);
@@ -186,6 +203,57 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
     if (!s || s.id !== storeId || s.role !== 'owner') throw new SyncError('Only the store owner can do this.');
   };
 
+  // New records go into the current store. Without this Dexie Cloud files them in the
+  // user's private realm, where the store's other phones never see them (seen live, D51).
+  // Staff only into the tables they may add to; a put that drops realmId keeps it.
+  const mayAdd = (table: string) => current?.role === 'owner' || (ROLE_PERMISSIONS.staff.add as string[]).includes(table);
+  for (const t of deps.syncedTables) {
+    db.table(t).hook('creating', (_key, obj: { realmId?: string }) => {
+      if (current && !obj.realmId && mayAdd(t)) obj.realmId = current.id;
+    });
+    db.table(t).hook('updating', (mods, _key, obj) => {
+      const before = (obj as { realmId?: string }).realmId;
+      if (before && 'realmId' in mods && mods.realmId === undefined) return { realmId: before };
+      return undefined;
+    });
+  }
+
+  /**
+   * Moves this phone's records that aren't in the store yet (made signed out, or
+   * before joining) into it. Owners bring everything; staff only their own sales,
+   * items, day closes and phone-sync row (the store's menu and settings win).
+   */
+  async function claimForStore(s: StoreRef, userId: string): Promise<void> {
+    const outside = (r: { realmId?: string }) => !r.realmId || r.realmId === userId || r.realmId === UNAUTHORIZED;
+    const keys = (t: string, pred: (r: Record<string, unknown>) => boolean) =>
+      db.table(t).filter((r: Record<string, unknown>) => outside(r) && pred(r)).primaryKeys() as Promise<string[]>;
+    if (s.role === 'owner') {
+      await moveIntoStore(s.id, (t) => keys(t, () => true));
+      return;
+    }
+    const deviceId = await phone.deviceId();
+    const ownOrders = new Set((await db.table('orders').where('deviceId').equals(deviceId).primaryKeys()) as string[]);
+    await moveIntoStore(s.id, (t) => {
+      if (t === 'orders') return keys(t, (r) => r.deviceId === deviceId);
+      if (t === 'orderItems') return keys(t, (r) => ownOrders.has(r.orderId as string));
+      if (t === 'dayCloses') return keys(t, (r) => r.deviceId === deviceId);
+      if (t === 'phoneSyncs') return keys(t, (r) => r.deviceId === deviceId);
+      return Promise.resolve([]);
+    });
+  }
+  let claiming: Promise<void> | undefined;
+  const claim = () => {
+    const s = current;
+    const u = user.get();
+    if (!s || !u || claiming) return claiming;
+    claiming = claimForStore(s, u.id)
+      .catch(() => {})
+      .finally(() => {
+        claiming = undefined;
+      });
+    return claiming;
+  };
+
   // Status: signed in or not, plus Dexie Cloud's sync state, plus our own last-synced time.
   const updateStatus = () => {
     if (!user.get()) return status.set({ phase: 'signed-out' });
@@ -193,9 +261,9 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
     const base = lastSyncedAt ? { lastSyncedAt } : {};
     if (s.phase === 'offline' || s.status === 'offline') return status.set({ ...base, phase: 'offline' });
     if (s.phase === 'error' || s.status === 'error') {
-      return status.set({ ...base, phase: 'error', error: s.error?.message ?? 'Sync stopped. Try Sync now.' });
+      return status.set({ ...base, phase: 'error', error: syncErrorText(s.error) });
     }
-    if (s.phase === 'in-sync') return status.set({ ...base, phase: 'synced' });
+    if (s.phase === 'in-sync') return status.set({ ...base, phase: 'synced', ...(s.status === 'connected' ? { live: true } : {}) });
     status.set({ ...base, phase: 'syncing' });
   };
 
@@ -215,6 +283,7 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
   let lastRecordedAt: string | undefined;
   cloud.events.syncComplete.subscribe(() => {
     if (!user.get()) return;
+    void claim(); // records made signed out reach the private realm first; move them on
     lastSyncedAt = now();
     if (!lastRecordedAt || Date.parse(lastSyncedAt) - Date.parse(lastRecordedAt) >= RECORD_SYNC_EVERY_MS) {
       lastRecordedAt = lastSyncedAt;
@@ -294,7 +363,7 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       let next: StoreRef | null = null;
       if (u) {
         const mine = realms
-          .filter((r) => r.realmId !== u.id)
+          .filter((r) => r.realmId !== u.id && r.realmId !== 'rlm-public')
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((r) => {
             if (r.owner === u.id) return { id: r.realmId, name: r.name, role: 'owner' as const };
@@ -309,7 +378,11 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       const cur = store.get();
       if (next?.id !== cur?.id || next?.name !== cur?.name || next?.role !== cur?.role) {
         store.set(next);
-        if (next) void phone.setCurrentStore(next.id);
+        current = next;
+        if (next) {
+          void phone.setCurrentStore(next.id);
+          void claim();
+        }
       }
     },
     error: () => {},
@@ -359,6 +432,7 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       }
       requireOnline();
       pendingEmail = e;
+      await phone.dropSignedOutCopies();
       const started = cloud.login({ email: e, grant_type: 'otp' });
       login = started;
       started.then(
@@ -404,20 +478,22 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       signingOut = true;
       refusedSignOut = false;
       try {
-        await phone.keepPhoneOnlyData(() => cloud.logout());
+        await phone.keepLocalData(() => cloud.logout());
       } catch (err) {
         if (refusedSignOut) {
           throw new SyncError(
             'Some changes on this phone haven’t reached the cloud yet. Connect to the internet, tap Sync now, then sign out.',
           );
         }
-        throw err;
+        // Logout signs out first and then pulls; offline, that pull fails after the sign-out happened.
+        if (user.get()) throw err;
       } finally {
         signingOut = false;
       }
       await phone.setCurrentStore(null);
       signInStep.set({ kind: 'idle' });
       store.set(null);
+      current = null;
     },
 
     async syncNow() {
@@ -442,6 +518,7 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       const realmId = (await db.table('realms').add({ name: storeName, represents: 'a TalaKita store' })) as string;
       // The whole phone goes into the new store: menu, sales, closes, settings.
       await moveIntoStore(realmId, (t) => db.table(t).toCollection().primaryKeys() as Promise<string[]>);
+      current = { id: realmId, name: storeName, role: 'owner' };
       await phone.setCurrentStore(realmId);
       void cloud.sync().catch(() => {});
       return { storeName, ...(await phone.countLocal(true)) };
@@ -483,15 +560,9 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
       // Pull the store (realm, membership, permissions) before writing into it.
       await cloud.sync({ wait: true, purpose: 'pull' });
       // Only this phone's own sales join the store; the store's menu replaces this phone's.
-      const deviceId = await phone.deviceId();
-      const orderIds = (await db.table('orders').where('deviceId').equals(deviceId).primaryKeys()) as string[];
-      await moveIntoStore(storeId, async (t) => {
-        if (t === 'orders') return orderIds;
-        if (t === 'orderItems') return (await db.table(t).where('orderId').anyOf(orderIds).primaryKeys()) as string[];
-        if (t === 'dayCloses') return (await db.table(t).where('deviceId').equals(deviceId).primaryKeys()) as string[];
-        if (t === 'phoneSyncs') return (await db.table(t).where(':id').equals(deviceId).primaryKeys()) as string[];
-        return [];
-      });
+      const joined: StoreRef = { id: storeId, name: invite.realm?.name ?? '', role: 'staff' };
+      current ??= joined;
+      await claimForStore(joined, me().id);
       await phone.setCurrentStore(storeId);
       void cloud.sync().catch(() => {});
       return { storeName: invite.realm?.name ?? '', ...(await phone.countLocal(false)) };

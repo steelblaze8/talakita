@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverageText, pendingCount, relativeManilaTime, syncCoverage, type PhoneSync } from './sync.ts';
+import { coverageText, pendingCount, relativeManilaTime, syncCoverage, syncedAgo, type PhoneSync } from './sync.ts';
 
 const order = (deviceId: string, updatedAt: string) => ({ deviceId, updatedAt });
 
@@ -65,5 +65,15 @@ describe('relativeManilaTime', () => {
     expect(relativeManilaTime('2026-11-28T16:05:00.000Z', now)).toBe('today 12:05 AM');
     expect(relativeManilaTime('2026-11-28T01:30:00.000Z', now)).toBe('yesterday 9:30 AM');
     expect(relativeManilaTime('2026-11-26T10:12:00.000Z', now)).toBe('Nov 26, 6:12 PM');
+  });
+});
+
+describe('syncedAgo (status chip)', () => {
+  const now = new Date('2026-11-29T10:00:00.000Z');
+  it('minutes, then hours, then the Manila time', () => {
+    expect(syncedAgo('2026-11-29T09:59:30.000Z', now)).toBe('just now');
+    expect(syncedAgo('2026-11-29T09:58:00.000Z', now)).toBe('2 min ago');
+    expect(syncedAgo('2026-11-29T08:30:00.000Z', now)).toBe('1 hr ago');
+    expect(syncedAgo('2026-11-28T10:12:00.000Z', now)).toBe('yesterday 6:12 PM');
   });
 });

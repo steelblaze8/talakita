@@ -22,6 +22,8 @@ export const META_KEYS = {
   storeId: 'storeId',
   /** Cloud sync: local copy of the store settings, kept when signing out clears the synced tables. */
   storeSettingsCopy: 'storeSettingsCopy',
+  /** Cloud sync: when sign-out put the store's data back on the phone (dropSignedOutCopies). */
+  signedOutAt: 'signedOutAt',
 } as const;
 export type MetaKey = (typeof META_KEYS)[keyof typeof META_KEYS];
 

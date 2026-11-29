@@ -2,7 +2,7 @@
  * What the sync adapter needs from this phone's data (HANDOFF_E9 §6). Kept
  * here so src/sync stays free of TalaKita's tables beyond their names.
  */
-import { DEVICE_KEY, LOCAL_ONLY_TABLES, type TalaKitaDB } from './db.ts';
+import { DEVICE_KEY, LOCAL_ONLY_TABLES, SYNCED_TABLES, systemDeps, type TalaKitaDB } from './db.ts';
 import { META_KEYS, getMeta, getOrCreateDeviceId, getStoreSettings, setMeta } from './settings.ts';
 
 export interface LocalCounts {
@@ -13,23 +13,24 @@ export interface LocalCounts {
 }
 
 /**
- * Runs `action` (signing out) and puts the phone-only tables back afterwards.
- * Dexie Cloud's logout clears every table, local-only ones included (DECISIONS D49),
- * which would lose Senior/PWD details and this phone's settings. A copy of the
- * store settings is kept too, so the app still knows its business name signed out.
+ * Runs `action` (signing out) so that everything stays on the phone (HANDOFF_E9 §6.1).
+ * Dexie Cloud's logout clears every table, local-only ones included (DECISIONS D49).
+ * When it did, the whole snapshot is put back and the time is noted, so that
+ * the next sign-in can drop those copies first (dropSignedOutCopies). Nothing is
+ * put back when the action didn't clear anything (e.g. sign-out was refused):
+ * rewriting old copies while still syncing could undo newer changes.
  */
-export async function keepPhoneOnlyData<T>(db: TalaKitaDB, action: () => Promise<T>): Promise<T> {
-  const tables = LOCAL_ONLY_TABLES.map((name) => db.table(name));
-  const saved = await db.transaction('r', [...tables, db.storeSettings], async () => {
+export async function keepLocalData<T>(db: TalaKitaDB, action: () => Promise<T>, now: () => string = systemDeps.now): Promise<T> {
+  const tables = [...LOCAL_ONLY_TABLES, ...SYNCED_TABLES].map((name) => db.table(name));
+  const saved = await db.transaction('r', tables, async () => {
     const store = await getStoreSettings(db);
     const snapshot = await Promise.all(
       tables.map(async (t) => ({ t, keys: await t.toCollection().primaryKeys(), rows: await t.toArray() })),
     );
-    return { store, snapshot };
+    return { store, snapshot, hadMeta: (await db.meta.count()) > 0 };
   });
-  try {
-    return await action();
-  } finally {
+  const restoreIfCleared = async () => {
+    if (!saved.hadMeta || (await db.meta.count()) > 0) return;
     await db.transaction('rw', tables, async () => {
       for (const { t, keys, rows } of saved.snapshot) {
         if (t.schema.primKey.keyPath) await t.bulkPut(rows);
@@ -40,8 +41,48 @@ export async function keepPhoneOnlyData<T>(db: TalaKitaDB, action: () => Promise
         const { id, businessName, taxRegime, taxBase, updatedAt } = saved.store;
         await setMeta(db, META_KEYS.storeSettingsCopy, JSON.stringify({ id, businessName, taxRegime, taxBase, updatedAt }));
       }
+      await setMeta(db, META_KEYS.signedOutAt, now());
     });
+  };
+  try {
+    const result = await action();
+    await restoreIfCleared();
+    return result;
+  } catch (err) {
+    await restoreIfCleared(); // e.g. logout cleared, then its follow-up pull failed offline
+    throw err;
   }
+}
+
+/** When a synced row last changed (phoneSyncs rows carry lastSyncedAt instead). */
+const changedAt = (row: { updatedAt?: unknown; lastSyncedAt?: unknown }): string => String(row.updatedAt ?? row.lastSyncedAt ?? '');
+
+/**
+ * Before signing in again: drops the store copies that sign-out put back, so
+ * the sign-in upload doesn't resend old versions over newer changes made on
+ * other phones (they come back from the cloud). Keeps what changed while signed
+ * out (new sales, voids), which the sign-in uploads. Returns how many were dropped.
+ */
+export async function dropSignedOutCopies(db: TalaKitaDB): Promise<number> {
+  const signedOutAt = await getMeta(db, META_KEYS.signedOutAt);
+  if (!signedOutAt) return 0;
+  const tables = SYNCED_TABLES.map((name) => db.table(name));
+  return db.transaction('rw', [...tables, db.meta], async () => {
+    let dropped = 0;
+    for (const t of tables) {
+      const stale = await t
+        .filter((row: { realmId?: string; updatedAt?: string; lastSyncedAt?: string }) => {
+          // Rows made while signed out have no store yet ("unauthorized"): keep them.
+          const fromCloud = Boolean(row.realmId) && row.realmId !== 'unauthorized';
+          return fromCloud && changedAt(row) <= signedOutAt;
+        })
+        .primaryKeys();
+      await t.bulkDelete(stale);
+      dropped += stale.length;
+    }
+    await db.meta.delete(META_KEYS.signedOutAt);
+    return dropped;
+  });
 }
 
 /** Remembers which store this phone belongs to (null after signing out). */
@@ -71,3 +112,38 @@ export async function getLastSyncedAt(db: TalaKitaDB): Promise<string | undefine
   return device ? (await db.phoneSyncs.get(device.deviceId))?.lastSyncedAt : undefined;
 }
 
+
+/** Synced-table rows by table name, as stored (orders without Senior/PWD details). */
+export type SyncedRows = Record<string, Record<string, unknown>[]>;
+
+/**
+ * Rows of the synced tables changed after `since` (every row when undefined).
+ * Used by the FakeAdapter, which syncs like a server would; Dexie Cloud tracks
+ * changes itself. Local-only tables are never read here.
+ */
+export async function syncedChangesSince(db: TalaKitaDB, since: string | undefined): Promise<SyncedRows> {
+  const out: SyncedRows = {};
+  await db.transaction('r', SYNCED_TABLES.map((t) => db.table(t)), async () => {
+    for (const name of SYNCED_TABLES) {
+      const rows = (await db.table(name).toArray()) as Record<string, unknown>[];
+      out[name] = since === undefined ? rows : rows.filter((r) => changedAt(r) > since);
+    }
+  });
+  return out;
+}
+
+/** Applies rows from the cloud with TalaKita's merge rule: the newer updatedAt wins. */
+export async function applySyncedRows(db: TalaKitaDB, changes: SyncedRows): Promise<void> {
+  const names = Object.keys(changes).filter((t) => (SYNCED_TABLES as readonly string[]).includes(t));
+  if (names.length === 0) return;
+  await db.transaction('rw', names.map((t) => db.table(t)), async () => {
+    for (const name of names) {
+      const t = db.table(name);
+      const rows = changes[name] ?? [];
+      const keyPath = t.schema.primKey.keyPath as string;
+      const have = await t.bulkGet(rows.map((r) => r[keyPath] as string));
+      const newer = rows.filter((r, i) => !have[i] || changedAt(r) > changedAt(have[i] as Record<string, unknown>));
+      if (newer.length > 0) await t.bulkPut(newer);
+    }
+  });
+}

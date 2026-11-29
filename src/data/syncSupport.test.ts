@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DB_NAME, DEVICE_KEY, LOCAL_ONLY_TABLES, SYNCED_TABLES, TalaKitaDB, cloudOptions, hasCloud } from './db.ts';
 import { getOrderWithItems, recordSale } from './orders.ts';
 import { META_KEYS, getMeta, getSettings, saveSettings, setMeta } from './settings.ts';
-import { countLocal, getCurrentStore, getLastSyncedAt, keepPhoneOnlyData, setCurrentStore } from './syncSupport.ts';
+import { countLocal, dropSignedOutCopies, getCurrentStore, getLastSyncedAt, keepLocalData, setCurrentStore } from './syncSupport.ts';
 import { recordPhoneSync } from './phoneSyncs.ts';
 import { SETUP, freshDb, onboardedDb, testDeps } from './testing/setup.ts';
 
@@ -70,46 +70,86 @@ describe('turning sync on and off on a phone that already has sales (real addon,
   });
 });
 
-describe('keepPhoneOnlyData (sign-out)', () => {
-  it('puts back settings, Senior/PWD details and meta after a logout clears everything', async () => {
+describe('keepLocalData (sign-out keeps everything, HANDOFF_E9 §6.1)', () => {
+  const at = () => '2026-11-29T12:00:00.000Z';
+
+  it('after a logout clears every table, all of it is back: sales, menu, settings, Senior/PWD details, meta', async () => {
     const deps = testDeps();
     const db = await onboardedDb(deps);
     const { order } = await recordSale(db, { lines: [pancit], beneficiaries: lola }, deps);
     await setMeta(db, META_KEYS.lastBackupAt, '2026-04-01T00:00:00.000Z');
 
-    await keepPhoneOnlyData(db, () => clearLikeLogout(db));
+    await keepLocalData(db, () => clearLikeLogout(db), at);
 
+    expect((await getOrderWithItems(db, order.id))?.order).toEqual(order);
     expect(await db.deviceSettings.get(DEVICE_KEY)).toMatchObject({ staffName: SETUP.staffName });
-    expect(await db.beneficiaries.get(order.id)).toEqual({ orderId: order.id, beneficiaries: lola });
+    expect(await getSettings(db)).toMatchObject({ businessName: SETUP.businessName, staffName: SETUP.staffName });
     expect(await getMeta(db, META_KEYS.lastBackupAt)).toBe('2026-04-01T00:00:00.000Z');
     expect(await getMeta(db, META_KEYS.deviceId)).toBe('id-1');
-    // The synced store data is gone from the phone (it is in the cloud)…
-    expect(await db.orders.count()).toBe(0);
-    expect(await db.storeSettings.count()).toBe(0);
-    // …but the app still knows the business, so it doesn't fall back to setup.
-    expect(await getSettings(db)).toMatchObject({ businessName: SETUP.businessName, staffName: SETUP.staffName });
-    expect(await getOrderWithItems(db, order.id)).toBeUndefined();
+    expect(await getMeta(db, META_KEYS.signedOutAt)).toBe(at());
   });
 
-  it('the kept copy of store settings has no cloud sharing fields; a failed action still restores', async () => {
+  it('a refused sign-out (nothing cleared) writes nothing back: old copies must not undo newer changes', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const { order } = await recordSale(db, { lines: [pancit] }, deps);
+    const writes: string[] = [];
+    db.orders.hook('creating', () => void writes.push('create'));
+    db.orders.hook('updating', () => void writes.push('update'));
+    await expect(
+      keepLocalData(db, async () => {
+        await db.orders.update(order.id, { printStatus: 'printed' }); // a newer change arriving meanwhile
+        throw new Error('User cancelled logout due to unsynced changes');
+      }, at),
+    ).rejects.toThrow('cancelled');
+    expect(writes).toEqual(['update']);
+    expect((await db.orders.get(order.id))?.printStatus).toBe('printed');
+    expect(await getMeta(db, META_KEYS.signedOutAt)).toBeUndefined();
+  });
+
+  it('cleared and then failed (offline pull after logout): still all back, and the error passes on', async () => {
     const deps = testDeps();
     const db = await onboardedDb(deps);
     await db.storeSettings.toCollection().modify({ realmId: 'rlm-1', owner: 'usr-1' } as never);
     await expect(
-      keepPhoneOnlyData(db, async () => {
+      keepLocalData(db, async () => {
         await clearLikeLogout(db);
         throw new Error('network');
-      }),
+      }, at),
     ).rejects.toThrow('network');
+    expect(await db.deviceSettings.count()).toBe(1);
     const copy = JSON.parse((await getMeta(db, META_KEYS.storeSettingsCopy))!) as object;
     expect(Object.keys(copy).sort()).toEqual(['businessName', 'id', 'taxBase', 'taxRegime', 'updatedAt']);
-    expect(await db.deviceSettings.count()).toBe(1);
   });
 
   it('before setup there is nothing to keep, and nothing breaks', async () => {
     const db = freshDb();
-    await expect(keepPhoneOnlyData(db, async () => 'ok')).resolves.toBe('ok');
+    await expect(keepLocalData(db, async () => 'ok')).resolves.toBe('ok');
     expect(await getMeta(db, META_KEYS.storeSettingsCopy)).toBeUndefined();
+  });
+});
+
+describe('dropSignedOutCopies (before the next sign-in)', () => {
+  it('drops the store copies kept at sign-out, keeps what was made or changed since, once', async () => {
+    const deps = testDeps('2026-11-29T10:00:00.000Z');
+    const db = await onboardedDb(deps);
+    const kept = await recordSale(db, { lines: [pancit], beneficiaries: lola }, deps);
+    const voided = await recordSale(db, { lines: [pancit] }, deps);
+    await db.orders.toCollection().modify({ realmId: 'rlm-store' } as never);
+    await db.orderItems.toCollection().modify({ realmId: 'rlm-store' } as never);
+    await setMeta(db, META_KEYS.signedOutAt, '2026-11-29T11:00:00.000Z');
+    // Signed out: one new sale (no store yet), one void of a kept copy.
+    const fresh = await recordSale(db, { lines: [pancit] }, testDeps('2026-11-29T11:30:00.000Z', 'new'));
+    await db.orders.update(fresh.order.id, { realmId: 'unauthorized' } as never);
+    await db.orders.update(voided.order.id, { voided: true, updatedAt: '2026-11-29T11:40:00.000Z' });
+
+    expect(await dropSignedOutCopies(db)).toBe(3); // kept's order + both stale item copies
+    expect(await db.orders.get(kept.order.id)).toBeUndefined(); // comes back from the cloud
+    expect(await db.orders.get(voided.order.id)).toMatchObject({ voided: true }); // uploaded on sign-in
+    expect(await db.orders.get(fresh.order.id)).toBeDefined();
+    expect(await db.beneficiaries.get(kept.order.id)).toBeDefined(); // local: never dropped
+    expect(await getMeta(db, META_KEYS.signedOutAt)).toBeUndefined();
+    expect(await dropSignedOutCopies(db)).toBe(0);
   });
 });
 

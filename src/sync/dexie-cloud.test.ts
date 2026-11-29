@@ -96,10 +96,11 @@ function setup(opts: { online?: boolean } = {}) {
     deviceId: vi.fn(async () => 'dev-a'),
     lastSyncedAt: vi.fn(async () => undefined as string | undefined),
     recordSync: vi.fn(async () => {}),
-    keepPhoneOnlyData: <T,>(action: () => Promise<T>) => {
+    keepLocalData: <T,>(action: () => Promise<T>) => {
       kept();
       return action();
     },
+    dropSignedOutCopies: vi.fn(async () => 0),
     setCurrentStore: vi.fn(async () => {}),
     countLocal: vi.fn(async (whole: boolean) => ({ products: whole ? 3 : 0, sales: 2, dayCloses: 1, detailsKeptOnPhone: 1 })),
   } satisfies PhoneHooks;
@@ -129,6 +130,8 @@ describe('DexieCloudAdapter: sign-in with TalaKita’s own screens', () => {
   it('email → code → signed in; the addon’s prompts become our steps', async () => {
     const t = setup();
     const signingIn = t.adapter.signIn(' Owner@Example.com ');
+    await settle();
+    expect(t.phone.dropSignedOutCopies).toHaveBeenCalled(); // before the sign-in upload
     expect(t.cloud.login).toHaveBeenCalledWith({ email: 'owner@example.com', grant_type: 'otp' });
     const otp = t.prompt('otp');
     await signingIn;
@@ -228,7 +231,7 @@ describe('DexieCloudAdapter: status', () => {
     t.cloud.syncState.next({ status: 'connected', phase: 'in-sync' });
     t.cloud.events.syncComplete.next();
     expect(t.phone.recordSync).toHaveBeenCalledWith('2026-11-29T10:00:00.000Z');
-    expect(t.adapter.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-29T10:00:00.000Z' });
+    expect(t.adapter.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-29T10:00:00.000Z', live: true });
     t.cloud.syncState.next({ status: 'offline', phase: 'offline' });
     expect(t.adapter.status.get()).toEqual({ phase: 'offline', lastSyncedAt: '2026-11-29T10:00:00.000Z' });
     t.cloud.syncState.next({ status: 'error', phase: 'error', error: new Error('Token expired') });
@@ -265,7 +268,7 @@ describe('DexieCloudAdapter: status', () => {
     t.signInAs('usr-1', 'a@b.co');
     t.cloud.syncState.next({ status: 'connected', phase: 'in-sync' });
     await settle();
-    expect(again.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-28T01:00:00.000Z' });
+    expect(again.status.get()).toEqual({ phase: 'synced', lastSyncedAt: '2026-11-28T01:00:00.000Z', live: true });
 
     t.setOnline(false);
     await t.adapter.syncNow();
@@ -443,6 +446,7 @@ describe('DexieCloudAdapter: edges', () => {
   it('after sign-in, cancel does nothing; signing out elsewhere resets the step', async () => {
     const t = setup();
     const signingIn = t.adapter.signIn('a@b.co');
+    await settle();
     t.signInAs('u', 'a@b.co');
     t.login.resolve();
     await signingIn;
@@ -489,5 +493,110 @@ describe('DexieCloudAdapter: edges', () => {
     await t.db.table('realms').update('r-z', { name: 'Zeta 2' });
     await settle();
     expect(t.adapter.store.get()).toBeNull();
+  });
+});
+
+describe('DexieCloudAdapter: new records go into the store (seen live: they went to the private realm)', () => {
+  async function inStore(role: 'owner' | 'staff') {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: role === 'owner' ? 'usr-me' : 'usr-boss' });
+    if (role === 'staff') {
+      await t.db.table('members').add({ realmId: 'rlm-store', email: 'me@example.com', accepted: new Date(), permissions: ROLE_PERMISSIONS.staff });
+    }
+    await settle();
+    expect(t.adapter.store.get()?.role).toBe(role);
+    return t;
+  }
+
+  it('owner: every new record gets the store; one that names a realm keeps it; a put never drops it', async () => {
+    const t = await inStore('owner');
+    await t.db.table('orders').add({ id: 'o-new', deviceId: 'dev-a' });
+    await t.db.table('products').add({ id: 'p-new' });
+    await t.db.table('products').add({ id: 'p-other', realmId: 'rlm-elsewhere' });
+    expect((await t.db.table('orders').get('o-new')).realmId).toBe('rlm-store');
+    expect((await t.db.table('products').get('p-new')).realmId).toBe('rlm-store');
+    expect((await t.db.table('products').get('p-other')).realmId).toBe('rlm-elsewhere');
+    // A whole-object put (backup import, settings save) without realmId keeps the store.
+    await t.db.table('products').put({ id: 'p-new', name: 'Renamed' });
+    expect(await t.db.table('products').get('p-new')).toEqual({ id: 'p-new', name: 'Renamed', realmId: 'rlm-store' });
+  });
+
+  it('staff: sales go into the store, but not menu items (staff may not add those to the store)', async () => {
+    const t = await inStore('staff');
+    await t.db.table('orders').add({ id: 'o-new', deviceId: 'dev-a' });
+    await t.db.table('products').add({ id: 'p-custom' });
+    expect((await t.db.table('orders').get('o-new')).realmId).toBe('rlm-store');
+    expect((await t.db.table('products').get('p-custom')).realmId).toBeUndefined();
+  });
+
+  it('signed out, records get no store', async () => {
+    const t = setup();
+    await t.db.table('orders').add({ id: 'o', deviceId: 'dev-a' });
+    expect((await t.db.table('orders').get('o')).realmId).toBeUndefined();
+  });
+});
+
+describe('DexieCloudAdapter: claiming the records of this phone for the store', () => {
+  it('owner: records made signed out (now in the private realm) move into the store when it is found, and after syncs', async () => {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    await t.db.table('orders').bulkAdd([
+      { id: 'o-private', deviceId: 'dev-a', realmId: 'usr-me' },
+      { id: 'o-unauth', deviceId: 'dev-a', realmId: 'unauthorized' },
+      { id: 'o-other-store', deviceId: 'dev-a', realmId: 'rlm-other' },
+    ]);
+    await t.db.table('products').add({ id: 'p-private', realmId: 'usr-me' });
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-me' });
+    await settle();
+    expect((await t.db.table('orders').get('o-private')).realmId).toBe('rlm-store');
+    expect((await t.db.table('orders').get('o-unauth')).realmId).toBe('rlm-store');
+    expect((await t.db.table('orders').get('o-other-store')).realmId).toBe('rlm-other');
+    expect((await t.db.table('products').get('p-private')).realmId).toBe('rlm-store');
+
+    // Later, after a sign-in upload moved a signed-out sale to the private realm:
+    await t.db.table('orders').put({ id: 'o-later', deviceId: 'dev-a', realmId: 'usr-me' });
+    t.cloud.events.syncComplete.next();
+    await settle();
+    expect((await t.db.table('orders').get('o-later')).realmId).toBe('rlm-store');
+  });
+
+  it('staff: only the own sales of this phone and their items; private records of another phone and the menu stay', async () => {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    await t.db.table('orders').bulkAdd([
+      { id: 'o-mine', deviceId: 'dev-a', realmId: 'usr-me' },
+      { id: 'o-theirs', deviceId: 'dev-b', realmId: 'usr-me' },
+    ]);
+    await t.db.table('orderItems').bulkAdd([
+      { id: 'i-mine', orderId: 'o-mine', realmId: 'usr-me' },
+      { id: 'i-theirs', orderId: 'o-theirs', realmId: 'usr-me' },
+    ]);
+    await t.db.table('dayCloses').add({ id: 'c-mine', deviceId: 'dev-a', realmId: 'usr-me' });
+    await t.db.table('phoneSyncs').add({ deviceId: 'dev-a', realmId: 'usr-me' });
+    await t.db.table('products').add({ id: 'p-mine', realmId: 'usr-me' });
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-boss' });
+    await t.db.table('members').add({ realmId: 'rlm-store', userId: 'usr-me', accepted: new Date(), permissions: ROLE_PERMISSIONS.staff });
+    await settle();
+    const realm = async (table: string, id: string) => (await t.db.table(table).get(id)).realmId;
+    expect(await realm('orders', 'o-mine')).toBe('rlm-store');
+    expect(await realm('orderItems', 'i-mine')).toBe('rlm-store');
+    expect(await realm('dayCloses', 'c-mine')).toBe('rlm-store');
+    expect(await realm('phoneSyncs', 'dev-a')).toBe('rlm-store');
+    expect(await realm('orders', 'o-theirs')).toBe('usr-me');
+    expect(await realm('orderItems', 'i-theirs')).toBe('usr-me');
+    expect(await realm('products', 'p-mine')).toBe('usr-me');
+  });
+
+  it('a sign-out that signed out but then failed (offline pull) counts as signed out', async () => {
+    const t = setup();
+    t.signInAs('u', 'a@b.co');
+    t.cloud.logout.mockImplementation(async () => {
+      t.cloud.currentUser.next({ userId: 'unauthorized' });
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(t.adapter.signOut()).resolves.toBeUndefined();
+    expect(t.adapter.user.get()).toBeNull();
+    expect(t.phone.setCurrentStore).toHaveBeenCalledWith(null);
   });
 });

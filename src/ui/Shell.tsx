@@ -2,6 +2,7 @@ import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
 import { AppSections } from './components/AppSection.tsx';
 import { CloudSyncSection } from './components/CloudSyncSection.tsx';
+import { SyncChip } from './components/SyncChip.tsx';
 import { DataSections } from './components/DataSection.tsx';
 import { ROUTES, href, parseLocation, useRoute, type Location, type Route } from './router.ts';
 import { Checkout } from './screens/Checkout.tsx';
@@ -61,6 +62,7 @@ export function Shell({ settings }: { settings: Settings }) {
   return (
     <CartProvider>
       <div className="shell">
+        <SyncChip deviceId={settings.deviceId} />
         <Screen location={location} settings={settings} />
         <nav className="bottom-nav" aria-label="Main">
           {NAV.map((n) => (
