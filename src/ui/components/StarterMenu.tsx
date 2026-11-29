@@ -95,8 +95,9 @@ export function TemplateReview(props: {
   return (
     <section className="stack" aria-label={`Review ${template.name}`}>
       <p className="muted small">
-        Untick what you don’t sell and fix prices. Prices are only examples: items you don’t change are marked
-        “Check price” until you confirm them.
+        {template.pricesConfirmed
+          ? 'These are your prices. Untick anything you don’t sell, or change a price.'
+          : 'Untick what you don’t sell and fix prices. Prices are only examples: items you don’t change are marked “Check price” until you confirm them.'}
       </p>
       {template.categories.map((category) => {
         const inCategory = rows.filter((r) => r.category === category);

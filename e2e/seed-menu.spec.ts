@@ -19,6 +19,8 @@ test('fresh install: the seller’s menu is preselected; using it saves 5 produc
   }
   await expect(seed(page).getByLabel('Price of Piña Colada')).toHaveValue('130.00');
   await expect(seed(page)).toContainText('Flavor: Plain, Flavored');
+  await expect(seed(page)).toContainText('These are your prices.');
+  await expect(seed(page)).not.toContainText('Check price');
   await expect(page.getByRole('button', { name: 'Start blank' })).toBeVisible();
   await expectNoBannedWords(page);
 
