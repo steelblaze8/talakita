@@ -3,6 +3,24 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.3.0] - 2026-11-29
+
+### Added
+- **Product options**: sizes, flavors and add-ons. Tap a drink to choose, long-press to add it with the usual options, or use **Repeat last** for the same order again. Prices add up automatically, and the Senior/PWD discount covers the whole line.
+- **Option editor** in Products, showing the resulting price range ("₱89.00 – ₱129.00"). Options can be hidden but never deleted, so past orders keep their names.
+- **Sales by option** in Reports, and an `options` column in the Sales CSV.
+- **Starter menus** during setup and in Products → **Add from template**: Milktea shop and Carinderia. Untick what you don't sell and fix prices. Items you don't change are marked **Check price** until you confirm them.
+- **Import from CSV** (name, category, price) with a preview showing bad rows, a choice for duplicates (Skip or Update price), and a sample file.
+- **Close day**: count the cash (total or bills and coins) against this phone's sales, see Over/Short/Balanced, and re-close if sales change afterwards. Each phone's close appears in the daily report, with an "All phones" line. Includes a reminder after 8 PM and a day-closes CSV.
+
+### Changed
+- Order slips, history and the Senior/PWD log show the full item name with options.
+- The Sales CSV has a new `options` column after `product`.
+- Backups now include day closes. Older backups still import and are upgraded automatically.
+
+### Note
+- All sales count as cash for the day close until payment types are added.
+
 ## [0.2.0] - 2026-11-29
 
 ### Fixed
