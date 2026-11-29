@@ -333,6 +333,30 @@ fieldset {
   font-weight: 600;
 }
 
+.brand-by {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.brand-tm {
+  font-size: 0.45em;
+  vertical-align: super;
+  font-weight: 600;
+}
+
+/* Settings → About (HANDOFF_v3 §3.2) */
+.about-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.about-wordmark {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--color-brand);
+}
+
 .onboarding {
   padding-bottom: calc(var(--space) * 2);
 }
@@ -890,6 +914,13 @@ fieldset {
   padding-left: 1rem;
   font-size: 0.9rem;
   color: var(--color-muted);
+}
+
+.slip-powered-by {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  padding-top: 0.5rem;
 }
 
 .slip-footer {

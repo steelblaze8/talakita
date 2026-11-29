@@ -3,6 +3,7 @@
  * renderers: the on-screen slip today, ESC/POS text and an image in Phase 2.
  * The footer is mandatory and is part of the model so no renderer can drop it.
  */
+import { POWERED_BY } from '../config/brand.ts';
 import { SLIP_FOOTER, SLIP_NAME } from '../copy.ts';
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { centavosToDisplay } from './money.ts';
@@ -37,6 +38,8 @@ export interface SlipModel {
   beneficiaries: Beneficiary[];
   voided: boolean;
   voidReason?: string;
+  /** "Powered by <app> · <developer>" from src/config/brand.ts (HANDOFF_v3 §3.2), shown just above the footer. */
+  poweredBy: string;
   footer: string;
 }
 
@@ -79,6 +82,7 @@ export function buildSlip(order: Order, items: readonly OrderItem[], businessNam
     beneficiaries: order.beneficiaries,
     voided: order.voided,
     ...(order.voidReason !== undefined ? { voidReason: order.voidReason } : {}),
+    poweredBy: POWERED_BY,
     footer: SLIP_FOOTER_TEXT,
   };
 }
@@ -143,6 +147,6 @@ export function slipToText(slip: SlipModel, width = 32): string {
     out.push(...leftRight('Cash', centavosToDisplay(slip.cashCentavos), width));
     out.push(...leftRight('Change', centavosToDisplay(slip.changeCentavos), width));
   }
-  out.push(rule, ...wrap(slip.footer, width));
+  out.push(rule, ...wrap(slip.poweredBy, width), ...wrap(slip.footer, width));
   return out.join('\n');
 }

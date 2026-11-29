@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
+import { BRAND } from './src/config/brand.ts';
+import { CATEGORY_LABEL } from './src/copy.ts';
 
 /**
  * GitHub Pages serves project sites from /<repo>/ (user sites and custom
@@ -46,22 +48,46 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Brand meta tags and <title> from src/config/brand.ts (HANDOFF_v3 §3.1), so
+ * index.html never hard-codes the app or developer name. Runs in dev too.
+ */
+function brandMeta(): Plugin {
+  return {
+    name: 'talakita-brand-meta',
+    transformIndexHtml: (html) => ({
+      html: html.replace('<title></title>', `<title>${BRAND.appName}</title>`),
+      tags: [
+        { tag: 'meta', attrs: { name: 'description', content: BRAND.appTagline }, injectTo: 'head' },
+        { tag: 'meta', attrs: { name: 'author', content: BRAND.developerName }, injectTo: 'head' },
+        { tag: 'meta', attrs: { name: 'application-name', content: BRAND.appName }, injectTo: 'head' },
+        { tag: 'meta', attrs: { name: 'apple-mobile-web-app-title', content: BRAND.appName }, injectTo: 'head' },
+      ],
+    }),
+  };
+}
+
+/** Manila date of this build (shown in Settings → About). */
+const buildDate = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+
 export default defineConfig({
   base,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_DATE__: JSON.stringify(buildDate),
   },
   plugins: [
     react(),
     contentSecurityPolicy(),
+    brandMeta(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false, // registered by UpdatePrompt via virtual:pwa-register/react
       includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'TalaKita: Sales Tracker',
-        short_name: 'TalaKita',
-        description: 'Your digital listahan. Sales Tracker for small food sellers.',
+        name: `${BRAND.appName}: ${CATEGORY_LABEL}`,
+        short_name: BRAND.appName,
+        description: BRAND.appTagline,
         lang: 'en',
         start_url: base,
         scope: base,

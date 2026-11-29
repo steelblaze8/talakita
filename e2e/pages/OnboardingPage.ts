@@ -17,6 +17,8 @@ export class OnboardingPage {
   readonly page: Page;
   readonly brandHeading: Locator;
   readonly categoryLabel: Locator;
+  /** "by <developer>" under the app name. */
+  readonly byline: Locator;
   readonly stepTitle: Locator;
   readonly businessName: Locator;
   readonly staffName: Locator;
@@ -37,6 +39,7 @@ export class OnboardingPage {
     this.page = page;
     this.brandHeading = page.getByRole('heading', { name: 'TalaKita' });
     this.categoryLabel = page.getByText('Sales Tracker');
+    this.byline = page.getByText(/^by /);
     this.stepTitle = page.getByRole('heading', { level: 2 });
     this.businessName = page.getByLabel('Business name');
     this.staffName = page.getByLabel('Staff / phone name');

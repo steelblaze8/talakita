@@ -4,11 +4,9 @@
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { addProduct, getDb, getOrCreateDeviceId, restoreFromFile, saveSettings, useProducts } from '../../data/index.ts';
+import { BRAND } from '../../config/brand.ts';
 import { FilePickButton } from '../components/FilePickButton.tsx';
-import {
-  CATEGORY_LABEL,
-  TAGLINE,
-} from '../../copy.ts';
+import { Wordmark } from '../components/Wordmark.tsx';
 import {
   MAX_BUSINESS_NAME,
   MAX_STAFF_NAME,
@@ -40,11 +38,10 @@ function Brand() {
   return (
     <div className="brand">
       <h1 className="brand-name">
-        Tala<span className="brand-kita">Kita</span>
+        <Wordmark />
       </h1>
-      <p className="brand-sub">
-        {CATEGORY_LABEL} · {TAGLINE}
-      </p>
+      <p className="brand-by">by {BRAND.developerName}</p>
+      <p className="brand-sub">{BRAND.appTagline}</p>
     </div>
   );
 }

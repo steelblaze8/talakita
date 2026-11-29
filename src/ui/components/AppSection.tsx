@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { requestPersistentStorage } from '../pwa/install.ts';
 import { checkForUpdate, updateCheckText } from '../pwa/update.ts';
+import { AboutSection } from './AboutSection.tsx';
 import { InstallHelp } from './InstallHelp.tsx';
 
 type Persisted = 'yes' | 'no' | 'unsupported' | 'checking';
@@ -65,6 +66,7 @@ export function AppSections() {
         <h2 className="section-title">App</h2>
         <Version />
       </section>
+      <AboutSection />
     </>
   );
 }

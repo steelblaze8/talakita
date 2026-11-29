@@ -9,6 +9,40 @@ export interface SettingsChange {
   business?: string;
 }
 
+/** Settings → About (HANDOFF_v3 §3.2). */
+export class AboutSection {
+  readonly root: Locator;
+  readonly wordmark: Locator;
+  readonly version: Locator;
+  readonly buildDate: Locator;
+  readonly copyright: Locator;
+  readonly contactLinks: Locator;
+  readonly emailLink: Locator;
+  readonly websiteLink: Locator;
+  readonly facebookLink: Locator;
+  readonly privacyNote: Locator;
+  readonly positioningNote: Locator;
+
+  constructor(page: Page) {
+    this.root = page.getByRole('region', { name: 'About' });
+    this.wordmark = this.root.getByTestId('about-wordmark');
+    this.version = this.root.getByTestId('about-version');
+    this.buildDate = this.root.getByTestId('about-build-date');
+    this.copyright = this.root.getByTestId('copyright');
+    this.contactLinks = this.root.getByRole('list', { name: 'Contact' }).getByRole('link');
+    this.emailLink = this.root.getByRole('link', { name: /@/ });
+    this.websiteLink = this.root.getByRole('listitem').filter({ hasText: /^Website:/ }).getByRole('link');
+    this.facebookLink = this.root.getByRole('listitem').filter({ hasText: /^Facebook:/ }).getByRole('link');
+    this.privacyNote = this.root.getByRole('note', { name: 'Privacy' });
+    this.positioningNote = this.root.getByRole('note', { name: /^What .+ is$/ });
+  }
+
+  /** Text anywhere in the section, e.g. "Made by …". */
+  text(value: string): Locator {
+    return this.root.getByText(value);
+  }
+}
+
 /** Settings tab: business + tax, backup, restore/merge, CSV exports, app version, install. */
 export class SettingsPage {
   readonly page: Page;
@@ -35,6 +69,7 @@ export class SettingsPage {
   readonly updateStatus: Locator;
   readonly install: Locator;
   readonly storageState: Locator;
+  readonly about: AboutSection;
 
   constructor(page: Page) {
     this.page = page;
@@ -60,6 +95,7 @@ export class SettingsPage {
     this.updateStatus = page.getByRole('region', { name: 'App version' }).getByRole('status');
     this.install = page.getByRole('region', { name: 'Install' });
     this.storageState = page.getByTestId('storage-state');
+    this.about = new AboutSection(page);
   }
 
   /** A tax radio, e.g. /8% option/ or /^Net/. */

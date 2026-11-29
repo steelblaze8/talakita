@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { POWERED_BY } from '../config/brand.ts';
 import { SLIP_FOOTER } from '../copy.ts';
 import { voidOrder, createOrder } from './order.ts';
 import { buildSlip, discountLabel, orderRef, slipToText } from './slip.ts';
@@ -40,6 +41,7 @@ describe('buildSlip', () => {
       cashCentavos: 20_000,
       changeCentavos: 3400,
       voided: false,
+      poweredBy: POWERED_BY,
       footer: SLIP_FOOTER,
     });
     expect(slip.lines).toEqual([
@@ -64,7 +66,9 @@ describe('buildSlip', () => {
 describe('slipToText (58 mm, Phase 2 hook)', () => {
   it('fits 32 columns and ends with the footer', () => {
     const { order, items } = caseA(20_000);
-    const text = slipToText(buildSlip(order, items, "Aling Nena's Carinderia sa Kanto ng Mabini"));
+    // A fixed attribution line keeps this snapshot free of the developer's name (tests/brand-guard.test.ts).
+    const slip = { ...buildSlip(order, items, "Aling Nena's Carinderia sa Kanto ng Mabini"), poweredBy: 'Powered by App · Dev' };
+    const text = slipToText(slip);
     const lines = text.split('\n');
     expect(lines.every((l) => l.length <= 32)).toBe(true);
     expect(text).toContain('AMOUNT DUE');
@@ -89,6 +93,7 @@ describe('slipToText (58 mm, Phase 2 hook)', () => {
       Cash                     ₱200.00
       Change                    ₱34.00
       --------------------------------
+      Powered by App · Dev
       This is not an official
       receipt/invoice."
     `);

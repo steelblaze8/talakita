@@ -32,6 +32,11 @@ export class AppShellPage {
     return href;
   }
 
+  /** A <meta name=...> tag's content, e.g. meta('author'). */
+  async meta(name: 'description' | 'author' | 'application-name' | 'apple-mobile-web-app-title'): Promise<string | null> {
+    return this.page.locator(`meta[name="${name}"]`).getAttribute('content');
+  }
+
   async contentSecurityPolicy(): Promise<string | null> {
     return this.cspMeta.getAttribute('content');
   }

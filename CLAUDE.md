@@ -17,6 +17,10 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - The shareable summary is an "Order slip"; it always shows `SLIP_FOOTER` ("This is not an official receipt/invoice.").
 - UI copy constants live in `src/copy.ts`; `tests/copy-rules.test.ts` scans `src/` for banned words.
 
+## Branding (HANDOFF_v3 §3)
+- App name, tagline, developer, © holder/start year and contact live only in `src/config/brand.ts` (`BRAND`). The manifest and `index.html` meta/title are generated from it in `vite.config.ts`. Never write the developer name or contact email anywhere else in `src/`, `public/`, `index.html` or `vite.config.ts`; `tests/brand-guard.test.ts` fails if you do. E2E specs import `BRAND` for expected text.
+- ™ only on the About and first-run wordmark; never ®.
+
 ## E2E tests (HANDOFF_v3 §1, applies to every E2E test)
 - Layout: `e2e/pages/` (one class per screen) · `e2e/components/` (shared UI) · `e2e/fixtures/` (`test.extend`) · `e2e/data/` (builders) · `e2e/utils/` (IndexedDB seed, files, Manila dates, devices) · `e2e/specs/<feature>/*.spec.ts`.
 - Locators live only in page/component objects, as `readonly` `Locator` properties or small locator methods (`productTile(name)`). Specs never call `page.locator()`, `getBy*()` or `$()`.

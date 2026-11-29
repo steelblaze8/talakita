@@ -3,10 +3,16 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-29
+
+### Added
+- **Settings → About**: who makes TalaKita, the version and build date, the © line, a contact email, how your data is kept (on this phone; Senior/PWD details never leave it; backups are files you control), and a reminder that TalaKita is a Sales Tracker, not an official receipt/invoice system.
+- Order slips now say who made the app in small print, just above "This is not an official receipt/invoice."
+- The first setup screen shows who made the app, under the TalaKita name.
 
 ### Changed
 - **Repeat last is now a − / + stepper** for the item you added last, showing its name and quantity (`[ − ] Pancit ×2 [ + ]`). **+** adds one more of exactly that item (same options, same Senior/PWD marking); **−** takes one off. Taking off the last one removes the item, shows **Undo** for about 5 seconds, and moves the stepper to the item added before it.
+- The tagline is now "Sales Tracker for small food sellers. I-tala ang kita." on the setup screen and when installing the app.
 
 ## [0.3.1] - 2026-11-29
 
