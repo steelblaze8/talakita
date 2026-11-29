@@ -524,21 +524,61 @@ fieldset {
   padding-bottom: calc(var(--nav-height) + 10rem + env(safe-area-inset-bottom));
 }
 
-.repeat-last {
-  display: flex;
+/* Repeat-last stepper (HANDOFF_v3 E6): [ − ] name ×qty [ + ], 48px targets. */
+.last-stepper {
+  display: grid;
+  grid-template-columns: var(--tap-min) minmax(0, 1fr) var(--tap-min);
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
   max-width: 38rem;
   margin: 0 auto 0.5rem;
-  min-height: var(--tap-min);
-  justify-content: center;
-  overflow: hidden;
 }
 
-.repeat-last-name {
+.last-stepper-button {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0;
+  font-size: 1.4rem;
+}
+
+.last-stepper-line {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.last-stepper-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.last-stepper-qty {
+  flex: none;
+}
+
+.undo-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  color: var(--color-surface);
+  background: var(--color-text);
+  border-radius: 0.5rem;
+}
+
+.undo-toast-button {
+  min-height: var(--tap-min);
+  color: inherit;
+  background: none;
+  border-color: currentColor;
 }
 
 /* ---------- Product options (HANDOFF_v2 §2.5) ---------- */

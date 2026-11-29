@@ -3,6 +3,11 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Repeat last is now a − / + stepper** for the item you added last, showing its name and quantity (`[ − ] Pancit ×2 [ + ]`). **+** adds one more of exactly that item (same options, same Senior/PWD marking); **−** takes one off. Taking off the last one removes the item, shows **Undo** for about 5 seconds, and moves the stepper to the item added before it.
+
 ## [0.3.1] - 2026-11-29
 
 ### Added

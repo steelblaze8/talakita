@@ -3,17 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_CART,
   addConfiguredToCart,
-  addCustomItem,
   addProductToCart,
   cartLines,
   cartTotals,
   entryName,
   isCart,
-  lastAddedEntry,
   markEntry,
-  repeatLast,
   setProductQty,
-  setQty,
   type Cart,
 } from './cart.ts';
 import { CSV_BOM, salesCsv } from './csv.ts';
@@ -56,7 +52,7 @@ describe('adding products with options', () => {
         optionIds: ['o-700', 'o-okinawa', 'o-pearls'],
       },
     ]);
-    expect(c.lastKey).toBe('k1');
+    expect(c.recent).toEqual(['k1']);
   });
 
   it('same options merge (qty increments); different options make separate lines', () => {
@@ -66,7 +62,7 @@ describe('adding products with options', () => {
     // Same choice listed in a different group order still merges.
     c = addConfiguredToCart(c, milktea, { 'g-size': ['o-700'], 'g-flavor': ['o-okinawa'] }, 2, k);
     expect(rows(c)).toEqual(['Milktea – Okinawa, 700ml×3:none:10900', 'Milktea – Wintermelon, 500ml×1:none:8900']);
-    expect(c.lastKey).toBe('k1');
+    expect(c.recent).toEqual(['k2', 'k1']); // the merge moved k1 back to the top
   });
 
   it('an option line never merges with the simple version of a product', () => {
@@ -100,45 +96,6 @@ describe('adding products with options', () => {
     const c = addConfiguredToCart(EMPTY_CART, milktea, okinawa700, 2, k);
     const next = setProductQty(c, milktea, 5, k);
     expect(rows(next)).toEqual(['Milktea – Okinawa, 700ml×2:none:10900', 'Milktea×5:none:8900']);
-  });
-});
-
-describe('Repeat last', () => {
-  it('adds one more of the most recently added line, even after merging', () => {
-    const k = keys();
-    let c = addConfiguredToCart(EMPTY_CART, milktea, okinawa700, 1, k);
-    c = addProductToCart(c, pancit, 1, k);
-    c = addConfiguredToCart(c, milktea, okinawa700, 1, k); // merges into k1 → last = k1
-    expect(lastAddedEntry(c)?.key).toBe('k1');
-    c = repeatLast(c, k);
-    expect(rows(c)).toEqual(['Milktea – Okinawa, 700ml×3:none:10900', 'Pancit×1:none:12000']);
-  });
-
-  it('repeats a marked line as an unmarked unit', () => {
-    const k = keys();
-    let c = addConfiguredToCart(EMPTY_CART, milktea, okinawa700, 1, k);
-    c = markEntry(c, 'k1', 'senior', k);
-    c = { ...c, lastKey: 'k1' };
-    c = repeatLast(c, k);
-    expect(rows(c)).toEqual(['Milktea – Okinawa, 700ml×1:senior:10900', 'Milktea – Okinawa, 700ml×1:none:10900']);
-  });
-
-  it('repeats custom items too, and falls back to the last entry', () => {
-    const k = keys();
-    let c = addCustomItem(EMPTY_CART, { name: 'Extra rice', priceCentavos: 1500, qty: 1 }, k);
-    c = repeatLast({ entries: c.entries }, k);
-    expect(rows(c)).toEqual(['Extra rice×2:none:1500']);
-  });
-
-  it('does nothing on an empty cart; removing the last line forgets it', () => {
-    expect(repeatLast(EMPTY_CART, keys())).toBe(EMPTY_CART);
-    expect(lastAddedEntry(EMPTY_CART)).toBeUndefined();
-    const k = keys();
-    let c = addProductToCart(EMPTY_CART, pancit, 1, k);
-    c = addConfiguredToCart(c, milktea, okinawa700, 1, k);
-    c = setQty(c, 'k2', 0);
-    expect(c.lastKey).toBeUndefined();
-    expect(lastAddedEntry(c)?.key).toBe('k1');
   });
 });
 

@@ -7,7 +7,9 @@ import {
   EMPTY_CART,
   addConfiguredToCart,
   addCustomItem,
-  repeatLast,
+  decreaseLast,
+  increaseLast,
+  undoRemoval,
   type OptionSelection,
   addProductToCart,
   isCart,
@@ -19,12 +21,15 @@ import {
   type CustomItemInput,
   type DiscountType,
   type Product,
+  type RemovedLine,
 } from '../../domain/index.ts';
 
 export interface CartState {
   cart: Cart;
   beneficiaries: Beneficiary[];
   cashInput: string;
+  /** The line the stepper's − just removed, while its Undo toast shows (HANDOFF_v3 E6). Not stored. */
+  undo?: RemovedLine;
 }
 
 export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '' };
@@ -32,7 +37,10 @@ export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cas
 export type CartAction =
   | { type: 'add'; product: Product; qty?: number }
   | { type: 'addConfigured'; product: Product; selection: OptionSelection; qty: number }
-  | { type: 'repeatLast' }
+  | { type: 'increaseLast' }
+  | { type: 'decreaseLast' }
+  | { type: 'undoRemoval' }
+  | { type: 'dismissUndo' }
   | { type: 'setProductQty'; product: Product; qty: number }
   | { type: 'addCustom'; input: CustomItemInput }
   | { type: 'setQty'; key: string; qty: number }
@@ -54,8 +62,22 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       } catch {
         return state;
       }
-    case 'repeatLast':
-      return { ...state, cart: repeatLast(state.cart, newKey) };
+    case 'increaseLast':
+      return { ...state, cart: increaseLast(state.cart) };
+    case 'decreaseLast': {
+      const { cart, removed } = decreaseLast(state.cart);
+      const { undo: _undo, ...rest } = state;
+      return removed ? { ...rest, cart, undo: removed } : { ...rest, cart };
+    }
+    case 'undoRemoval': {
+      if (!state.undo) return state;
+      const { undo, ...rest } = state;
+      return { ...rest, cart: undoRemoval(state.cart, undo) };
+    }
+    case 'dismissUndo': {
+      const { undo: _undo, ...rest } = state;
+      return rest;
+    }
     case 'setProductQty':
       return { ...state, cart: setProductQty(state.cart, action.product, action.qty, newKey) };
     case 'addCustom':
@@ -96,7 +118,8 @@ export function saveCartState(state: CartState): void {
     if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput) {
       sessionStorage.removeItem(STORAGE_KEY);
     } else {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const { undo: _undo, ...kept } = state;
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
     }
   } catch {
     // Storage full or unavailable: the cart still works in memory.

@@ -2,7 +2,7 @@
  * Order screen (HANDOFF §6.2). Typical sale: tap item(s) → tap the total bar
  * → tap Save on checkout. Tap = +1, long-press = set quantity.
  */
-import { useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { addProduct, getDb, useDayCloses, useProducts } from '../../data/index.ts';
 import {
   MAX_CATEGORY_NAME,
@@ -11,15 +11,17 @@ import {
   cartUnits,
   centavosToDisplay,
   closeReminderDue,
-  entryName,
   hasOptions,
   lastAddedEntry,
   listCategories,
   parsePesos,
   priceRange,
   quickAddSelection,
+  stepperName,
   unmarkedQtyOf,
+  type CartEntry,
   type Product,
+  type RemovedLine,
   type Settings,
 } from '../../domain/index.ts';
 import { useCart } from '../cart/store.ts';
@@ -155,6 +157,48 @@ function CloseReminder({ deviceId }: { deviceId: string }) {
   );
 }
 
+/**
+ * HANDOFF_v3 E6: `[ − ] Milktea – Okinawa, 700ml ×2 [ + ]` for the most
+ * recently added line. + adds one more of exactly that line; − takes one off,
+ * and at ×1 removes it (with Undo) and moves to the previous line.
+ */
+function RepeatLastStepper({ entry }: { entry: CartEntry }) {
+  const { dispatch } = useCart();
+  const name = stepperName(entry);
+  return (
+    <div className="last-stepper" role="group" aria-label="Last added">
+      <button type="button" className="secondary last-stepper-button" aria-label={`Decrease quantity of ${name}`}
+        onClick={() => dispatch({ type: 'decreaseLast' })}>
+        −
+      </button>
+      <span className="last-stepper-line" data-testid="last-line">
+        <span className="last-stepper-name">{name}</span> <span className="last-stepper-qty">×{entry.qty}</span>
+      </span>
+      <button type="button" className="secondary last-stepper-button" aria-label={`Increase quantity of ${name}`}
+        onClick={() => dispatch({ type: 'increaseLast' })}>
+        +
+      </button>
+    </div>
+  );
+}
+
+const UNDO_MS = 5000;
+
+/** Shown for UNDO_MS after the stepper's − removes a line (the timer restarts for each removal). */
+function UndoToast({ removed }: { removed: RemovedLine }) {
+  const { dispatch } = useCart();
+  useEffect(() => {
+    const t = window.setTimeout(() => dispatch({ type: 'dismissUndo' }), UNDO_MS);
+    return () => window.clearTimeout(t);
+  }, [removed, dispatch]);
+  return (
+    <div className="undo-toast" role="status">
+      <span>Removed {stepperName(removed.entry)}.</span>
+      <button type="button" className="undo-toast-button" onClick={() => dispatch({ type: 'undoRemoval' })}>Undo</button>
+    </div>
+  );
+}
+
 const SWIPE_MIN_PX = 60;
 
 export function OrderScreen({ settings }: { settings: Settings }) {
@@ -229,12 +273,8 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
 
       <div className="cart-bar">
-        {last && (
-          <button type="button" className="secondary repeat-last" onClick={() => dispatch({ type: 'repeatLast' })}
-            aria-label={`Repeat last: add another ${entryName(last)}`}>
-            <span aria-hidden="true">↻</span> <span className="repeat-last-name">{entryName(last)}</span> +1
-          </button>
-        )}
+        {state.undo && <UndoToast removed={state.undo} />}
+        {last && <RepeatLastStepper entry={last} />}
         {units > 0 ? (
           <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.checkout)}>
             <span>{units} {units === 1 ? 'item' : 'items'} · <strong>{centavosToDisplay(cartGross(state.cart))}</strong></span>

@@ -47,10 +47,49 @@ describe('cartReducer', () => {
     const sel = { 'g-flavor': ['o-okinawa'], 'g-size': ['o-700'] };
     let s = cartReducer(EMPTY_STATE, { type: 'addConfigured', product: milktea, selection: sel, qty: 1 });
     expect(s.cart.entries).toMatchObject([{ displayName: 'Milktea – Okinawa, 700ml', unitPriceCentavos: 10_900 }]);
-    s = cartReducer(s, { type: 'repeatLast' });
+    s = cartReducer(s, { type: 'increaseLast' });
     expect(s.cart.entries[0]!.qty).toBe(2);
     const bad = cartReducer(s, { type: 'addConfigured', product: milktea, selection: {}, qty: 1 });
     expect(bad).toBe(s);
+  });
+
+  it('stepper −: decreases, removes at ×1 with an undo, and Undo restores it', () => {
+    let s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit, qty: 2 });
+    s = cartReducer(s, { type: 'decreaseLast' });
+    expect(s.cart.entries[0]!.qty).toBe(1);
+    expect(s.undo).toBeUndefined();
+
+    s = cartReducer(s, { type: 'decreaseLast' });
+    expect(s.cart.entries).toEqual([]);
+    expect(s.undo?.entry).toMatchObject({ productName: 'Pancit', qty: 1 });
+
+    s = cartReducer(s, { type: 'undoRemoval' });
+    expect(s.cart.entries).toMatchObject([{ productName: 'Pancit', qty: 1 }]);
+    expect(s.undo).toBeUndefined();
+    expect(cartReducer(s, { type: 'undoRemoval' })).toBe(s); // nothing to undo
+  });
+
+  it('dismissing the undo keeps the cart; a later − replaces the undo', () => {
+    let s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
+    s = cartReducer(s, { type: 'decreaseLast' });
+    const dismissed = cartReducer(s, { type: 'dismissUndo' });
+    expect(dismissed.undo).toBeUndefined();
+    expect(dismissed.cart).toBe(s.cart);
+
+    s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit, qty: 2 });
+    s = { ...s, undo: { entry: { ...s.cart.entries[0]!, key: 'old' }, index: 0 } };
+    s = cartReducer(s, { type: 'decreaseLast' }); // ×2 → ×1: no removal, so the old undo goes
+    expect(s.undo).toBeUndefined();
+  });
+
+  it('never stores the pending undo', () => {
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    let s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit, qty: 2 });
+    s = { ...s, undo: { entry: s.cart.entries[0]!, index: 0 } };
+    saveCartState(s);
+    expect(sessionStorage.getItem('talakita.cart')).not.toContain('undo');
+    expect(loadCartState().undo).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it('adds a custom item', () => {

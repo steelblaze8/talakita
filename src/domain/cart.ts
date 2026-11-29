@@ -29,8 +29,20 @@ export interface CartEntry extends CartLine {
 
 export interface Cart {
   entries: CartEntry[];
-  /** Entry most recently added to (for "Repeat last"). Not saved with the order. */
-  lastKey?: string;
+  /**
+   * Keys of entries in the order they were last added to, most recent last
+   * (HANDOFF_v3 E6: the Repeat-last stepper works on the top one). Adding
+   * moves a key to the top; removing an entry drops it; changing a quantity
+   * in checkout doesn't reorder. Not saved with the order.
+   */
+  recent?: string[];
+}
+
+/** A line the stepper's − removed, kept so Undo can put it back where it was. */
+export interface RemovedLine {
+  entry: CartEntry;
+  /** Its position in entries before it was removed. */
+  index: number;
 }
 
 export const EMPTY_CART: Cart = { entries: [] };
@@ -55,6 +67,11 @@ function sameItem(a: CartEntry, b: Omit<CartEntry, 'key'>): boolean {
   );
 }
 
+/** Moves key to the top of the recent stack. */
+function touch(cart: Cart, key: string): Cart {
+  return { ...cart, recent: [...(cart.recent ?? []).filter((k) => k !== key), key] };
+}
+
 function replace(cart: Cart, key: string, next: CartEntry[]): Cart {
   return { ...cart, entries: cart.entries.flatMap((e) => (e.key === key ? next : [e])) };
 }
@@ -63,9 +80,9 @@ function replace(cart: Cart, key: string, next: CartEntry[]): Cart {
 function addLine(cart: Cart, line: Omit<CartEntry, 'key'>, newKey: () => string): Cart {
   if (line.qty === 0) return cart;
   const existing = cart.entries.find((e) => e.discountType === 'none' && sameItem(e, line));
-  if (existing) return { ...setQty(cart, existing.key, existing.qty + line.qty), lastKey: existing.key };
+  if (existing) return touch(setQty(cart, existing.key, existing.qty + line.qty), existing.key);
   const key = newKey();
-  return { entries: [...cart.entries, { ...line, key }], lastKey: key };
+  return touch({ ...cart, entries: [...cart.entries, { ...line, key }] }, key);
 }
 
 /** Adds `qty` of a simple product to its unmarked entry (creating one if needed). */
@@ -116,23 +133,63 @@ export function addConfiguredToCart(
 }
 
 /**
- * "Repeat last": one more of the most recently added line (same product,
- * options and price), added unmarked. Unchanged when there's nothing to repeat.
+ * The line the Repeat-last stepper works on: the most recently added entry
+ * still in the cart, else the last entry (e.g. a cart restored without a
+ * stack). Undefined only when the cart is empty.
  */
-export function repeatLast(cart: Cart, newKey: () => string): Cart {
-  const last = cart.entries.find((e) => e.key === cart.lastKey) ?? cart.entries.at(-1);
-  if (!last) return cart;
-  const { key: _key, ...line } = last;
-  return addLine(cart, { ...line, qty: 1, discountType: 'none' }, newKey);
+export function lastAddedEntry(cart: Cart): CartEntry | undefined {
+  for (const key of [...(cart.recent ?? [])].reverse()) {
+    const entry = cart.entries.find((e) => e.key === key);
+    if (entry) return entry;
+  }
+  return cart.entries.at(-1);
 }
 
-/** What "Repeat last" would add (for its label), or undefined when the cart is empty. */
-export function lastAddedEntry(cart: Cart): CartEntry | undefined {
-  return cart.entries.find((e) => e.key === cart.lastKey) ?? cart.entries.at(-1);
+/**
+ * Stepper +: one more of the last line, exactly as it is (same product,
+ * options, price and discount type). Unchanged when the cart is empty.
+ */
+export function increaseLast(cart: Cart): Cart {
+  const last = lastAddedEntry(cart);
+  if (!last) return cart;
+  return touch(setQty(cart, last.key, last.qty + 1), last.key);
+}
+
+/**
+ * Stepper −: one fewer of the last line. At ×1 the line is removed (and drops
+ * off the stack, so the stepper moves to the previous line); emoved lets
+ * Undo restore it.
+ */
+export function decreaseLast(cart: Cart): { cart: Cart; removed?: RemovedLine } {
+  const last = lastAddedEntry(cart);
+  if (!last) return { cart };
+  if (last.qty > 1) return { cart: setQty(cart, last.key, last.qty - 1) };
+  const index = cart.entries.findIndex((e) => e.key === last.key);
+  return { cart: setQty(cart, last.key, 0), removed: { entry: last, index } };
+}
+
+/**
+ * Undo of a stepper removal: the line comes back with its quantity, at its old
+ * position, as the stepper's line again. If the same line was added again in
+ * the meantime, the quantities merge instead of making a duplicate.
+ */
+export function undoRemoval(cart: Cart, removed: RemovedLine): Cart {
+  const { entry } = removed;
+  const twin = cart.entries.find((e) => e.discountType === entry.discountType && sameItem(e, entry));
+  if (twin) return touch(setQty(cart, twin.key, twin.qty + entry.qty), twin.key);
+  const at = Math.min(Math.max(0, removed.index), cart.entries.length);
+  const entries = [...cart.entries.slice(0, at), entry, ...cart.entries.slice(at)];
+  return touch({ ...cart, entries }, entry.key);
 }
 
 /** The name to show for a cart line: displayName when options were chosen. */
 export const entryName = (e: Pick<CartLine, 'displayName' | 'productName'>): string => e.displayName || e.productName;
+
+const DISCOUNT_LABEL: Record<DiscountType, string> = { none: '', senior: ' (Senior)', pwd: ' (PWD)' };
+
+/** The stepper's name for a line: its display name, plus the discount when marked ("Pancit (Senior)"). */
+export const stepperName = (e: Pick<CartLine, 'displayName' | 'productName' | 'discountType'>): string =>
+  entryName(e) + DISCOUNT_LABEL[e.discountType];
 
 export interface CustomItemInput {
   name?: string;
@@ -151,15 +208,15 @@ export function addCustomItem(cart: Cart, input: CustomItemInput, newKey: () => 
     qty,
     discountType: 'none',
   };
-  return { entries: [...cart.entries, entry], lastKey: entry.key };
+  return touch({ ...cart, entries: [...cart.entries, entry] }, entry.key);
 }
 
 /** Sets an entry's quantity; 0 or less removes it. */
 export function setQty(cart: Cart, key: string, qty: number): Cart {
   const q = clampQty(qty);
   const entries = cart.entries.flatMap((e) => (e.key !== key ? [e] : q === 0 ? [] : [{ ...e, qty: q }]));
-  const lastKey = cart.lastKey !== undefined && entries.some((e) => e.key === cart.lastKey) ? cart.lastKey : undefined;
-  return lastKey !== undefined ? { entries, lastKey } : { entries };
+  if (q > 0 || cart.recent === undefined) return { ...cart, entries };
+  return { ...cart, entries, recent: cart.recent.filter((k) => k !== key) };
 }
 
 export function removeEntry(cart: Cart, key: string): Cart {
@@ -244,6 +301,8 @@ export function cartGross(cart: Cart): number {
 /** Keeps a restored cart sane (e.g. from session storage). */
 export function isCart(v: unknown): v is Cart {
   if (typeof v !== 'object' || v === null || !Array.isArray((v as Cart).entries)) return false;
+  const recent = (v as Cart).recent;
+  if (recent !== undefined && !(Array.isArray(recent) && recent.every((k) => typeof k === 'string'))) return false;
   return (v as Cart).entries.every(
     (e) =>
       typeof e === 'object' &&

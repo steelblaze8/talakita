@@ -37,8 +37,8 @@ test.describe('product options', () => {
     await expect(app.slip.amountDue).toHaveText('₱239.00');
   });
 
-  test('two flavors make two lines, the same choice merges, and Repeat last adds another', { tag: '@regression' }, async ({ orderPage: order, app }) => {
-    await expect(order.cart.repeatLastButton).toHaveCount(0); // hidden when the cart is empty
+  test('two flavors make two lines, the same choice merges, and the stepper + adds another', { tag: '@regression' }, async ({ orderPage: order, app }) => {
+    await expect(order.cart.stepper.root).toHaveCount(0); // hidden when the cart is empty
     await order.tapProduct('Milktea');
     await order.optionSheet.add(['Okinawa']);
     await order.tapProduct('Milktea');
@@ -46,8 +46,8 @@ test.describe('product options', () => {
     await order.tapProduct('Milktea');
     await order.optionSheet.add(['Okinawa'], 2); // merges with the first line → 3
 
-    await expect(order.cart.repeatLastFor('Milktea – Okinawa, 500ml')).toBeVisible();
-    await order.cart.repeatLast(); // → 4
+    await expect(order.cart.stepper.increaseButtonFor('Milktea – Okinawa, 500ml')).toBeVisible();
+    await order.cart.stepper.increase(); // → 4
 
     await order.cart.checkout();
     await expect(app.checkout.linesNamed(/^Milktea – /)).toHaveCount(2);
@@ -69,7 +69,7 @@ test.describe('product options', () => {
     await order.longPressToQuickAdd('Milktea');
     await expect(order.optionSheet.root).toBeHidden();
     await expect(order.cart.checkoutButton).toContainText('1 item · ₱89.00');
-    await expect(order.cart.repeatLastFor('Milktea – Okinawa, 500ml')).toBeVisible();
+    await expect(order.cart.stepper.line).toHaveText('Milktea – Okinawa, 500ml ×1');
   });
 
   test('a later option price change leaves history alone, and Sales by option counts the sale', { tag: '@regression' }, async ({ orderPage: order, app }) => {

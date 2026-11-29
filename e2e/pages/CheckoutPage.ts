@@ -49,7 +49,8 @@ export class CheckoutPage {
   }
 
   quantityOf(name: string): Locator {
-    return this.page.getByLabel(`Quantity of ${name}`);
+    // exact: getByLabel matches substrings, and the order screen's stepper says "Decrease quantity of …".
+    return this.page.getByLabel(`Quantity of ${name}`, { exact: true });
   }
 
   discountRadio(lineName: string, discount: Discount): Locator {
