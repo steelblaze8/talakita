@@ -19,6 +19,7 @@ import {
   type TaxRegime,
 } from '../../domain/index.ts';
 import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
+import { SEED_MENU } from '../../templates/index.ts';
 import { ImportMenuButton } from '../components/MenuTransfer.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
 import { errorMessage } from '../format.ts';
@@ -222,7 +223,20 @@ function ProductsStep({ products, onBack, onNext }: { products: Product[]; onBac
   if (!showList) {
     return (
       <StepFrame step="products" title="Choose a starter menu" onBack={onBack} onNext={onNext} nextLabel="Skip for now">
-        <p className="muted small">Start from a sample menu and fix the prices, or add your own products.</p>
+        {SEED_MENU && products.length === 0 && (
+          // DECISIONS D41: interim seller-specific seed, preselected; untick or edit, or pick another option below.
+          <div className="card stack seed-menu">
+            <h3>{SEED_MENU.name}</h3>
+            <TemplateReview template={SEED_MENU} existing={products} submitLabel="Use this menu" firstRunOnly
+              onSaved={(n) => {
+                setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from your menu.`);
+                setMode('blank');
+              }} />
+          </div>
+        )}
+        <p className="muted small">
+          {SEED_MENU ? 'Or start differently:' : 'Start from a sample menu and fix the prices, or add your own products.'}
+        </p>
         <TemplateCards onPick={(t) => {
           setTemplate(t);
           setMode('review');

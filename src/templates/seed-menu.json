@@ -1,0 +1,32 @@
+{
+  "templateVersion": 1,
+  "key": "seed-v1",
+  "name": "Our menu",
+  "description": "Drinks and food, at our real prices",
+  "note": "INTERIM, seller-specific seed (DECISIONS D41): the seller's real menu and prices, offered preselected on first setup. To be replaced by the template picker. Lemon flavor names are TBD.",
+  "pricesConfirmed": true,
+  "categories": ["Drinks", "Food"],
+  "products": [
+    { "templateKey": "seed/pina-colada", "name": "Piña Colada", "category": "Drinks", "basePrice": "130.00" },
+    { "templateKey": "seed/hibiscus", "name": "Hibiscus", "category": "Drinks", "basePrice": "100.00" },
+    {
+      "templateKey": "seed/lemon",
+      "name": "Lemon",
+      "category": "Drinks",
+      "basePrice": "80.00",
+      "optionGroups": [
+        {
+          "name": "Flavor",
+          "required": true,
+          "multi": false,
+          "options": [
+            { "name": "Plain", "priceDelta": "0.00", "isDefault": true },
+            { "name": "Flavored", "priceDelta": "20.00" }
+          ]
+        }
+      ]
+    },
+    { "templateKey": "seed/quesadilla", "name": "Cheese & Beef Quesadilla", "category": "Food", "basePrice": "150.00" },
+    { "templateKey": "seed/pita-wrap", "name": "Pita Wrap", "category": "Food", "basePrice": "120.00" }
+  ]
+}

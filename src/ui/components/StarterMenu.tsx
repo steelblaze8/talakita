@@ -3,7 +3,7 @@
  * Used by onboarding ("Choose a starter menu") and Products ("Add from template").
  */
 import { useId, useState } from 'react';
-import { addProducts, getDb } from '../../data/index.ts';
+import { addProducts, addProductsIfEmpty, getDb } from '../../data/index.ts';
 import {
   centavosToPlain,
   parsePesos,
@@ -16,10 +16,13 @@ import {
 import { STARTER_TEMPLATES } from '../../templates/index.ts';
 import { errorMessage } from '../format.ts';
 
-export function TemplateCards({ onPick }: { onPick: (t: StarterTemplate) => void }) {
+export function TemplateCards({ onPick, templates = STARTER_TEMPLATES }: {
+  onPick: (t: StarterTemplate) => void;
+  templates?: readonly StarterTemplate[];
+}) {
   return (
     <ul className="stack template-cards" aria-label="Starter menus">
-      {STARTER_TEMPLATES.map((t) => (
+      {templates.map((t) => (
         <li key={t.key}>
           <button type="button" className="template-card" onClick={() => onPick(t)}>
             <strong>{t.name}</strong>
@@ -48,9 +51,12 @@ export function TemplateReview(props: {
   existing: readonly Product[];
   submitLabel: string;
   onSaved: (count: number) => void;
-  onCancel: () => void;
+  /** Omit to hide the Back button (e.g. the seed shown inline on first setup). */
+  onCancel?: () => void;
+  /** First-run seed: save only if this phone has no products at all (DECISIONS D41). */
+  firstRunOnly?: boolean;
 }) {
-  const { template, existing, submitLabel, onSaved, onCancel } = props;
+  const { template, existing, submitLabel, onSaved, onCancel, firstRunOnly } = props;
   const id = useId();
   const rows = templateReviewRows(template, existing);
   const [state, setState] = useState<Record<string, RowState>>(() =>
@@ -74,8 +80,12 @@ export function TemplateReview(props: {
     setBusy(true);
     try {
       const inputs = productsFromTemplate(template, choices, existing, () => crypto.randomUUID());
-      await addProducts(getDb(), inputs);
-      onSaved(inputs.length);
+      const saved = firstRunOnly ? await addProductsIfEmpty(getDb(), inputs) : await addProducts(getDb(), inputs);
+      if (firstRunOnly && saved.length === 0 && inputs.length > 0) {
+        setError('This phone already has products, so the starter menu was not added.');
+        return setBusy(false);
+      }
+      onSaved(saved.length);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -123,7 +133,7 @@ export function TemplateReview(props: {
       })}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
-        <button type="button" className="secondary grow" onClick={onCancel}>Back</button>
+        {onCancel && <button type="button" className="secondary grow" onClick={onCancel}>Back</button>}
         <button type="button" className="grow" disabled={busy || checkedCount === 0} onClick={() => void save()}>
           {submitLabel} ({checkedCount})
         </button>

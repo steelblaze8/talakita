@@ -3,6 +3,11 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [0.3.1] - 2026-11-29
+
+### Added
+- New phones start setup with **Our menu** preselected (Piña Colada, Hibiscus, Lemon with Plain/Flavored, Cheese & Beef Quesadilla, Pita Wrap) at the real prices. Untick or change anything, or choose Start blank. It's added only once, on a phone with no products. *(Interim, until the template picker replaces it.)*
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

@@ -4,6 +4,7 @@ import {
   parseTemplate,
   productsFromTemplate,
   templateGroups,
+  templateKeyPrefix,
   templateOptionSummary,
   templateProblems,
   templateReviewRows,
@@ -86,6 +87,23 @@ describe('templateProblems', () => {
     ],
   ])('rejects %s', (_l, raw, message) => {
     expect(templateProblems(raw).join('; ')).toMatch(message);
+  });
+
+  it('a versioned key uses its base name as the templateKey prefix', () => {
+    expect(templateKeyPrefix('milktea')).toBe('milktea/');
+    expect(templateKeyPrefix('seed-v12')).toBe('seed/');
+    const versioned = { ...T, key: 'shop-v2' };
+    expect(templateProblems(versioned)).toEqual([]);
+    expect(templateProblems({ ...versioned, products: [{ ...T.products[0]!, templateKey: 'shop-v2/rice' }] })).toEqual([
+      '"Rice": templateKey must start with "shop/"',
+    ]);
+  });
+
+  it('pricesConfirmed: real prices are never marked Check price; must be a boolean', () => {
+    const confirmed = { ...T, pricesConfirmed: true };
+    expect(templateProblems(confirmed)).toEqual([]);
+    expect(productsFromTemplate(confirmed, {}, [], newId).every((p) => p.needsPriceReview === false)).toBe(true);
+    expect(templateProblems({ ...T, pricesConfirmed: 'yes' })).toEqual(['pricesConfirmed must be true/false']);
   });
 
   it('parseTemplate throws with every problem', () => {

@@ -44,6 +44,11 @@ export interface StarterTemplate {
   description?: string;
   /** Free text kept in the file (e.g. "prices are placeholders"). Not shown. */
   note?: string;
+  /**
+   * True when the prices are the seller's real prices (the interim seed menu,
+   * DECISIONS D41): products are saved without "Check price".
+   */
+  pricesConfirmed?: boolean;
   categories: string[];
   products: TemplateProduct[];
 }
@@ -52,6 +57,15 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const PESOS = /^\d+(\.\d{2})?$/;
+
+/**
+ * Product templateKeys start with the template key, minus a trailing version:
+ * "milktea" → "milktea/…", "seed-v1" → "seed/…". The version can then change
+ * without changing the keys that "Already added" dedupe relies on.
+ */
+export function templateKeyPrefix(key: string): string {
+  return `${key.replace(/-v\d+$/, '')}/`;
+}
 
 /** Strict template price: "89" or "89.00" (no ₱, no commas: templates are written by us). */
 function templatePrice(v: unknown): number | null {
@@ -67,12 +81,14 @@ export function templateProblems(raw: unknown): string[] {
   if (!isStr(raw.name) || !raw.name.trim()) p.push('name is required');
   if (raw.description !== undefined && !isStr(raw.description)) p.push('description must be text');
   if (raw.note !== undefined && !isStr(raw.note)) p.push('note must be text');
+  if (raw.pricesConfirmed !== undefined && typeof raw.pricesConfirmed !== 'boolean') p.push('pricesConfirmed must be true/false');
   const categories = Array.isArray(raw.categories) && raw.categories.every(isStr) ? raw.categories : null;
   if (!categories || categories.length === 0) p.push('categories must be a non-empty list of names');
   else if (categories.some((c) => !c.trim() || c.length > MAX_CATEGORY_NAME)) p.push('a category name is blank or too long');
   if (!Array.isArray(raw.products) || raw.products.length === 0) return [...p, 'products must be a non-empty list'];
 
   const keys = new Set<string>();
+  const prefix = isStr(raw.key) ? templateKeyPrefix(raw.key) : '';
   for (const [i, prod] of raw.products.entries()) {
     const at = isObj(prod) && isStr(prod.name) ? `"${prod.name}"` : `product #${i + 1}`;
     if (!isObj(prod)) {
@@ -80,8 +96,8 @@ export function templateProblems(raw: unknown): string[] {
       continue;
     }
     if (!isStr(prod.name) || !prod.name.trim() || prod.name.length > MAX_PRODUCT_NAME) p.push(`${at}: name is blank or too long`);
-    if (!isStr(prod.templateKey) || !isStr(raw.key) || !prod.templateKey.startsWith(`${raw.key}/`)) {
-      p.push(`${at}: templateKey must start with "${String(raw.key)}/"`);
+    if (!isStr(prod.templateKey) || !prefix || !prod.templateKey.startsWith(prefix)) {
+      p.push(`${at}: templateKey must start with "${prefix || `${String(raw.key)}/`}"`);
     } else if (keys.has(prod.templateKey)) p.push(`${at}: templateKey ${prod.templateKey} is used twice`);
     else keys.add(prod.templateKey);
     if (!isStr(prod.category) || !categories?.includes(prod.category)) p.push(`${at}: category must be one of the listed categories`);
@@ -215,7 +231,7 @@ export function productsFromTemplate(
         priceCentavos: choice.priceCentavos,
         optionGroups: templateGroups(product, newId),
         templateKey: row.templateKey,
-        needsPriceReview: choice.priceCentavos === row.basePriceCentavos,
+        needsPriceReview: !t.pricesConfirmed && choice.priceCentavos === row.basePriceCentavos,
       },
     ];
   });

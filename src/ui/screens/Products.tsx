@@ -20,6 +20,10 @@ import {
 } from '../../domain/index.ts';
 import { MenuCsvImport } from '../components/MenuCsvImport.tsx';
 import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
+import { SEED_MENU, STARTER_TEMPLATES } from '../../templates/index.ts';
+
+/** The seller's own menu first (DECISIONS D41), then the generic templates. */
+const ALL_TEMPLATES = [...(SEED_MENU ? [SEED_MENU] : []), ...STARTER_TEMPLATES];
 import { ImportMenuButton, ShareMenuButton } from '../components/MenuTransfer.tsx';
 import { OptionGroupsEditor } from '../components/OptionGroupsEditor.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
@@ -162,7 +166,7 @@ export function Products() {
               onCancel={() => setTemplate(null)} />
           ) : (
             <>
-              <TemplateCards onPick={setTemplate} />
+              <TemplateCards onPick={setTemplate} templates={ALL_TEMPLATES} />
               <button type="button" className="secondary" onClick={() => setTemplateOpen(false)}>Cancel</button>
             </>
           )}
