@@ -175,6 +175,20 @@ Choices made where the handoff said "[Claude Code: choose]" or left a gap. Newes
 - A race in the E2E helper `quickSale` (checking tile visibility right after a tab click) was fixed before it could flake in CI.
 - Each milestone was gated on: unit + coverage thresholds, lint, typecheck, and the full E2E suite on both phone projects, run twice in a row to catch flakiness.
 
+## D35 — Hardening after the external review (v0.2.0)
+- **Sums take a list, not rest arguments.** `addCentavos(...xs)` became `sumCentavos(xs)`. Spreading a year of orders into one call overflows the engine's argument limit (about 65k on JavaScriptCore), which would have crashed Reports for busy sellers. There's a test with 150k orders.
+- **CSV formula injection.** Text cells starting with `= + - @`, tab or CR get a leading `'`. Plain numbers like `-2.01` are left alone, so negative amounts still import as numbers.
+- **Storage failure / crash screen.** Dexie's `liveQuery` waits forever when IndexedDB can't open, without raising an error. So the app opens the database explicitly (`openDb()`, cached) and hands that promise to React 19's `use()` under `Suspense`; a failed open throws to the top-level `ErrorBoundary`. `classifyCrash` (`src/ui/crash.ts`) separates storage problems (explain, Reload) from render errors (Reload, Back up now, details). `UpdatePrompt` sits outside the boundary, because installing a fixed version is a way out of a crash.
+- **Imported totals must agree** (`checkOrderTotals` in `parseBackup`). The rules: each line = price × qty, each order's items add up to its gross and discount, net = gross − discount, discount ≤ line total, and every item has its order in the file. If any check fails, the whole file is refused before anything is written. This is stricter than per-row rejection, because a file with wrong numbers can't be trusted anywhere.
+- **Restore is one transaction.** Data merge and settings adoption either both happen or neither does.
+- **CSP** as a `<meta>` tag injected only at build time (the dev server needs inline scripts). It allows `'self'` only, plus `data:`/`blob:` for images. E2E runs against the build and fails on any CSP console violation.
+- **Supply chain.** GitHub Actions are pinned to commit SHAs (tag in a comment). Dependabot opens weekly PRs for npm and actions. `@playwright/test` is ignored there because it must move together with the CI container tag.
+- **Not adopted:**
+  - A formatter: a repo-wide reformat would bury the history for little gain at this size. ESLint plus review is enough for now; revisit if more people contribute.
+  - A pre-commit hook: CI catches the same things.
+  - React Testing Library: screens are covered by E2E on both phones, and the pure parts (`cart/store.ts`, `crash.ts`) now have unit tests.
+  - Branch protection and PR-only merges: the owner's process call, made in GitHub settings.
+
 ## D20 — Testing the data layer
 - Vitest loads `fake-indexeddb/auto` via `setupFiles` (it must load before Dexie is imported). Each test gets its own uniquely named db, deleted afterwards.
 - Coverage now includes `src/data` with the same 90% thresholds as the domain. `hooks.ts` is excluded: it's thin `useLiveQuery` wrappers, covered by E2E once screens use them. Only `manilaDayStartUtc` (turning a day into a UTC instant for range queries) uses the fixed UTC+8 offset, which is safe because the Philippines has had no DST since 1978.

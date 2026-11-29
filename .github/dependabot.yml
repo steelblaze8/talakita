@@ -1,0 +1,24 @@
+# Weekly dependency updates as pull requests. CI (lint, unit, e2e) runs on each
+# PR; nothing deploys until it is merged into main.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      # Build/test tooling in one PR; runtime libraries (react, dexie) stay separate.
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Must move together with the Playwright container tag in
+      # .github/workflows/ci.yml, so update both by hand.
+      - dependency-name: '@playwright/test'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ['*']

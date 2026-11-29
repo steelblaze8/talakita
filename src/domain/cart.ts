@@ -6,7 +6,7 @@
  * into "Pancit ×1 (senior)" + "Pancit ×2", because the discount covers only
  * the beneficiary's own consumption.
  */
-import { addCentavos } from './money.ts';
+import { sumCentavos } from './money.ts';
 import { computeOrder, type CartLine, type OrderTotals, type PricingSettings } from './order.ts';
 import type { DiscountType, Product } from './types.ts';
 
@@ -148,7 +148,7 @@ export function hasMarkedLines(cart: Cart): boolean {
 
 /** Gross of the cart without running full validation (for the sticky bar). */
 export function cartGross(cart: Cart): number {
-  return addCentavos(...cart.entries.map((e) => e.unitPriceCentavos * e.qty));
+  return sumCentavos(cart.entries.map((e) => e.unitPriceCentavos * e.qty));
 }
 
 /** Keeps a restored cart sane (e.g. from session storage). */

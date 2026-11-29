@@ -124,10 +124,21 @@ describe('import (merge)', () => {
     const a = await onboardedDb(deps);
     const { order } = await recordSale(a, { lines: [tea] }, deps);
     const backup = await exportBackup(a, deps);
-    const tampered = { ...order, netCentavos: 1, updatedAt: '2026-05-01T00:00:00.000Z' };
+    const tampered = { ...order, staffName: 'Someone else', updatedAt: '2026-05-01T00:00:00.000Z' };
     const result = await importFile(a, JSON.stringify({ ...backup, orders: [tampered] }), deps);
     expect(result).toMatchObject({ ok: true, plan: { orders: { rejected: 1, updated: 0 } } });
     expect(result.ok && result.summary).toMatch(/1 not applied/);
+    expect((await a.orders.get(order.id))?.staffName).toBe(order.staffName);
+  });
+
+  it('rejects a file whose totals were edited, before writing anything', async () => {
+    const deps = testDeps();
+    const a = await onboardedDb(deps);
+    const { order } = await recordSale(a, { lines: [tea] }, deps);
+    const backup = await exportBackup(a, deps);
+    const tampered = { ...order, netCentavos: 1, updatedAt: '2026-05-01T00:00:00.000Z' };
+    const result = await importFile(a, JSON.stringify({ ...backup, orders: [tampered] }), deps);
+    expect(result).toEqual({ ok: false, error: 'Backup is damaged: orders #1 net is not gross minus discount.' });
     expect((await a.orders.get(order.id))?.netCentavos).toBe(7000);
   });
 
@@ -167,6 +178,21 @@ describe('import (merge)', () => {
     const s = await getSettings(fresh);
     expect(s).toMatchObject({ businessName: "Aling Nena's Carinderia", taxRegime: 'eight', taxBase: 'net', onboardingDone: true });
     expect(s?.deviceId).toBe('new-1');
+  });
+
+  it('restoreFromFile is all-or-nothing: a failed settings write leaves no restored data', async () => {
+    const deps = testDeps();
+    const a = await onboardedDb(deps);
+    await recordSale(a, { lines: [tea] }, deps);
+    const file = JSON.stringify(await exportBackup(a, deps));
+    const fresh = freshDb();
+    fresh.settings.hook('creating', () => {
+      throw new Error('disk full');
+    });
+    await expect(restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'))).rejects.toThrow(/disk full/);
+    expect(await fresh.orders.count()).toBe(0);
+    expect(await fresh.orderItems.count()).toBe(0);
+    expect(await getSettings(fresh)).toBeNull();
   });
 
   it('restoreFromFile keeps existing settings and refuses menu files', async () => {

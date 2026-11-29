@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   backupFilename,
   buildBackup,
+  checkOrderTotals,
   isOrder,
   isOrderItem,
   isProduct,
@@ -31,8 +32,16 @@ const full = () =>
       deviceId: 'dev-a',
       staffName: "Ana's phone",
       products: [makeProduct()],
-      orders: [makeOrder({ beneficiaries: [{ type: 'senior', name: 'Lola', idNumber: 'SC-123' }] })],
-      orderItems: [makeItem()],
+      orders: [
+        makeOrder({
+          id: 'o-full',
+          grossCentavos: 12_000,
+          discountCentavos: 2400,
+          netCentavos: 9600,
+          beneficiaries: [{ type: 'senior', name: 'Lola', idNumber: 'SC-123' }],
+        }),
+      ],
+      orderItems: [makeItem({ orderId: 'o-full', discountType: 'senior', discountCentavos: 2400 })],
       settings,
     },
     '2026-04-10T10:00:00.000Z',
@@ -144,7 +153,10 @@ describe('parseBackup', () => {
     const v1 = {
       app: 'TalaKita',
       schemaVersion: 1,
-      orders: [makeOrder({ id: 'o1', schemaVersion: 1 }), makeOrder({ id: 'o2', schemaVersion: 1 })],
+      orders: [
+        makeOrder({ id: 'o1', schemaVersion: 1, grossCentavos: 24_000, netCentavos: 24_000 }),
+        makeOrder({ id: 'o2', schemaVersion: 1, grossCentavos: 12_000, netCentavos: 12_000 }),
+      ],
       orderItems: [item('z', 'o1'), item('c', 'o2'), item('a', 'o1')],
     };
     const r = parseBackup(JSON.stringify(v1));
@@ -162,6 +174,40 @@ describe('parseBackup', () => {
     const { lineNo: _drop, ...noLine } = makeItem();
     const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 2, orderItems: [noLine] }));
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/orderItems #1/) });
+  });
+});
+
+describe('checkOrderTotals (imported numbers must agree)', () => {
+  const order = makeOrder({ id: 'o1', grossCentavos: 24_000, discountCentavos: 2400, netCentavos: 21_600 });
+  const items = [
+    makeItem({ orderId: 'o1', qty: 1 }),
+    makeItem({ orderId: 'o1', lineNo: 1, discountType: 'pwd', discountCentavos: 2400 }),
+  ];
+
+  it('accepts consistent orders, voided ones and an empty file', () => {
+    expect(checkOrderTotals([order], items)).toBeNull();
+    expect(checkOrderTotals([{ ...order, voided: true, voidReason: 'x' }], items)).toBeNull();
+    expect(checkOrderTotals([], [])).toBeNull();
+  });
+
+  it.each([
+    ['net ≠ gross − discount', [{ ...order, netCentavos: 1 }], items, /orders #1 net is not gross minus discount/],
+    ['gross ≠ items', [{ ...order, grossCentavos: 30_000, netCentavos: 27_600 }], items, /orders #1 totals don't match/],
+    ['order with no items', [order], [], /orders #1 totals don't match/],
+    ['line ≠ price × qty', [order], [{ ...items[0]!, qty: 2 }, items[1]!], /orderItems #1 total is not price × quantity/],
+    ['negative price', [order], [{ ...items[0]!, unitPriceCentavos: -1 }], /orderItems #1 has a negative amount/],
+    ['discount > line', [order], [{ ...items[0]!, discountCentavos: 99_999 }], /orderItems #1 discount is more/],
+    ['orphan item', [order], [...items, makeItem({ orderId: 'nope' })], /orderItems #3 belongs to an order that isn't/],
+  ])('rejects %s', (_label, orders, its, message) => {
+    expect(checkOrderTotals(orders, its)).toMatch(message);
+  });
+
+  it('parseBackup reports it as a damaged backup', () => {
+    const b = { ...full(), orders: [{ ...full().orders[0]!, netCentavos: 5 }] };
+    expect(parseBackup(JSON.stringify(b))).toEqual({
+      ok: false,
+      error: 'Backup is damaged: orders #1 net is not gross minus discount.',
+    });
   });
 });
 

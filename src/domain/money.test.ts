@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   MoneyError,
-  addCentavos,
   applyRate,
   assertCentavos,
   centavosToDisplay,
@@ -10,6 +9,7 @@ import {
   parsePesos,
   pesosToCentavos,
   rateToBasisPoints,
+  sumCentavos,
 } from './money.ts';
 
 describe('pesosToCentavos', () => {
@@ -87,13 +87,18 @@ describe('centavosToPlain', () => {
 
 describe('safe arithmetic', () => {
   it('adds integers and rejects non-integers', () => {
-    expect(addCentavos()).toBe(0);
-    expect(addCentavos(100, 250, 5)).toBe(355);
-    expect(() => addCentavos(100, 0.5)).toThrow(MoneyError);
+    expect(sumCentavos([])).toBe(0);
+    expect(sumCentavos([100, 250, 5])).toBe(355);
+    expect(() => sumCentavos([100, 0.5])).toThrow(MoneyError);
   });
 
   it('rejects sums beyond safe integer range', () => {
-    expect(() => addCentavos(Number.MAX_SAFE_INTEGER, 1)).toThrow(MoneyError);
+    expect(() => sumCentavos([Number.MAX_SAFE_INTEGER, 1])).toThrow(MoneyError);
+  });
+
+  it('sums very long lists without hitting the argument limit', () => {
+    const amounts = Array.from({ length: 200_000 }, () => 12_000);
+    expect(sumCentavos(amounts)).toBe(2_400_000_000);
   });
 
   it('multiplies by whole quantities only', () => {

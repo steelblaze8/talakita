@@ -21,6 +21,31 @@ test.describe('app shell smoke', () => {
     expect(manifest.display).toBe('standalone');
   });
 
+  test('ships a Content-Security-Policy and breaks nothing under it', async ({ page }) => {
+    const violations: string[] = [];
+    page.on('console', (m) => {
+      if (/Content.Security.Policy|Refused to/i.test(m.text())) violations.push(m.text());
+    });
+    await page.goto('./');
+    const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(csp).toContain("script-src 'self'");
+    await expect(page.getByText('Step 1 of 6')).toBeVisible();
+    expect(violations).toEqual([]);
+  });
+
+  test('explains a storage failure instead of a blank screen', async ({ page }) => {
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException('Storage blocked for test', 'SecurityError');
+      };
+    });
+    await page.goto('./');
+    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+    await expect(page.getByText('can’t open its storage on this phone')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+    await expectNoBannedWords(page);
+  });
+
   test('works offline after first load', async ({ page, context, browserName }) => {
     // WebKit in Playwright doesn't reliably serve from the SW cache offline.
     test.skip(browserName === 'webkit', 'Offline SW check runs on Chromium');

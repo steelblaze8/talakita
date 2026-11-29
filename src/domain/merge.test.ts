@@ -83,7 +83,12 @@ describe('two-phone merge scenarios (§5.6)', () => {
 
   function phoneWithOrder(orderId: string, deviceId: string, netCentavos: number): LocalData {
     const order: Order = makeOrder({ id: orderId, deviceId, netCentavos, grossCentavos: netCentavos });
-    const item: OrderItem = makeItem({ id: `${orderId}-i1`, orderId, lineTotalCentavos: netCentavos });
+    const item: OrderItem = makeItem({
+      id: `${orderId}-i1`,
+      orderId,
+      unitPriceCentavos: netCentavos,
+      lineTotalCentavos: netCentavos,
+    });
     return { products: menu, orders: [order], orderItems: [item] };
   }
 

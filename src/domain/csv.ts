@@ -11,9 +11,20 @@ export const CSV_BOM = '﻿';
 
 export type CsvCell = string | number | boolean;
 
-/** Quotes a cell when it contains a comma, quote, CR or LF; doubles quotes. */
+const FORMULA_START = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/**
+ * Text Excel/Sheets would run as a formula (CSV injection, OWASP): leading
+ * = + - @ tab or CR. Plain numbers like "-2.01" are left alone.
+ */
+export function neutraliseFormula(s: string): string {
+  return FORMULA_START.test(s) && !PLAIN_NUMBER.test(s) ? `'${s}` : s;
+}
+
+/** Neutralises formula-like text, then quotes when it contains a comma, quote, CR or LF; doubles quotes. */
 export function csvCell(value: CsvCell): string {
-  const s = typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value);
+  const s = neutraliseFormula(typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value));
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

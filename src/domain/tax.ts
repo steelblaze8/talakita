@@ -8,7 +8,7 @@ import {
   PERCENTAGE_TAX_FILING_DAYS,
   PERCENTAGE_TAX_RATE,
 } from './constants.ts';
-import { addCentavos, applyRate } from './money.ts';
+import { sumCentavos, applyRate } from './money.ts';
 import {
   addDays,
   isInRange,
@@ -48,8 +48,8 @@ export type TaxEstimate =
 
 /** Sales in a Manila day range on the chosen base, excluding voided orders. */
 export function salesInRange(orders: readonly TaxOrder[], range: DayRange, base: TaxBase): number {
-  return addCentavos(
-    ...orders
+  return sumCentavos(
+    orders
       .filter((o) => !o.voided && isInRange(manilaDateKey(o.createdAt), range))
       .map((o) => (base === 'gross' ? o.grossCentavos : o.netCentavos)),
   );

@@ -7,7 +7,7 @@
  * touching callers.
  */
 import { SENIOR_PWD_RATE } from './constants.ts';
-import { addCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
+import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
 import { SCHEMA_VERSION } from './schema.ts';
 import type { Beneficiary, DiscountType, Order, OrderItem } from './types.ts';
 
@@ -71,8 +71,8 @@ export function computeOrder(lines: readonly CartLine[], settings: PricingSettin
     const lineTotalCentavos = multiplyCentavos(line.unitPriceCentavos, line.qty);
     return { ...line, lineTotalCentavos, discountCentavos: discountFor(lineTotalCentavos, line.discountType) };
   });
-  const grossCentavos = addCentavos(...priced.map((l) => l.lineTotalCentavos));
-  const discountCentavos = addCentavos(...priced.map((l) => l.discountCentavos));
+  const grossCentavos = sumCentavos(priced.map((l) => l.lineTotalCentavos));
+  const discountCentavos = sumCentavos(priced.map((l) => l.discountCentavos));
   return { lines: priced, grossCentavos, discountCentavos, netCentavos: grossCentavos - discountCentavos };
 }
 

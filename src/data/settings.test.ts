@@ -2,7 +2,7 @@ import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { SettingsError } from '../domain/index.ts';
 import { makeItem } from '../domain/testing/fixtures.ts';
-import { DB_NAME, TalaKitaDB, getDb } from './db.ts';
+import { DB_NAME, TalaKitaDB, getDb, openDatabase, openDb } from './db.ts';
 import {
   META_KEYS,
   getMeta,
@@ -63,6 +63,25 @@ describe('app database', () => {
   it('getDb returns one shared "talakita" database', () => {
     expect(getDb()).toBe(getDb());
     expect(getDb().name).toBe(DB_NAME);
+  });
+
+  it('openDb opens it once and caches the promise', async () => {
+    expect(openDb()).toBe(openDb());
+    expect(await openDb()).toBe(getDb());
+    expect(getDb().isOpen()).toBe(true);
+  });
+
+  it('openDatabase rejects with the storage cause when IndexedDB refuses to open', async () => {
+    const original = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    try {
+      const err = (await openDatabase(freshDb()).catch((e: unknown) => e)) as Error;
+      expect(err.name).toBe('SecurityError');
+    } finally {
+      IDBFactory.prototype.open = original;
+    }
   });
 });
 

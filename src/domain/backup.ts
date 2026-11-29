@@ -209,6 +209,37 @@ function checkList<T>(raw: Obj, key: string, guard: (v: unknown) => v is T): T[]
   return bad === -1 ? (list as T[]) : `${key} #${bad + 1} is not valid`;
 }
 
+/**
+ * Field types alone don't stop a hand-edited or corrupted file from putting
+ * wrong totals into the tax estimate, so the numbers must agree with each
+ * other: each line = price × qty, each order's items add up to its gross and
+ * discount, net = gross − discount, and every item belongs to an order in the
+ * file. Returns a description of the first problem, or null.
+ */
+export function checkOrderTotals(orders: readonly Order[], items: readonly OrderItem[]): string | null {
+  const byOrder = new Map<string, { gross: number; discount: number }>();
+  for (const o of orders) byOrder.set(o.id, { gross: 0, discount: 0 });
+  for (const [i, it] of items.entries()) {
+    const at = `orderItems #${i + 1}`;
+    if (it.unitPriceCentavos < 0 || it.discountCentavos < 0) return `${at} has a negative amount`;
+    if (it.lineTotalCentavos !== it.unitPriceCentavos * it.qty) return `${at} total is not price × quantity`;
+    if (it.discountCentavos > it.lineTotalCentavos) return `${at} discount is more than its total`;
+    const sums = byOrder.get(it.orderId);
+    if (!sums) return `${at} belongs to an order that isn't in the file`;
+    sums.gross += it.lineTotalCentavos;
+    sums.discount += it.discountCentavos;
+  }
+  for (const [i, o] of orders.entries()) {
+    const at = `orders #${i + 1}`;
+    const sums = byOrder.get(o.id);
+    if (o.netCentavos !== o.grossCentavos - o.discountCentavos) return `${at} net is not gross minus discount`;
+    if (!sums || sums.gross !== o.grossCentavos || sums.discount !== o.discountCentavos) {
+      return `${at} totals don't match its items`;
+    }
+  }
+  return null;
+}
+
 /** Canonical ISO timestamps so imported rows sort and range-query like local ones. */
 function normalizeTimes<T extends { createdAt: string; updatedAt: string }>(r: T): T {
   return { ...r, createdAt: normalizeIso(r.createdAt), updatedAt: normalizeIso(r.updatedAt) };
@@ -248,6 +279,8 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
   for (const r of [products, orders, orderItems]) {
     if (typeof r === 'string') return { ok: false, error: `Backup is damaged: ${r}.` };
   }
+  const inconsistent = checkOrderTotals(orders as Order[], orderItems as OrderItem[]);
+  if (inconsistent) return { ok: false, error: `Backup is damaged: ${inconsistent}.` };
   if (migrated.settings !== undefined && !isSettings(migrated.settings)) {
     return { ok: false, error: 'Backup is damaged: settings are not valid.' };
   }

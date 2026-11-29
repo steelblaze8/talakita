@@ -61,3 +61,23 @@ export function getDb(): TalaKitaDB {
   instance ??= new TalaKitaDB();
   return instance;
 }
+
+let opening: Promise<TalaKitaDB> | undefined;
+
+/**
+ * Opens the app's database once and remembers the outcome. The UI waits on
+ * this before any live query: when IndexedDB can't open (private mode,
+ * blocked or full storage, failed upgrade), Dexie's liveQuery waits forever
+ * instead of erroring, so this promise is the only place the failure shows.
+ * A failure stays cached; reloading the page retries.
+ */
+export function openDb(): Promise<TalaKitaDB> {
+  opening ??= openDatabase(getDb());
+  return opening;
+}
+
+/** Opens `db`, rejecting with Dexie's open error (its `inner` holds the IndexedDB cause). */
+export async function openDatabase(db: TalaKitaDB): Promise<TalaKitaDB> {
+  await db.open();
+  return db;
+}

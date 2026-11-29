@@ -112,11 +112,16 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
   if (backup.kind !== 'backup' || !backup.settings) {
     return { ok: false, error: 'This is not a full backup. Use “Import menu” for menu files.' };
   }
-  const result = await applyImport(db, backup, deps);
-  if (!result.ok || (await getSettings(db))) return result;
-  const { businessName, staffName, taxRegime, taxBase, menuOwner } = backup.settings;
-  await saveSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner, onboardingDone: true }, deps);
-  return { ...result, restoredSettings: true };
+  const restored = backup.settings;
+  // One transaction: either the data and the settings both land, or neither
+  // does (no restored-but-not-set-up phone if the settings write fails).
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.meta, db.settings], async () => {
+    const result = await applyImport(db, backup, deps);
+    if (await getSettings(db)) return result;
+    const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
+    await saveSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner, onboardingDone: true }, deps);
+    return { ...result, restoredSettings: true };
+  });
 }
 
 export type CsvExport = { filename: string; content: string; rows: number };

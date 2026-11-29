@@ -63,6 +63,26 @@ describe('csv basics (§7.1)', () => {
     expect(csvCell(input)).toBe(expected);
   });
 
+  it.each([
+    ['=HYPERLINK("http://x","click")', `"'=HYPERLINK(""http://x"",""click"")"`],
+    ['+1+1', "'+1+1"],
+    ['-cmd', "'-cmd"],
+    ['@SUM(A1)', "'@SUM(A1)"],
+    ['\tTab', "'\tTab"],
+    ['\rcr', `"'\rcr"`],
+  ])('neutralises formula-like text %j', (input, expected) => {
+    expect(csvCell(input)).toBe(expected);
+  });
+
+  it.each(['-2.01', '0.00', '120.00', '-5', 'Halo-halo', 'a=b'])('leaves %j alone', (input) => {
+    expect(csvCell(input)).toBe(input);
+  });
+
+  it('neutralises a hostile product name in a real export', () => {
+    const csv = toCsv(['product'], [['=1+2']]);
+    expect(body(csv)).toEqual([['product'], ["'=1+2"]]);
+  });
+
   it('formats numbers and booleans', () => {
     expect(csvCell(3)).toBe('3');
     expect(csvCell(true)).toBe('yes');

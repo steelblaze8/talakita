@@ -15,8 +15,12 @@ export function assertCentavos(value: number, label = 'amount'): number {
   return value;
 }
 
-/** Sum of centavo amounts. Throws on any non-integer input. */
-export function addCentavos(...amounts: number[]): number {
+/**
+ * Sum of centavo amounts. Throws on any non-integer input. Takes an iterable,
+ * not rest arguments: spreading a year of orders into a call overflows the
+ * engine's argument limit (~65k in JavaScriptCore).
+ */
+export function sumCentavos(amounts: Iterable<number>): number {
   let total = 0;
   for (const a of amounts) total += assertCentavos(a);
   return assertCentavos(total, 'sum');

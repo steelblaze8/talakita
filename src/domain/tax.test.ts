@@ -107,6 +107,12 @@ describe('base, voids and boundaries', () => {
     expect(estimateTax([voided], 'eight', 'gross', Q2_2026)).toMatchObject({ ytdSalesCentavos: 0 });
   });
 
+  it('handles a year of high-volume sales (150k orders) without overflowing', () => {
+    const one = ordersWorth(100_00, inQ2);
+    const many = Array.from({ length: 150_000 }, () => one);
+    expect(estimateTax(many, 'eight', 'gross', Q2_2026)).toMatchObject({ ytdSalesCentavos: 15_000_000_00 });
+  });
+
   it('assigns orders by Manila date: 2026-03-31T16:30Z counts in Q2', () => {
     const boundary = ordersWorth(100_00, '2026-03-31T16:30:00Z');
     expect(estimateTax([boundary], 'percentage3', 'gross', Q2_2026)).toMatchObject({ quarterSalesCentavos: 100_00 });

@@ -2,7 +2,7 @@
  * Report aggregates (HANDOFF §6.6). Voided orders are counted separately and
  * excluded from every total.
  */
-import { addCentavos } from './money.ts';
+import { sumCentavos } from './money.ts';
 import { isInRange, manilaDateKey, type DayRange } from './time.ts';
 import type { BeneficiaryType, Order, OrderItem } from './types.ts';
 
@@ -33,9 +33,9 @@ export function ordersInRange<T extends Pick<Order, 'createdAt'>>(orders: readon
 function totalsOf(orders: readonly Order[]): Totals {
   return {
     orderCount: orders.length,
-    grossCentavos: addCentavos(...orders.map((o) => o.grossCentavos)),
-    discountCentavos: addCentavos(...orders.map((o) => o.discountCentavos)),
-    netCentavos: addCentavos(...orders.map((o) => o.netCentavos)),
+    grossCentavos: sumCentavos(orders.map((o) => o.grossCentavos)),
+    discountCentavos: sumCentavos(orders.map((o) => o.discountCentavos)),
+    netCentavos: sumCentavos(orders.map((o) => o.netCentavos)),
   };
 }
 
@@ -58,7 +58,7 @@ export function summarizeSales(orders: readonly Order[], range: DayRange): Sales
     range,
     ...totalsOf(live),
     voidedCount: voided.length,
-    voidedNetCentavos: addCentavos(...voided.map((o) => o.netCentavos)),
+    voidedNetCentavos: sumCentavos(voided.map((o) => o.netCentavos)),
     byStaff,
   };
 }
@@ -92,7 +92,7 @@ export function groupOrdersByDay(orders: readonly Order[]): DayGroup[] {
       return {
         dateKey,
         orders: sorted,
-        netCentavos: addCentavos(...live.map((o) => o.netCentavos)),
+        netCentavos: sumCentavos(live.map((o) => o.netCentavos)),
         orderCount: live.length,
         voidedCount: sorted.length - live.length,
       };
@@ -155,8 +155,8 @@ export function seniorPwdLog(
       const types = new Set<BeneficiaryType>();
       for (const it of marked) if (it.discountType !== 'none') types.add(it.discountType);
       for (const b of o.beneficiaries) types.add(b.type);
-      const discountedGrossCentavos = addCentavos(...marked.map((it) => it.lineTotalCentavos));
-      const discountCentavos = addCentavos(...marked.map((it) => it.discountCentavos));
+      const discountedGrossCentavos = sumCentavos(marked.map((it) => it.lineTotalCentavos));
+      const discountCentavos = sumCentavos(marked.map((it) => it.discountCentavos));
       return [
         {
           orderId: o.id,
