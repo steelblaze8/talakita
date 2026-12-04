@@ -624,3 +624,15 @@ The Dexie upgrade also sets `lastBusinessId = 'stall'` (the phone was used for t
 **Traceability:** 12 / 56 MUSTs have tests. F1-01, F2-01, F2-02, F2-05 and F2-11 so far have only data and domain tests; their screen tests come with T2–T5.
 
 **Gates:** lint, typecheck, 883 unit tests (coverage bars met), 166 E2E on both phones (2 expected skips).
+
+## D57 — v4 T2: per-business catalog rules (F2-01, F2-02, F2-05, F2-07, F2-11)
+`src/domain/catalog.ts`, pure:
+- **`isOnMenu` / `menuFor`:** a product is on a business's menu only if it isn't hidden overall and is available there. Order: the business's category order (categories it doesn't list come last), then `sortOrder`, then name.
+- **`menuCategories`:** the tabs after "All": the business's categories that have a product, then any others.
+- **`unitPrice` / `priceRangeAt`:** the business's base price plus the shared option deltas; a product not sold at a business has no price there (`CatalogError`). They reuse the existing option rules with the business price swapped in.
+- **`menuName` / `displayName`:** a name clashing with another product of a different category on the same menu gets the category: "Dark Choco (Milk Tea) – 500mL". Matching ignores case and extra spaces; two of the same name in the same category keep the plain name.
+- **`setOffer`:** changes availability or price at one business only. Selling somewhere new needs a price there. It keeps the temporary single-price mirror in step (removed in T5).
+
+**Tests:** built from the spec's worked examples 1 and 2 and the real seed menus. The test file was run without the module first, and failed.
+
+**Not wired into the screens yet:** the order screen, cart and editor switch to these in T3–T5. E2E wasn't re-run, since no app code path changed.

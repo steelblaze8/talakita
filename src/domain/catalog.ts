@@ -1,0 +1,98 @@
+/**
+ * Per-business catalog (specs/v4 F2-01, F2-02, F2-05, F2-07, F2-11): one
+ * shared product table; each business has its own availability and base
+ * price; option groups and their deltas are shared.
+ */
+import { assertCentavos } from './money.ts';
+import { displayNameFor, priceRange, unitPriceFor, type OptionSelection } from './options.ts';
+import { mirrorPrice } from './product.ts';
+import type { BusinessOffer, Product, SelectedOption } from './types.ts';
+
+export class CatalogError extends Error {
+  override name = 'CatalogError';
+}
+
+/** Shown on a business's menu: not hidden overall, and available there (F2-01). */
+export function isOnMenu(p: Pick<Product, 'active' | 'perBusiness'>, businessId: string): boolean {
+  return p.active && p.perBusiness[businessId]?.available === true;
+}
+
+/**
+ * A business's menu: products on it, by the business's category order
+ * (categories it doesn't list come last), then sortOrder, then name (F2-01, F2-05).
+ */
+export function menuFor<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): T[] {
+  const rank = (c: string) => {
+    const i = categories.indexOf(c);
+    return i === -1 ? categories.length : i;
+  };
+  return products
+    .filter((p) => isOnMenu(p, businessId))
+    .sort((a, b) => rank(a.category) - rank(b.category) || a.category.localeCompare(b.category) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/** Category tabs after "All": the business's categories that have a product, then any others in menu order (F2-05). */
+export function menuCategories(menu: readonly Pick<Product, 'category'>[], categories: readonly string[]): string[] {
+  const used = new Set(menu.map((p) => p.category));
+  const listed = categories.filter((c) => used.has(c));
+  const extra = [...new Set(menu.map((p) => p.category))].filter((c) => !categories.includes(c));
+  return [...listed, ...extra];
+}
+
+function offer(p: Pick<Product, 'perBusiness'>, businessId: string): BusinessOffer {
+  const o = p.perBusiness[businessId];
+  if (!o?.available) throw new CatalogError(`not sold at ${businessId}`);
+  return o;
+}
+
+/** Base price at the business plus the chosen options' deltas (F2-02). */
+export function unitPrice(p: Pick<Product, 'perBusiness' | 'optionGroups'>, businessId: string, sel: OptionSelection): number {
+  return unitPriceFor({ priceCentavos: offer(p, businessId).priceCentavos, optionGroups: p.optionGroups }, sel);
+}
+
+/** Cheapest and dearest unit price at the business ("from ₱69", F2-06). */
+export function priceRangeAt(p: Pick<Product, 'perBusiness' | 'optionGroups'>, businessId: string): { min: number; max: number } {
+  return priceRange({ priceCentavos: offer(p, businessId).priceCentavos, optionGroups: p.optionGroups });
+}
+
+const key = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The name to show on this menu: with its category when another product on the
+ * menu has the same name in a different category, "Dark Choco (Milk Tea)" (F2-07).
+ */
+export function menuName(p: Pick<Product, 'id' | 'name' | 'category'>, menu: readonly Pick<Product, 'id' | 'name' | 'category'>[]): string {
+  const name = p.name.trim();
+  const clash = menu.some((o) => o.id !== p.id && key(o.name) === key(name) && o.category !== p.category);
+  return clash ? `${name} (${p.category})` : name;
+}
+
+/** Cart, slip, history and CSV name: menu name plus the chosen options, "Dark Choco (Milk Tea) – 700mL" (F2-07). */
+export function displayName(
+  p: Pick<Product, 'id' | 'name' | 'category'>,
+  snapshot: readonly SelectedOption[],
+  menu: readonly Pick<Product, 'id' | 'name' | 'category'>[],
+): string {
+  return displayNameFor(menuName(p, menu), snapshot);
+}
+
+/**
+ * Changes a product's availability and/or price at one business only (F2-11).
+ * Selling at a new business needs a price there. Returns the same object when
+ * nothing changes.
+ */
+export function setOffer(p: Product, businessId: string, change: Partial<BusinessOffer>, now: string): Product {
+  if (change.priceCentavos !== undefined) {
+    assertCentavos(change.priceCentavos, 'price');
+    if (change.priceCentavos < 0) throw new CatalogError('price cannot be negative');
+  }
+  const current = p.perBusiness[businessId];
+  if (!current && change.priceCentavos === undefined) throw new CatalogError(`a price at ${businessId} is needed to sell it there`);
+  const next: BusinessOffer = {
+    available: change.available ?? current?.available ?? true,
+    priceCentavos: change.priceCentavos ?? current!.priceCentavos,
+  };
+  if (current && current.available === next.available && current.priceCentavos === next.priceCentavos) return p;
+  const perBusiness = { ...p.perBusiness, [businessId]: next };
+  return { ...p, perBusiness, priceCentavos: mirrorPrice(perBusiness), updatedAt: now };
+}
