@@ -582,3 +582,45 @@ The owner answered all ten open questions in `specs/v4/overview.md`; every answe
 - **Q10:** handmade products on an upgraded phone become Food Stall-only.
 
 Specs updated with v4.1 changelog lines: overview, F2, F6, F7, design.
+
+## D56 — v4 T1: schema v5, migrations, backups v1–v4, seed loader (F6-01..04, F2-03, F2-04, F7-05)
+Branch `v4/grumpys`.
+
+**Dexie and backup schema v5.**
+- **New tables:** `businesses` (synced) and `paymentGroups` (synced, indexed by business and `paidAt`).
+- **New indexes:** `products.templateKey`, `orders.businessId` / `paymentStatus` / `paidAt`, `dayCloses.businessId`.
+- **New fields** (types in `src/domain/types.ts`):
+  - products: `perBusiness` and `icon`;
+  - orders: `businessId`, `customerLabel`, `paymentStatus`, `paidAt`, `paymentGroupId`, `changeCentavos`;
+  - order items: `removed`;
+  - day closes: `businessId`;
+  - device settings: `lastBusinessId` and `tipsShown`.
+- **Synced tables:** both new tables join `SYNCED_TABLES`, and the "every table synced or local-only" test covers them.
+
+**One migration rule for phones and backups** (`upgradeProductToV5`, `upgradeOrderToV5`):
+- old products → sold at the stall at their old price, not at Grumpy's;
+- old orders → stall, paid, `paidAt = createdAt`, no customer;
+- old day closes → stall.
+
+The Dexie upgrade also sets `lastBusinessId = 'stall'` (the phone was used for the stall) and then runs the seed. Product `updatedAt` is left alone, so products the seller edited still count as edited.
+
+**Seed** (`src/domain/seed.ts`, `src/data/seed.ts`; the bundled `src/seed/seed-menu-v4.json` must equal `specs/v4/seed-menu-v4.json`, checked by a test):
+- **Validation:** `parseSeedMenu` validates the file and turns pesos into centavos. Option presets resolve to stable ids (`<key>#<preset>/<option>`).
+- **Planning:** `planSeed` adds missing products with ids derived from the key (`seed-<key>`, the same on every phone, so two phones seeding offline don't duplicate). It matches existing products by `templateKey` and never touches a product the seller edited (`updatedAt > createdAt`), hid, or made unavailable somewhere. Matched, unedited products only gain the seed's icon and a confirmed price.
+- **Categories:** business categories keep the seed order, plus any category a product sold there uses (e.g. a handmade "Snacks").
+- **Idempotent:** planning again after applying gives an empty plan.
+
+**[Claude Code: choose] Sequencing** (specs/v4/tasks.md v4.1; spec changed before code):
+- `Product.priceCentavos` stays as a temporary mirror of the price at the first available business, so today's editor, cart and order screen keep working; T5 removes it.
+- New orders and closes default to the stall, and orders to paid, until T3 (switcher) and T7 (pay later).
+- A fresh install is seeded at first launch in T3 (businesses) and T13 (products, with onboarding removed). Until then the seed runs in the upgrade of existing phones.
+
+**Backups:**
+- A v5 file adds `businesses` and `paymentGroups` (menu files carry businesses but no payment groups).
+- v1–v4 files upgrade in memory through the same rules.
+- Soft-removed items don't count in the totals check.
+- Damaged v5 records are refused before anything is written.
+
+**Traceability:** 12 / 56 MUSTs have tests. F1-01, F2-01, F2-02, F2-05 and F2-11 so far have only data and domain tests; their screen tests come with T2–T5.
+
+**Gates:** lint, typecheck, 883 unit tests (coverage bars met), 166 E2E on both phones (2 expected skips).

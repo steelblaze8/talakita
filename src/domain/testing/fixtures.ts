@@ -8,6 +8,9 @@ export function makeOrder(overrides: Partial<Order> = {}): Order {
   const createdAt = overrides.createdAt ?? '2026-04-10T02:00:00.000Z';
   return {
     id: nextId('order'),
+    businessId: 'stall',
+    paymentStatus: 'paid',
+    paidAt: createdAt,
     deviceId: 'device-a',
     staffName: "Ana's phone",
     createdAt,
@@ -104,6 +107,7 @@ export function makeDayClose(overrides: Partial<DayClose> = {}): DayClose {
   const createdAt = overrides.createdAt ?? '2026-04-10T13:00:00.000Z';
   return {
     id: nextId('close'),
+    businessId: 'stall',
     deviceId: 'device-a',
     staffName: "Ana's phone",
     businessDate: '2026-04-10',
@@ -119,10 +123,12 @@ export function makeDayClose(overrides: Partial<DayClose> = {}): DayClose {
 }
 
 export function makeProduct(overrides: Partial<Product> = {}): Product {
+  const priceCentavos = overrides.priceCentavos ?? 12_000;
   return {
     id: nextId('product'),
     name: 'Pancit',
-    priceCentavos: 12_000,
+    priceCentavos,
+    perBusiness: { stall: { available: true, priceCentavos } },
     category: 'Meals',
     sortOrder: 0,
     active: true,

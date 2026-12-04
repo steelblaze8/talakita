@@ -25,7 +25,8 @@ interface Product {
   sortOrder: number;
   createdAt: string; updatedAt: string;
 }
-// priceCentavos (old single price) removed after migration.
+// priceCentavos (old single price) removed after migration. Kept until T5 as a read-only mirror of the
+// price at the first available business, so pre-v4 screens keep working (tasks.md v4.1).
 
 // Order (changed)
 interface Order {
@@ -102,3 +103,4 @@ interface PaymentGroup {           // synced
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §3, plus Claude Code's notes (schema number, indexes, deterministic seed ids, ID-prefixed titles).
+- v4.1 (2026-12-04): `priceCentavos` kept as a temporary mirror until T5.

@@ -5,9 +5,13 @@
  */
 import { SCHEMA_VERSION } from './schema.ts';
 import { manilaStamp, normalizeIso } from './time.ts';
+import { LEGACY_BUSINESS_ID } from './product.ts';
 import type {
   Beneficiary,
+  Business,
+  BusinessOffer,
   DayClose,
+  PaymentGroup,
   OptionGroup,
   Order,
   OrderItem,
@@ -34,6 +38,10 @@ export interface BackupFile {
   orderItems: OrderItem[];
   /** Schema v3 (E4). */
   dayCloses: DayClose[];
+  /** Schema v5 (F6-04). */
+  businesses: Business[];
+  /** Schema v5 (F6-04). */
+  paymentGroups: PaymentGroup[];
   settings?: Settings;
 }
 
@@ -44,6 +52,8 @@ export interface BackupSource {
   orders?: readonly Order[];
   orderItems?: readonly OrderItem[];
   dayCloses?: readonly DayClose[];
+  businesses?: readonly Business[];
+  paymentGroups?: readonly PaymentGroup[];
   settings?: Settings;
 }
 
@@ -59,6 +69,9 @@ export function buildBackup(src: BackupSource, now: string, kind: BackupKind = '
     orders: kind === 'backup' ? [...(src.orders ?? [])] : [],
     orderItems: kind === 'backup' ? [...(src.orderItems ?? [])] : [],
     dayCloses: kind === 'backup' ? [...(src.dayCloses ?? [])] : [],
+    // Menu files carry the businesses too: a product's prices are per business.
+    businesses: [...(src.businesses ?? [])],
+    paymentGroups: kind === 'backup' ? [...(src.paymentGroups ?? [])] : [],
     ...(kind === 'backup' && src.settings ? { settings: src.settings } : {}),
   };
 }
@@ -131,12 +144,19 @@ export function isOptionGroup(v: unknown): v is OptionGroup {
   );
 }
 
+function isBusinessOffer(v: unknown): v is BusinessOffer {
+  return isObj(v) && isBool(v.available) && isNonNegInt(v.priceCentavos);
+}
+
 export function isProduct(v: unknown): v is Product {
   return (
     isObj(v) &&
     hasBase(v) &&
     isStr(v.name) &&
     isNonNegInt(v.priceCentavos) &&
+    isObj(v.perBusiness) &&
+    Object.values(v.perBusiness).every(isBusinessOffer) &&
+    optStr(v.icon) &&
     isStr(v.category) &&
     isInt(v.sortOrder) &&
     isBool(v.active) &&
@@ -156,6 +176,8 @@ export function isDayClose(v: unknown): v is DayClose {
   return (
     isObj(v) &&
     hasBase(v) &&
+    isStr(v.businessId) &&
+    v.businessId.length > 0 &&
     isStr(v.deviceId) &&
     isStr(v.staffName) &&
     isDateKey(v.businessDate) &&
@@ -181,6 +203,13 @@ export function isOrder(v: unknown): v is Order {
   return (
     isObj(v) &&
     hasBase(v) &&
+    isStr(v.businessId) &&
+    v.businessId.length > 0 &&
+    oneOf('unpaid', 'paid')(v.paymentStatus) &&
+    (v.paidAt === undefined || isIso(v.paidAt)) &&
+    optStr(v.customerLabel) &&
+    optStr(v.paymentGroupId) &&
+    (v.changeCentavos === undefined || isNonNegInt(v.changeCentavos)) &&
     isStr(v.deviceId) &&
     isStr(v.staffName) &&
     isInt(v.grossCentavos) &&
@@ -214,7 +243,35 @@ export function isOrderItem(v: unknown): v is OrderItem {
     isInt(v.discountCentavos) &&
     Array.isArray(v.selectedOptions) &&
     v.selectedOptions.every(isSelectedOption) &&
-    isStr(v.displayName)
+    isStr(v.displayName) &&
+    (v.removed === undefined || isBool(v.removed))
+  );
+}
+
+export function isBusiness(v: unknown): v is Business {
+  return (
+    isObj(v) &&
+    hasBase(v) &&
+    isStr(v.label) &&
+    isStr(v.fullName) &&
+    isStr(v.color) &&
+    isInt(v.sortOrder) &&
+    Array.isArray(v.categories) &&
+    v.categories.every(isStr)
+  );
+}
+
+export function isPaymentGroup(v: unknown): v is PaymentGroup {
+  return (
+    isObj(v) &&
+    hasBase(v) &&
+    isStr(v.businessId) &&
+    Array.isArray(v.orderIds) &&
+    v.orderIds.every(isStr) &&
+    isNonNegInt(v.totalCentavos) &&
+    (v.cashReceivedCentavos === undefined || isNonNegInt(v.cashReceivedCentavos)) &&
+    (v.changeCentavos === undefined || isNonNegInt(v.changeCentavos)) &&
+    isIso(v.paidAt)
   );
 }
 
@@ -292,7 +349,39 @@ export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {
   // v3 → v4 changed how the phone stores settings and Senior/PWD details, not
   // the file: a backup still embeds both (HANDOFF_E9 §4, DECISIONS D48).
   3: (raw) => raw,
+  // v4 → v5 (specs/v4 F6-02, F6-03): everything before belonged to the stall and was paid.
+  4: (raw) => ({
+    ...raw,
+    products: mapObjects(raw.products, upgradeProductToV5),
+    orders: mapObjects(raw.orders, upgradeOrderToV5),
+    dayCloses: mapObjects(raw.dayCloses, (c) => ({ ...c, businessId: c.businessId ?? LEGACY_BUSINESS_ID })),
+    businesses: raw.businesses ?? [],
+    paymentGroups: raw.paymentGroups ?? [],
+  }),
 };
+
+/**
+ * F6-02 for one product: sold at the stall at its old price, not at Grumpy's
+ * (which needs no entry: absent = not sold there). Shared with the Dexie upgrade.
+ */
+export function upgradeProductToV5<T extends object>(p: T): T & Pick<Product, 'perBusiness'> {
+  const r = p as T & Partial<Product>;
+  return {
+    ...p,
+    perBusiness: r.perBusiness ?? { [LEGACY_BUSINESS_ID]: { available: true, priceCentavos: r.priceCentavos ?? 0 } },
+  };
+}
+
+/** F6-03 for one order: the stall's, paid when it was made, no customer. Shared with the Dexie upgrade. */
+export function upgradeOrderToV5<T extends object>(o: T): T & Pick<Order, 'businessId' | 'paymentStatus'> {
+  const r = o as T & Partial<Order>;
+  return {
+    ...o,
+    businessId: r.businessId ?? LEGACY_BUSINESS_ID,
+    paymentStatus: r.paymentStatus ?? 'paid',
+    ...(r.paidAt === undefined && r.paymentStatus === undefined && typeof r.createdAt === 'string' ? { paidAt: r.createdAt } : {}),
+  };
+}
 
 export function migrateBackup(
   raw: Obj,
@@ -329,6 +418,7 @@ export function checkOrderTotals(orders: readonly Order[], items: readonly Order
   for (const o of orders) byOrder.set(o.id, { gross: 0, discount: 0 });
   for (const [i, it] of items.entries()) {
     const at = `orderItems #${i + 1}`;
+    if (it.removed) continue; // soft-removed lines never count (F4-07)
     if (it.unitPriceCentavos < 0 || it.discountCentavos < 0) return `${at} has a negative amount`;
     if (it.lineTotalCentavos !== it.unitPriceCentavos * it.qty) return `${at} total is not price × quantity`;
     if (it.discountCentavos > it.lineTotalCentavos) return `${at} discount is more than its total`;
@@ -385,7 +475,9 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
   const orders = checkList(migrated, 'orders', isOrder);
   const orderItems = checkList(migrated, 'orderItems', isOrderItem);
   const dayCloses = checkList(migrated, 'dayCloses', isDayClose);
-  for (const r of [products, orders, orderItems, dayCloses]) {
+  const businesses = checkList(migrated, 'businesses', isBusiness);
+  const paymentGroups = checkList(migrated, 'paymentGroups', isPaymentGroup);
+  for (const r of [products, orders, orderItems, dayCloses, businesses, paymentGroups]) {
     if (typeof r === 'string') return { ok: false, error: `Backup is damaged: ${r}.` };
   }
   const inconsistent = checkOrderTotals(orders as Order[], orderItems as OrderItem[]);
@@ -407,9 +499,12 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
       orders: (orders as Order[]).map((o) => ({
         ...normalizeTimes(o),
         ...(o.voidedAt !== undefined ? { voidedAt: normalizeIso(o.voidedAt) } : {}),
+        ...(o.paidAt !== undefined ? { paidAt: normalizeIso(o.paidAt) } : {}),
       })),
       orderItems: (orderItems as OrderItem[]).map(normalizeTimes),
       dayCloses: (dayCloses as DayClose[]).map(normalizeTimes),
+      businesses: (businesses as Business[]).map(normalizeTimes),
+      paymentGroups: (paymentGroups as PaymentGroup[]).map((g) => ({ ...normalizeTimes(g), paidAt: normalizeIso(g.paidAt) })),
       ...(isSettings(migrated.settings) ? { settings: migrated.settings } : {}),
     },
   };

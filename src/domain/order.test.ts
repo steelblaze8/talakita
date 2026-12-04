@@ -113,6 +113,9 @@ describe('createOrder', () => {
     );
     expect(order).toEqual({
       id: 'id-1',
+      businessId: 'stall', // until the business switcher (T3)
+      paymentStatus: 'paid', // until pay-later (T7)
+      paidAt: now,
       deviceId: 'dev-a',
       staffName: "Ana's phone",
       createdAt: now,

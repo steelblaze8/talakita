@@ -11,6 +11,7 @@
  */
 import { centavosToDisplay, sumCentavos } from './money.ts';
 import { isInRange, manilaDateKey, manilaParts, type DayRange } from './time.ts';
+import { LEGACY_BUSINESS_ID } from './product.ts';
 import type { DayClose, Order } from './types.ts';
 
 export class DayCloseError extends Error {
@@ -68,6 +69,8 @@ export function varianceLabel(varianceCentavos: number): string {
 }
 
 export interface DayCloseInput {
+  /** Each business has its own cash box (F5-04). Default LEGACY_BUSINESS_ID until T10. */
+  businessId?: string;
   deviceId: string;
   staffName: string;
   businessDate: string;
@@ -108,6 +111,7 @@ export function createDayClose(
   const expectedCashCentavos = input.startingCashCentavos + salesCentavos;
   return {
     id: ctx.newId(),
+    businessId: input.businessId ?? LEGACY_BUSINESS_ID,
     deviceId: input.deviceId,
     staffName: input.staffName,
     businessDate: input.businessDate,

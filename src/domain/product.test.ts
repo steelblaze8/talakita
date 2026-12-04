@@ -7,8 +7,7 @@ import {
   listCategories,
   nextSortOrder,
   reorderProducts,
-  sortProducts,
-} from './product.ts';
+  sortProducts, mirrorPrice } from './product.ts';
 import { cleanSettings, defaultSettings, SettingsError } from './settings.ts';
 import { OptionError } from './options.ts';
 import { makeMilktea, makeProduct } from './testing/fixtures.ts';
@@ -17,12 +16,37 @@ const now = '2026-04-10T02:00:00.000Z';
 const later = '2026-04-10T03:00:00.000Z';
 const ctx = { now, newId: () => 'p-new', sortOrder: 4 };
 
+describe('[F2-01] per-business prices (v4 T1; the single price is a temporary mirror)', () => {
+  it('[F2-01] a new product is sold at the given business (default Grumpy’s), with an icon if given', () => {
+    expect(createProduct({ name: 'Iced Tea', priceCentavos: 4500, businessId: 'stall', icon: ' 🧊 ' }, ctx)).toMatchObject({
+      perBusiness: { stall: { available: true, priceCentavos: 4500 } },
+      priceCentavos: 4500,
+      icon: '🧊',
+    });
+    expect(createProduct({ name: 'X', priceCentavos: 1 }, ctx).perBusiness).toEqual({ grumpys: { available: true, priceCentavos: 1 } });
+  });
+
+  it('[F2-01] the mirror is the price where it is sold; a single-price edit changes only businesses that sell it', () => {
+    expect(mirrorPrice({ grumpys: { available: false, priceCentavos: 100 }, stall: { available: true, priceCentavos: 200 } })).toBe(200);
+    expect(mirrorPrice({ grumpys: { available: false, priceCentavos: 100 } })).toBe(100);
+    expect(mirrorPrice({})).toBe(0);
+    const p = makeProduct({ perBusiness: { grumpys: { available: false, priceCentavos: 100 }, stall: { available: true, priceCentavos: 200 } } });
+    expect(editProduct(p, { priceCentavos: 250 }, later).perBusiness).toEqual({
+      grumpys: { available: false, priceCentavos: 100 },
+      stall: { available: true, priceCentavos: 250 },
+    });
+    const nowhere = makeProduct({ perBusiness: { stall: { available: false, priceCentavos: 200 } } });
+    expect(editProduct(nowhere, { priceCentavos: 300 }, later).perBusiness).toEqual({ stall: { available: false, priceCentavos: 300 } });
+  });
+});
+
 describe('createProduct', () => {
   it('normalises whitespace and defaults the category', () => {
     expect(createProduct({ name: '  Pancit   Canton ', priceCentavos: 12_000 }, ctx)).toEqual({
       id: 'p-new',
       name: 'Pancit Canton',
       priceCentavos: 12_000,
+      perBusiness: { grumpys: { available: true, priceCentavos: 12_000 } },
       category: DEFAULT_CATEGORY,
       sortOrder: 4,
       active: true,

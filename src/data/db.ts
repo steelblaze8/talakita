@@ -9,17 +9,25 @@ import Dexie, { type DexieOptions, type EntityTable, type Table } from 'dexie';
 // Types only: the addon itself is loaded on demand in openDb(), and only when sync is on.
 import type {} from 'dexie-cloud-addon';
 import { SYNC_CONFIG } from '../config/sync.ts';
+import seedFile from '../seed/seed-menu-v4.json';
 import {
   addLineNumbers,
+  parseSeedMenu,
+  planSeed,
+  LEGACY_BUSINESS_ID,
   splitSettings,
+  upgradeOrderToV5,
+  upgradeProductToV5,
   upgradeItemToV3,
   upgradeProductToV3,
   type Beneficiary,
+  type Business,
   type DayClose,
   type DeviceSettings,
   type Meta,
   type Order,
   type OrderItem,
+  type PaymentGroup,
   type PhoneSync,
   type Product,
   type Settings,
@@ -36,7 +44,20 @@ export const DEVICE_KEY = 'device';
  */
 export const LOCAL_ONLY_TABLES = ['deviceSettings', 'beneficiaries', 'meta'] as const;
 /** Tables a store's phones share once cloud sync is on. */
-export const SYNCED_TABLES = ['products', 'orders', 'orderItems', 'dayCloses', 'storeSettings', 'phoneSyncs'] as const;
+export const SYNCED_TABLES = [
+  'products',
+  'orders',
+  'orderItems',
+  'dayCloses',
+  'storeSettings',
+  'phoneSyncs',
+  // v5 (specs/v4 F6-06)
+  'businesses',
+  'paymentGroups',
+] as const;
+
+/** The owner's two menus, bundled (specs/v4/seed-menu-v4.json; a test checks they're identical). */
+export const SEED_MENU = parseSeedMenu(seedFile);
 
 /** An order as stored since v4: Senior/PWD details live in the local `beneficiaries` table. */
 export type StoredOrder = Omit<Order, 'beneficiaries'>;
@@ -62,6 +83,10 @@ export class TalaKitaDB extends Dexie {
   declare beneficiaries: EntityTable<OrderBeneficiaries, 'orderId'>;
   /** Synced. Each phone's last finished sync, for "do totals include every phone?" (v4). */
   declare phoneSyncs: EntityTable<PhoneSync, 'deviceId'>;
+  /** Synced. The owner's businesses (v5, F1-01). */
+  declare businesses: EntityTable<Business, 'id'>;
+  /** Synced. Orders paid together (v5, F4-05). */
+  declare paymentGroups: EntityTable<PaymentGroup, 'id'>;
 
   constructor(name: string = DB_NAME, options?: Pick<DexieOptions, 'addons'>) {
     super(name, options);
@@ -120,6 +145,41 @@ export class TalaKitaDB extends Dexie {
           delete o.beneficiaries;
         });
         await tx.table('beneficiaries').bulkPut(details);
+      });
+    // v5 — specs/v4 (Grumpy's refactor; v5 because E9 took v4): two businesses,
+    // per-business prices, payment status. Everything before belonged to the
+    // stall and was paid (F6-02, F6-03); then both menus are seeded (F2-03).
+    // Same helpers as the backup migration, so a migrated phone and an
+    // imported copy of it come out identical. updatedAt is left alone, so
+    // products the seller edited still count as edited (F2-04).
+    this.version(5)
+      .stores({
+        products: 'id, sortOrder, category, templateKey',
+        orders: 'id, createdAt, deviceId, updatedAt, businessId, paymentStatus, paidAt',
+        dayCloses: 'id, businessDate, deviceId, updatedAt, businessId',
+        businesses: 'id',
+        paymentGroups: 'id, businessId, paidAt',
+      })
+      .upgrade(async (tx) => {
+        await tx.table('products').toCollection().modify((p: Record<string, unknown>) => {
+          Object.assign(p, upgradeProductToV5(p));
+        });
+        await tx.table('orders').toCollection().modify((o: Record<string, unknown>) => {
+          Object.assign(o, upgradeOrderToV5(o));
+        });
+        await tx.table('dayCloses').toCollection().modify((c: Partial<DayClose>) => {
+          c.businessId ??= LEGACY_BUSINESS_ID;
+        });
+        // The phone was used for the stall: it reopens there (F1-04).
+        const device = await tx.table<DeviceSettings, string>('deviceSettings').get(DEVICE_KEY);
+        if (device) await tx.table('deviceSettings').put({ ...device, lastBusinessId: LEGACY_BUSINESS_ID }, DEVICE_KEY);
+        const plan = planSeed(
+          SEED_MENU,
+          { products: await tx.table<Product, string>('products').toArray(), businesses: [] },
+          new Date().toISOString(),
+        );
+        await tx.table('businesses').bulkAdd(plan.businesses);
+        await tx.table('products').bulkPut([...plan.update, ...plan.add]);
       });
   }
 }

@@ -14,6 +14,7 @@ import {
 import { listOrders, recordSale, toStoredOrder, voidOrderById } from './orders.ts';
 import { addProduct, listProducts, updateProduct } from './products.ts';
 import { META_KEYS, getMeta, getSettings } from './settings.ts';
+import { menuOf, seedMenus } from './seed.ts';
 import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
 
 const tea: CartLine = { productName: 'Iced tea', unitPriceCentavos: 3500, qty: 2, discountType: 'none' };
@@ -352,5 +353,34 @@ describe('import (merge)', () => {
     });
     expect(await snapshot(a)).toEqual(before);
     expect(await getMeta(a, META_KEYS.lastImportAt)).toBeUndefined();
+  });
+});
+
+describe('[F6-04] backups with businesses and payment groups (schema v5)', () => {
+  it('[F6-04] export carries businesses, per-business prices and payment groups; restoring brings them to a new phone', async () => {
+    const deps = testDeps('2026-12-04T02:00:00.000Z');
+    const a = await onboardedDb(deps);
+    await seedMenus(a, deps);
+    await a.paymentGroups.add({ id: 'g1', businessId: 'grumpys', orderIds: [], totalCentavos: 0, paidAt: '2026-12-04T02:00:00.000Z', createdAt: '2026-12-04T02:00:00.000Z', updatedAt: '2026-12-04T02:00:00.000Z' });
+    const file = await exportBackup(a, deps);
+    expect(file.businesses.map((b) => b.id)).toEqual(['grumpys', 'stall']);
+    expect(file.paymentGroups.map((g) => g.id)).toEqual(['g1']);
+    expect(file.products.find((p) => p.templateKey === 'grumpys/beef-tapa')!.perBusiness).toEqual({ grumpys: { available: true, priceCentavos: 10_900 } });
+
+    const b = freshDb();
+    const r = await restoreFromFile(b, JSON.stringify(file), testDeps('2026-12-04T03:00:00.000Z', 'b'));
+    expect(r).toMatchObject({ ok: true, plan: { businesses: { added: 2 }, paymentGroups: { added: 1 } } });
+    expect((await b.businesses.toArray()).map((x) => x.label).sort()).toEqual(['Food Stall', "Grumpy's"]);
+    expect(await menuOf(b, 'grumpys')).toHaveLength(37);
+  });
+
+  it('[F6-04] a menu file carries the businesses with the products, never payment groups', async () => {
+    const deps = testDeps('2026-12-04T02:00:00.000Z');
+    const a = await onboardedDb(deps);
+    await seedMenus(a, deps);
+    await a.paymentGroups.add({ id: 'g1', businessId: 'grumpys', orderIds: [], totalCentavos: 0, paidAt: '2026-12-04T02:00:00.000Z', createdAt: '2026-12-04T02:00:00.000Z', updatedAt: '2026-12-04T02:00:00.000Z' });
+    const menu = await exportMenu(a, deps);
+    expect(menu.businesses).toHaveLength(2);
+    expect(menu.paymentGroups).toEqual([]);
   });
 });

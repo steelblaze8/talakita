@@ -8,7 +8,7 @@ For each task:
 | # | Done | Task | Covers |
 |---|---|---|---|
 | T0 | ☑ | Create the spec files and the `npm run trace` script. **Gate 1: owner review.** | — |
-| T1 | ☐ | Schema v4 (v5 on E9, Q7) + migrations + backup import of older versions + seed loader from `seed-menu-v4.json` (idempotent) | F6-01..04, F2-03, F2-04, F7-05 |
+| T1 | ☑ | Schema v4 (v5 on E9, Q7) + migrations + backup import of older versions + seed loader from `seed-menu-v4.json` (idempotent) | F6-01..04, F2-03, F2-04, F7-05 |
 | T2 | ☐ | Domain: catalog, pricing, display name, menu per business | F2-01, 02, 05, 07, 11 |
 | T3 | ☐ | Business switcher, last-used business, cart guard, colours | F1-01..06 |
 | T4 | ☐ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
@@ -26,7 +26,11 @@ For each task:
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (`npm run spike:build` + tunnel), so it never touches the live site.
 - **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
+- **Sequencing so every task ends green** (v4.1):
+  - **T1** adds the per-business prices, and keeps the old single `priceCentavos` as a temporary mirror (the price at the product's first available business), so today's editor, cart and order screen keep working. **T5** removes the mirror once the editor is per-business.
+  - **Seeding:** T1 runs the seed in the upgrade of existing phones and ships `seedMenus()`, tested at data level for F2-03 and F2-04. On a fresh install, **T3** seeds the two businesses and **T13** seeds the products at first launch, together with removing onboarding; running it earlier would clash with onboarding's starter-menu step. The first-launch E2E test for F2-03 lands in T13.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §4. T0 ticked when the specs and trace script landed; T14 also adds trace to CI.
+- v4.1 (2026-12-04): sequencing note (temporary price mirror until T5; first-launch seeding in T3/T13).

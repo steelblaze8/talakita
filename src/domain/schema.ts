@@ -10,5 +10,9 @@
  *      (synced) + deviceSettings (local); Senior/PWD details moved out of orders
  *      into a local-only beneficiaries table; new phoneSyncs table. The backup
  *      file keeps its v3 shape (settings and beneficiaries embedded): DECISIONS D48.
+ * v5 — specs/v4 (Grumpy's refactor; numbered v5 because E9 took v4, F6 notes):
+ *      businesses and paymentGroups tables; Product.perBusiness/icon;
+ *      Order.businessId/paymentStatus/paidAt/customerLabel/paymentGroupId/changeCentavos;
+ *      OrderItem.removed; DayClose.businessId; DeviceSettings.lastBusinessId/tipsShown.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;

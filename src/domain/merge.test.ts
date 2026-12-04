@@ -159,6 +159,8 @@ describe('importSummaryText', () => {
     products: { toPut: [], added: p[0], updated: p[1], skipped: 0, rejected: 0 },
     orderItems: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
     dayCloses: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
+    businesses: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
+    paymentGroups: { toPut: [], added: 0, updated: 0, skipped: 0, rejected: 0 },
   });
 
   it('pluralises and only mentions products when they changed', () => {

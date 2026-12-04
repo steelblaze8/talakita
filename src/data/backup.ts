@@ -37,7 +37,7 @@ async function source(db: TalaKitaDB, deps: Deps) {
 
 /** Everything on this phone, including Senior/PWD details. */
 export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Promise<BackupFile> {
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, ...settingsTables(db)], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, ...settingsTables(db)], async () => {
     const { settings, deviceId, staffName } = await source(db, deps);
     return buildBackup(
       {
@@ -47,6 +47,8 @@ export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Pro
         orders: await allOrders(db),
         orderItems: await db.orderItems.toArray(),
         dayCloses: await db.dayCloses.toArray(),
+        businesses: await db.businesses.toArray(),
+        paymentGroups: await db.paymentGroups.toArray(),
         ...(settings ? { settings } : {}),
       },
       deps.now(),
@@ -56,9 +58,13 @@ export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Pro
 
 /** Products only, for sharing the menu with the other phone. */
 export async function exportMenu(db: TalaKitaDB, deps: Deps = systemDeps): Promise<BackupFile> {
-  return db.transaction('rw', [db.products, ...settingsTables(db)], async () => {
+  return db.transaction('rw', [db.products, db.businesses, ...settingsTables(db)], async () => {
     const { deviceId, staffName } = await source(db, deps);
-    return buildBackup({ deviceId, staffName, products: await db.products.toArray() }, deps.now(), 'menu');
+    return buildBackup(
+      { deviceId, staffName, products: await db.products.toArray(), businesses: await db.businesses.toArray() },
+      deps.now(),
+      'menu',
+    );
   });
 }
 
@@ -87,7 +93,7 @@ export async function importFile(db: TalaKitaDB, text: string, deps: Deps = syst
 }
 
 async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Promise<ImportResult> {
-  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.meta], async () => {
+  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, db.meta], async () => {
     const localOrders = await allOrders(db);
     const p = planImport(
       {
@@ -95,6 +101,8 @@ async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Prom
         orders: localOrders,
         orderItems: await db.orderItems.toArray(),
         dayCloses: await db.dayCloses.toArray(),
+        businesses: await db.businesses.toArray(),
+        paymentGroups: await db.paymentGroups.toArray(),
       },
       backup,
     );
@@ -106,6 +114,8 @@ async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Prom
     await db.beneficiaries.bulkPut(backup.orders.filter((o) => !known.has(o.id)).flatMap((o) => toBeneficiaryRow(o) ?? []));
     await db.orderItems.bulkPut(p.orderItems.toPut);
     await db.dayCloses.bulkPut(p.dayCloses.toPut);
+    await db.businesses.bulkPut(p.businesses.toPut);
+    await db.paymentGroups.bulkPut(p.paymentGroups.toPut);
     await setMeta(db, META_KEYS.lastImportAt, deps.now());
     return p;
   });
@@ -127,7 +137,7 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
   const restored = backup.settings;
   // One transaction: either the data and the settings both land, or neither
   // does (no restored-but-not-set-up phone if the settings write fails).
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, ...settingsTables(db)], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, ...settingsTables(db)], async () => {
     const result = await applyImport(db, backup, deps);
     if (await getSettings(db)) return result;
     const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;

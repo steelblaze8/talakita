@@ -145,7 +145,7 @@ describe('parseBackup', () => {
 
   it('reports a missing migration step instead of importing half-upgraded data', () => {
     const r = parseBackup(JSON.stringify({ app: 'TalaKita', schemaVersion: 1 }), SCHEMA_VERSION + 1);
-    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 4/) });
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/no migration from schema version 5/) });
   });
 
   it('real v1 file → v4: numbers each order’s items, adds option/close defaults, then validates', () => {
@@ -167,7 +167,7 @@ describe('parseBackup', () => {
     const r = parseBackup(JSON.stringify(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.backup.schemaVersion).toBe(4);
+    expect(r.backup.schemaVersion).toBe(SCHEMA_VERSION);
     expect(r.backup.orderItems.map((i) => [i.id, i.lineNo, i.displayName, i.selectedOptions])).toEqual([
       ['z', 1, 'Pancit', []],
       ['c', 0, 'Pancit', []],
@@ -273,7 +273,7 @@ describe('parseBackup', () => {
       { deviceId: 'd', staffName: 'S', products: [milktea], orders: [order], orderItems: [item], dayCloses: [close] },
       '2026-04-10T10:00:00.000Z',
     );
-    expect(b.schemaVersion).toBe(4);
+    expect(b.schemaVersion).toBe(SCHEMA_VERSION);
     expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
   });
 
@@ -397,3 +397,79 @@ describe('record guards', () => {
     expect(check()).toBe(false);
   });
 });
+
+describe('[F6-04] backup schema v5 (v4 Grumpy’s refactor; E9 used v4)', () => {
+  const v4Order = () => {
+    const { businessId: _b, paymentStatus: _s, paidAt: _p, ...o } = makeOrder({ id: 'o-old', createdAt: '2026-11-30T03:00:00.000Z', netCentavos: 13_000, grossCentavos: 13_000 });
+    return o;
+  };
+  const v4Item = () => makeItem({ orderId: 'o-old', unitPriceCentavos: 13_000, lineTotalCentavos: 13_000 });
+  const v4Product = () => {
+    const { perBusiness: _pb, ...p } = makeProduct({ id: 'p-old', priceCentavos: 13_000 });
+    return p;
+  };
+  const v4Close = () => {
+    const { businessId: _b, ...c } = makeDayClose({ id: 'c-old' });
+    return c;
+  };
+
+  it('[F6-04][F6-02][F6-03] a v4 file imports with the migration rules: stall prices, paid stall orders, stall closes (worked example 7)', () => {
+    const v4 = { app: 'TalaKita', kind: 'backup', schemaVersion: 4, products: [v4Product()], orders: [v4Order()], orderItems: [v4Item()], dayCloses: [v4Close()] };
+    const r = parseBackup(JSON.stringify(v4));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.backup.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(r.backup.products[0]).toMatchObject({ perBusiness: { stall: { available: true, priceCentavos: 13_000 } } });
+    expect(r.backup.products[0]!.perBusiness).not.toHaveProperty('grumpys');
+    expect(r.backup.orders[0]).toMatchObject({ businessId: 'stall', paymentStatus: 'paid', paidAt: '2026-11-30T03:00:00.000Z' });
+    expect(r.backup.orders[0]).not.toHaveProperty('customerLabel');
+    expect(r.backup.dayCloses[0]).toMatchObject({ businessId: 'stall' });
+    expect(r.backup).toMatchObject({ businesses: [], paymentGroups: [] });
+  });
+
+  it('[F6-04] v1, v2 and v3 files still import, all the way to v5', () => {
+    for (const schemaVersion of [1, 2, 3]) {
+      const order = v4Order();
+      const { selectedOptions: _s, displayName: _d, lineNo: _l, ...oldItem } = v4Item();
+      const { optionGroups: _o, needsPriceReview: _n, ...oldProduct } = v4Product();
+      const file = {
+        app: 'TalaKita',
+        schemaVersion,
+        products: [schemaVersion >= 3 ? v4Product() : oldProduct],
+        orders: [order],
+        orderItems: [schemaVersion >= 3 ? v4Item() : schemaVersion === 2 ? { ...oldItem, lineNo: 0 } : oldItem],
+      };
+      const r = parseBackup(JSON.stringify(file));
+      expect(r, `v${schemaVersion}`).toMatchObject({ ok: true, backup: { schemaVersion: SCHEMA_VERSION } });
+      if (r.ok) expect(r.backup.orders[0]).toMatchObject({ businessId: 'stall', paymentStatus: 'paid' });
+    }
+  });
+
+  it('[F6-04] a v5 backup round-trips businesses, per-business prices, payment fields, soft-removed items and payment groups', () => {
+    const business = { id: 'grumpys', label: "Grumpy's", fullName: "Grumpy's All Day Breakfast", color: '#B45309', sortOrder: 1, categories: ['Breakfast'], createdAt: NOW5, updatedAt: NOW5 };
+    const product = makeProduct({ id: 'p1', icon: '🥩', perBusiness: { grumpys: { available: true, priceCentavos: 10_900 }, stall: { available: false, priceCentavos: 12_000 } }, priceCentavos: 10_900 });
+    const unpaid = makeOrder({ id: 'o1', businessId: 'grumpys', paymentStatus: 'unpaid', customerLabel: 'Ate Joy', grossCentavos: 10_900, netCentavos: 10_900 });
+    delete (unpaid as Partial<typeof unpaid>).paidAt;
+    const groupPaid = makeOrder({ id: 'o2', businessId: 'grumpys', paymentGroupId: 'g1', paidAt: NOW5, grossCentavos: 6900, netCentavos: 6900 });
+    const items = [
+      makeItem({ id: 'i1', orderId: 'o1', unitPriceCentavos: 10_900, lineTotalCentavos: 10_900 }),
+      makeItem({ id: 'i1b', orderId: 'o1', unitPriceCentavos: 6900, lineTotalCentavos: 6900, removed: true }), // doesn't count
+      makeItem({ id: 'i2', orderId: 'o2', unitPriceCentavos: 6900, lineTotalCentavos: 6900 }),
+    ];
+    const group = { id: 'g1', businessId: 'grumpys', orderIds: ['o2'], totalCentavos: 6900, cashReceivedCentavos: 10_000, changeCentavos: 3100, paidAt: NOW5, createdAt: NOW5, updatedAt: NOW5 };
+    const b = buildBackup({ deviceId: 'd', staffName: 'S', products: [product], orders: [unpaid, groupPaid], orderItems: items, businesses: [business], paymentGroups: [group] }, NOW5);
+    expect(b).toMatchObject({ schemaVersion: SCHEMA_VERSION, businesses: [business], paymentGroups: [group] });
+    expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
+  });
+
+  it('[F6-04] damaged v5 records are refused before anything is written', () => {
+    const base = { app: 'TalaKita', schemaVersion: SCHEMA_VERSION };
+    expect(parseBackup(JSON.stringify({ ...base, products: [{ ...makeProduct(), perBusiness: { stall: { available: 'yes', priceCentavos: 1 } } }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/products #1/) });
+    expect(parseBackup(JSON.stringify({ ...base, orders: [{ ...makeOrder(), paymentStatus: 'later' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/orders #1/) });
+    expect(parseBackup(JSON.stringify({ ...base, businesses: [{ id: 'x' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/businesses #1/) });
+    expect(parseBackup(JSON.stringify({ ...base, paymentGroups: [{ id: 'g', businessId: 'x', orderIds: 'o1' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/paymentGroups #1/) });
+    expect(parseBackup(JSON.stringify({ ...base, dayCloses: [{ ...makeDayClose(), businessId: '' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/dayCloses #1/) });
+  });
+});
+
+const NOW5 = '2026-12-04T02:00:00.000Z';

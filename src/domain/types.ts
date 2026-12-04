@@ -9,11 +9,25 @@ export type PrintStatus = 'none' | 'queued' | 'printed';
 export type TaxRegime = 'percentage3' | 'eight' | 'unset';
 export type TaxBase = 'gross' | 'net';
 
+/** Where a product is sold and at what base price (schema v5, F2-01). */
+export interface BusinessOffer {
+  available: boolean;
+  /** Base price at this business; selected options add their deltas. */
+  priceCentavos: number;
+}
+
 export interface Product {
   id: string;
   name: string;
-  /** Base price; selected options add their deltas (schema v3). */
+  /**
+   * Temporary mirror (v4 T1–T4): the base price at the first available business,
+   * for screens not yet per-business. Removed in T5 (specs/v4/tasks.md).
+   */
   priceCentavos: number;
+  /** Per business (business id → offer). Shown on a business's menu only where available (schema v5, F2-01). */
+  perBusiness: Record<string, BusinessOffer>;
+  /** Optional emoji for the grid tile (schema v5, F2-06). */
+  icon?: string;
   category: string;
   sortOrder: number;
   active: boolean;
@@ -61,8 +75,22 @@ export interface Beneficiary {
   idNumber?: string;
 }
 
+export type PaymentStatus = 'unpaid' | 'paid';
+
 export interface Order {
   id: string;
+  /** Which business the sale belongs to (schema v5, F1-06). */
+  businessId: string;
+  /** "Ate Joy", "Table 2": who will pay later (schema v5, F3-03). */
+  customerLabel?: string;
+  /** Schema v5 (F3-05, F3-06). Orders before v5 are paid. */
+  paymentStatus: PaymentStatus;
+  /** When it was paid (schema v5); "Collected" counts by this date (F5). */
+  paidAt?: string;
+  /** Set when paid together with other orders (schema v5, F4-05). */
+  paymentGroupId?: string;
+  /** Change given for a single-order payment (schema v5, F3-04). */
+  changeCentavos?: number;
   deviceId: string;
   staffName: string;
   createdAt: string;
@@ -95,6 +123,8 @@ export interface OrderItem {
   selectedOptions: SelectedOption[];
   /** "Milktea – Okinawa, 700ml, Pearls"; equals productName when no options (schema v3). */
   displayName: string;
+  /** Soft-removed while the order was unpaid (schema v5, F4-07). Never counts in totals. */
+  removed?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -102,6 +132,8 @@ export interface OrderItem {
 /** End-of-day cash count for one phone and one Manila business date (schema v3, E4). */
 export interface DayClose {
   id: string;
+  /** Each business has its own cash box (schema v5, F5-04). */
+  businessId: string;
   deviceId: string;
   staffName: string;
   /** "YYYY-MM-DD" in Asia/Manila. */
@@ -145,6 +177,37 @@ export interface DeviceSettings {
   staffName: string;
   menuOwner: boolean;
   onboardingDone: boolean;
+  /** The business the app reopens on (schema v5, F1-04). */
+  lastBusinessId?: string;
+  /** One-time tips already dismissed (schema v5, F7-06). */
+  tipsShown?: string[];
+}
+
+/** One of the owner's businesses (schema v5, F1-01). Synced. */
+export interface Business {
+  id: string;
+  label: string;
+  fullName: string;
+  /** "#B45309" */
+  color: string;
+  sortOrder: number;
+  /** Category names in menu order (F2-05). */
+  categories: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Several unpaid orders of one business paid at once (schema v5, F4-05). Synced. */
+export interface PaymentGroup {
+  id: string;
+  businessId: string;
+  orderIds: string[];
+  totalCentavos: number;
+  cashReceivedCentavos?: number;
+  changeCentavos?: number;
+  paidAt: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Meta {

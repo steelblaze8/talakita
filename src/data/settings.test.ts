@@ -17,23 +17,25 @@ import {
 import { SETUP, freshDb, testDeps } from './testing/setup.ts';
 
 describe('schema', () => {
-  it('opens at v4 with the expected tables and indexes', async () => {
+  it('opens at v5 with the expected tables and indexes', async () => {
     const db = freshDb();
     await db.open();
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     const schema = Object.fromEntries(
       db.tables.map((t) => [t.name, [t.schema.primKey.keyPath ?? '(outbound)', ...t.schema.indexes.map((i) => i.name)]]),
     );
     expect(schema).toEqual({
-      products: ['id', 'sortOrder', 'category'],
-      orders: ['id', 'createdAt', 'deviceId', 'updatedAt'],
+      products: ['id', 'sortOrder', 'category', 'templateKey'],
+      orders: ['id', 'createdAt', 'deviceId', 'updatedAt', 'businessId', 'paymentStatus', 'paidAt'],
       orderItems: ['id', 'orderId', '[orderId+lineNo]'],
       meta: ['key'],
-      dayCloses: ['id', 'businessDate', 'deviceId', 'updatedAt'],
+      dayCloses: ['id', 'businessDate', 'deviceId', 'updatedAt', 'businessId'],
       storeSettings: ['id'],
       deviceSettings: ['(outbound)'],
       beneficiaries: ['orderId'],
       phoneSyncs: ['deviceId'],
+      businesses: ['id'],
+      paymentGroups: ['id', 'businessId', 'paidAt'],
     });
   });
 
@@ -69,7 +71,7 @@ describe('schema', () => {
 
     const db = new TalaKitaDB(name);
     await db.open();
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(db.tables.map((t) => t.name)).not.toContain('settings');
     expect(await getSettings(db)).toEqual({ ...SETUP, deviceId: 'dev-old' });
     expect(await db.storeSettings.toArray()).toEqual([
@@ -128,7 +130,7 @@ describe('schema', () => {
 
     const db = new TalaKitaDB(name);
     await db.open();
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(await db.products.get('p1')).toEqual({ ...oldProduct, optionGroups: [], needsPriceReview: false });
     expect(await db.orderItems.get('i1')).toEqual({ ...oldItem, selectedOptions: [], displayName: 'Iced tea' });
     expect(await db.dayCloses.count()).toBe(0);
@@ -160,7 +162,7 @@ describe('schema', () => {
       ['b', 'o1', 1, 'Pancit', []],
       ['c', 'o2', 0, 'Pancit', []],
     ]);
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(await getOrCreateDeviceId(db)).toBe('dev-old');
     await db.delete();
   });

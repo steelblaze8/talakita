@@ -8,6 +8,7 @@
  */
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
+import { LEGACY_BUSINESS_ID } from './product.ts';
 import { SCHEMA_VERSION } from './schema.ts';
 import type { Beneficiary, DiscountType, Order, OrderItem, SelectedOption } from './types.ts';
 
@@ -98,6 +99,8 @@ export interface NewOrderInput {
   cashReceivedCentavos?: number;
   deviceId: string;
   staffName: string;
+  /** Which business the sale belongs to (F1-06). Default LEGACY_BUSINESS_ID until the switcher (T3). */
+  businessId?: string;
 }
 
 export interface NewOrderContext {
@@ -126,6 +129,10 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
   const orderId = ctx.newId();
   const order: Order = {
     id: orderId,
+    businessId: input.businessId ?? LEGACY_BUSINESS_ID,
+    // Paid at save until pay-later arrives (T7); paidAt = createdAt (F3-05).
+    paymentStatus: 'paid',
+    paidAt: ctx.now,
     deviceId: input.deviceId,
     staffName: input.staffName,
     createdAt: ctx.now,

@@ -51,6 +51,7 @@ describe('worked example (§4.4)', () => {
     );
     expect(c).toEqual({
       id: 'close-1',
+      businessId: 'stall', // until per-business closes (T10)
       deviceId: 'dev-a',
       staffName: "Ana's phone",
       businessDate: day,

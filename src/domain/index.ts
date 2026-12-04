@@ -21,3 +21,4 @@ export * from './merge.ts';
 export * from './reminders.ts';
 export * from './branding.ts';
 export * from './sync.ts';
+export * from './seed.ts';

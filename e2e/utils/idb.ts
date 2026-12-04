@@ -21,8 +21,8 @@ import {
 const DB_NAME = 'talakita';
 /** Key of the single deviceSettings row (src/data/db.ts DEVICE_KEY). */
 const DEVICE_KEY = 'device';
-/** Dexie stores version n as n * 10. Schema v4: settings and Senior/PWD details stored apart. */
-const DEXIE_VERSION = 4 * 10;
+/** Dexie stores version n as n * 10. Schema v5: v4 (settings and Senior/PWD details apart) + businesses, per-business prices, payment status. */
+const DEXIE_VERSION = 5 * 10;
 const SEED_STORE_ID = 'seed-store';
 
 export interface Seed {

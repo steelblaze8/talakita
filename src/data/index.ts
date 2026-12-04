@@ -8,3 +8,4 @@ export * from './dayCloses.ts';
 export * from './hooks.ts';
 export * from './phoneSyncs.ts';
 export * from './syncSupport.ts';
+export * from './seed.ts';

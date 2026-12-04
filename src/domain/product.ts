@@ -4,19 +4,36 @@
  */
 import { assertCentavos } from './money.ts';
 import { cleanOptionGroups } from './options.ts';
-import type { Product } from './types.ts';
+import type { BusinessOffer, Product } from './types.ts';
 
 export class ProductError extends Error {
   override name = 'ProductError';
 }
 
 export const DEFAULT_CATEGORY = 'Other';
+
+/** The business a fresh install opens on, and where a product goes when none is given (F7-01). */
+export const DEFAULT_BUSINESS_ID = 'grumpys';
+/** Where pre-v4 data belongs: the stall was the only business before (F6-02, F6-03). */
+export const LEGACY_BUSINESS_ID = 'stall';
+
+/**
+ * The temporary single price (v4 T1–T4, removed in T5): the base price at the
+ * first business that sells it, else the first business listed, else 0.
+ */
+export function mirrorPrice(perBusiness: Readonly<Record<string, BusinessOffer>>): number {
+  const offers = Object.values(perBusiness);
+  return (offers.find((o) => o.available) ?? offers[0])?.priceCentavos ?? 0;
+}
 export const MAX_PRODUCT_NAME = 60;
 export const MAX_CATEGORY_NAME = 30;
 
 export interface ProductInput {
   name: string;
   priceCentavos: number;
+  /** Where it is sold at priceCentavos (default DEFAULT_BUSINESS_ID). Full per-business editing arrives in T5. */
+  businessId?: string;
+  icon?: string;
   category?: string;
   /** Validated with cleanOptionGroups. Default [] (simple product). */
   optionGroups?: Product['optionGroups'];
@@ -55,10 +72,13 @@ export function createProduct(
   input: ProductInput,
   ctx: { now: string; newId: () => string; sortOrder: number },
 ): Product {
+  const price = cleanPrice(input.priceCentavos);
   return {
     id: ctx.newId(),
     name: cleanName(input.name),
-    priceCentavos: cleanPrice(input.priceCentavos),
+    priceCentavos: price,
+    perBusiness: { [input.businessId ?? DEFAULT_BUSINESS_ID]: { available: true, priceCentavos: price } },
+    ...(input.icon?.trim() ? { icon: input.icon.trim() } : {}),
     category: cleanCategory(input.category),
     sortOrder: ctx.sortOrder,
     active: input.active ?? true,
@@ -84,7 +104,9 @@ export function editProduct(product: Product, patch: ProductPatch, now: string):
   const next: Product = {
     ...product,
     ...(patch.name !== undefined ? { name: cleanName(patch.name) } : {}),
-    ...(patch.priceCentavos !== undefined ? { priceCentavos: cleanPrice(patch.priceCentavos) } : {}),
+    ...(patch.priceCentavos !== undefined
+      ? { priceCentavos: cleanPrice(patch.priceCentavos), perBusiness: withPrice(product.perBusiness, cleanPrice(patch.priceCentavos)) }
+      : {}),
     ...(patch.category !== undefined ? { category: cleanCategory(patch.category) } : {}),
     ...(patch.active !== undefined ? { active: patch.active } : {}),
     ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
@@ -96,6 +118,16 @@ export function editProduct(product: Product, patch: ProductPatch, now: string):
   const changed =
     keys.some((k) => next[k] !== product[k]) || JSON.stringify(next.optionGroups) !== JSON.stringify(product.optionGroups);
   return changed ? { ...next, updatedAt: now } : product;
+}
+
+/**
+ * Until the per-business editor (T5), a single-price edit sets the price
+ * everywhere the product is sold (where it isn't sold, nothing changes).
+ */
+function withPrice(perBusiness: Readonly<Record<string, BusinessOffer>>, priceCentavos: number): Record<string, BusinessOffer> {
+  const entries = Object.entries(perBusiness);
+  const sold = entries.some(([, o]) => o.available);
+  return Object.fromEntries(entries.map(([b, o]) => [b, o.available || !sold ? { ...o, priceCentavos } : o]));
 }
 
 /**
