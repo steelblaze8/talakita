@@ -25,6 +25,7 @@ import type { SlipPage } from '../pages/SlipPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
 import { seedDatabase } from '../utils/idb.ts';
+import { businessesFor } from '../data/businesses.ts';
 import { FakeCloud } from '../../src/sync/fake.ts';
 import { FAKE_CLOUD_BINDING, FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
 
@@ -45,6 +46,8 @@ export interface SeedSpec {
   orders?: (product: ProductByName) => OrderSpec[];
   dayCloses?: DayClose[];
   meta?: Record<string, string>;
+  /** The business the app opens on (specs/v4 F1-04); default: the first with a menu (the Food Stall for test menus). */
+  business?: string;
 }
 
 /** Writes `spec` into a phone's database and opens the order screen. */
@@ -64,6 +67,8 @@ export async function seedPhone(app: App, spec: SeedSpec, defaults: { settings: 
   await seedDatabase(app.page, {
     settings,
     products,
+    businesses: businessesFor(products),
+    ...(spec.business ? { lastBusinessId: spec.business } : {}),
     ...ordersSeed(built),
     ...(spec.dayCloses ? { dayCloses: spec.dayCloses } : {}),
     ...(spec.meta ? { meta: spec.meta } : {}),

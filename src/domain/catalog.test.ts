@@ -57,6 +57,15 @@ describe('menu per business', () => {
     expect(menuFor([...products, odd], 'stall', categoriesOf('stall')).at(-1)!.name).toBe('Turon');
   });
 
+  it('[F2-05] categories the business doesn’t list keep the order they first appear in, after the listed ones', () => {
+    const meals = makeProduct({ name: 'Pancit', category: 'Meals', sortOrder: 0, perBusiness: { grumpys: { available: true, priceCentavos: 1 } } });
+    const drinks = makeProduct({ name: 'Iced tea', category: 'Drinks', sortOrder: 1, perBusiness: { grumpys: { available: true, priceCentavos: 1 } } });
+    const tapa = byKey('grumpys/beef-tapa');
+    const menu = menuFor([drinks, meals, tapa], 'grumpys', categoriesOf('grumpys'));
+    expect(menu.map((p) => p.category)).toEqual(['Breakfast', 'Meals', 'Drinks']);
+    expect(menuCategories(menu, categoriesOf('grumpys'))).toEqual(['Breakfast', 'Meals', 'Drinks']);
+  });
+
   it('[F2-05] the category tabs are the business’s categories that have at least one product, in order', () => {
     expect(menuCategories(grumpys, categoriesOf('grumpys'))).toEqual(['Breakfast', 'Classic Coffee', 'Coffee Pro', 'Milk Tea', 'Non Coffee', 'Others']);
     const noCoffeePro = grumpys.filter((p) => p.category !== 'Coffee Pro');

@@ -369,7 +369,8 @@ describe('[F6-04] backups with businesses and payment groups (schema v5)', () =>
 
     const b = freshDb();
     const r = await restoreFromFile(b, JSON.stringify(file), testDeps('2026-12-04T03:00:00.000Z', 'b'));
-    expect(r).toMatchObject({ ok: true, plan: { businesses: { added: 2 }, paymentGroups: { added: 1 } } });
+    // The new phone already has both businesses (created with its database); the file adds the payment group.
+    expect(r).toMatchObject({ ok: true, plan: { businesses: { added: 0 }, paymentGroups: { added: 1 } } });
     expect((await b.businesses.toArray()).map((x) => x.label).sort()).toEqual(['Food Stall', "Grumpy's"]);
     expect(await menuOf(b, 'grumpys')).toHaveLength(37);
   });

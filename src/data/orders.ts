@@ -26,6 +26,8 @@ import { DEVICE_KEY, systemDeps, type Deps, type OrderBeneficiaries, type Stored
 
 export interface Sale {
   lines: readonly CartLine[];
+  /** The business the sale belongs to (F1-06); default the stall (pre-v4 behaviour). */
+  businessId?: string;
   beneficiaries?: readonly Beneficiary[];
   cashReceivedCentavos?: number;
 }
@@ -59,7 +61,12 @@ export async function recordSale(db: TalaKitaDB, sale: Sale, deps: Deps = system
     const device = await db.deviceSettings.get(DEVICE_KEY);
     if (!device) throw new OrderError('finish setup before recording sales');
     const { order, items } = createOrder(
-      { ...sale, deviceId: device.deviceId, staffName: device.staffName },
+      {
+        ...sale,
+        ...(sale.businessId ? { businessId: sale.businessId } : {}),
+        deviceId: device.deviceId,
+        staffName: device.staffName,
+      },
       { now: deps.now(), newId: deps.newId },
     );
     await db.orders.add(toStoredOrder(order)); // add() fails on an existing id: never overwrites

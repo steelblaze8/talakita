@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { BackupBanner } from '../components/BackupBanner.ts';
 import { BottomNav } from '../components/BottomNav.ts';
+import { BusinessSwitcher } from '../components/BusinessSwitcher.ts';
 import { CartBar } from '../components/CartBar.ts';
 import { OptionSheet } from '../components/OptionSheet.ts';
 
@@ -18,6 +19,7 @@ export class OrderPage {
   readonly page: Page;
   readonly nav: BottomNav;
   readonly cart: CartBar;
+  readonly business: BusinessSwitcher;
   /** The business name. */
   readonly heading: Locator;
   readonly today: Locator;
@@ -34,6 +36,7 @@ export class OrderPage {
     this.page = page;
     this.nav = new BottomNav(page);
     this.cart = new CartBar(page);
+    this.business = new BusinessSwitcher(page);
     this.heading = page.getByRole('heading', { level: 1 });
     this.today = page.getByTestId('today');
     this.categoryTabs = page.getByRole('tab');

@@ -1221,3 +1221,40 @@ button.chip {
   flex-direction: column;
   gap: 0.25rem;
 }
+
+/* ── Businesses (specs/v4 F1) ─────────────────────────────────────────── */
+.business-switcher {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.business-option {
+  flex: 1;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--business-color);
+  border: 2px solid var(--business-color);
+  font-weight: 700;
+}
+
+/* The active business is unmistakable: filled with its colour, white label (F1-02). */
+.business-option[aria-pressed='true'] {
+  background: var(--business-color);
+  color: #fff;
+}
+
+.business-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--business-color);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}

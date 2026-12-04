@@ -2,7 +2,7 @@
  * Order screen (HANDOFF §6.2). Typical sale: tap item(s) → tap the total bar
  * → tap Save on checkout. Tap = +1, long-press = set quantity.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { addProduct, getDb, useDayCloses, useProducts } from '../../data/index.ts';
 import {
   MAX_CATEGORY_NAME,
@@ -14,16 +14,20 @@ import {
   hasOptions,
   lastAddedEntry,
   listCategories,
+  menuCategories,
   parsePesos,
+  pricedMenu,
   priceRange,
   quickAddSelection,
   stepperName,
   unmarkedQtyOf,
+  type Business,
   type CartEntry,
   type Product,
   type RemovedLine,
   type Settings,
 } from '../../domain/index.ts';
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
 import { OptionSheet } from '../components/OptionSheet.tsx';
@@ -77,7 +81,7 @@ function SetQtySheet({ product, initial, onClose }: { product: Product; initial:
   );
 }
 
-function CustomItemSheet({ categories, onClose }: { categories: string[]; onClose: () => void }) {
+function CustomItemSheet({ categories, businessId, onClose }: { categories: string[]; businessId: string | undefined; onClose: () => void }) {
   const id = useId();
   const { dispatch } = useCart();
   const [price, setPrice] = useState('');
@@ -94,7 +98,7 @@ function CustomItemSheet({ categories, onClose }: { categories: string[]; onClos
     if (save && !name.trim()) return setError('Enter a name to save it to products.');
     try {
       if (save) {
-        const product = await addProduct(getDb(), { name, priceCentavos, category });
+        const product = await addProduct(getDb(), { name, priceCentavos, category, ...(businessId ? { businessId } : {}) });
         dispatch({ type: 'add', product, qty });
       } else {
         dispatch({ type: 'addCustom', input: { name, priceCentavos, qty } });
@@ -199,24 +203,50 @@ function UndoToast({ removed }: { removed: RemovedLine }) {
   );
 }
 
+/** Grumpy's | Food Stall at the top of the order screen (specs/v4 F1-02). */
+function BusinessSwitcher({ businesses, current, onPick }: { businesses: Business[]; current: Business; onPick: (b: Business) => void }) {
+  return (
+    <div className="business-switcher" role="group" aria-label="Business">
+      {businesses.map((b) => (
+        <button key={b.id} type="button" className="business-option" aria-pressed={b.id === current.id}
+          style={{ '--business-color': b.color } as CSSProperties} onClick={() => onPick(b)}>
+          {b.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const SWIPE_MIN_PX = 60;
 
 export function OrderScreen({ settings }: { settings: Settings }) {
   const products = useProducts();
+  const { business, businesses, switchTo } = useCurrentBusiness();
   const { state, dispatch } = useCart();
+  const [switchFor, setSwitchFor] = useState<Business | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [qtyFor, setQtyFor] = useState<Product | null>(null);
   const [optionsFor, setOptionsFor] = useState<Product | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
-  const list = products ?? [];
-  const categories = listCategories(list);
+  const all = products ?? [];
+  // The current business's menu, priced and named for it (F1-03). Without businesses: every product, as before v4.
+  const list = business ? pricedMenu(all, business.id, business.categories) : all;
+  const categories = business ? menuCategories(list, business.categories) : listCategories(list);
   const current = category && categories.includes(category) ? category : (categories[0] ?? null);
   const visible = categories.length > 1 ? list.filter((p) => p.category === current) : list;
   const units = cartUnits(state.cart);
   const last = lastAddedEntry(state.cart);
   const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
+
+  const pickBusiness = (b: Business) => {
+    if (b.id === business?.id) return;
+    // A cart never mixes businesses (F1-05).
+    if (units > 0) return setSwitchFor(b);
+    setCategory(null);
+    void switchTo(b.id);
+  };
 
   const onSwipeEnd = (e: PointerEvent) => {
     const s = swipe.current;
@@ -231,6 +261,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
 
   return (
     <main className="screen order-screen">
+      {business && businesses.length > 1 && <BusinessSwitcher businesses={businesses} current={business} onPick={pickBusiness} />}
       <header className="screen-header">
         <h1>{settings.businessName}</h1>
         <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
@@ -287,7 +318,23 @@ export function OrderScreen({ settings }: { settings: Settings }) {
 
       {optionsFor && <OptionSheet product={optionsFor} onClose={() => setOptionsFor(null)} />}
       {qtyFor && <SetQtySheet product={qtyFor} initial={unmarkedQtyOf(state.cart, qtyFor.id)} onClose={() => setQtyFor(null)} />}
-      {customOpen && <CustomItemSheet categories={categories} onClose={() => setCustomOpen(false)} />}
+      {customOpen && <CustomItemSheet categories={categories} businessId={business?.id} onClose={() => setCustomOpen(false)} />}
+      {switchFor && (
+        <Sheet title={`Clear cart and switch to ${switchFor.label}?`} onClose={() => setSwitchFor(null)}>
+          <p>The cart has {units} {units === 1 ? 'item' : 'items'} for {business?.label}. A cart is for one business only.</p>
+          <div className="row">
+            <button type="button" className="secondary grow" onClick={() => setSwitchFor(null)}>Keep cart</button>
+            <button type="button" className="grow" onClick={() => {
+              dispatch({ type: 'clear' });
+              setCategory(null);
+              void switchTo(switchFor.id);
+              setSwitchFor(null);
+            }}>
+              Clear &amp; switch
+            </button>
+          </div>
+        </Sheet>
+      )}
     </main>
   );
 }

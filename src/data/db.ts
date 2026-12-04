@@ -181,6 +181,12 @@ export class TalaKitaDB extends Dexie {
         await tx.table('businesses').bulkAdd(plan.businesses);
         await tx.table('products').bulkPut([...plan.update, ...plan.add]);
       });
+    // A fresh install starts with the two businesses (F1-01; v4 T3). Its products
+    // are seeded at first launch from T13, when onboarding goes (tasks.md v4.1).
+    this.on('populate', (tx) => {
+      const { businesses } = planSeed(SEED_MENU, { products: [], businesses: [] }, new Date().toISOString());
+      void tx.table('businesses').bulkAdd(businesses);
+    });
   }
 }
 

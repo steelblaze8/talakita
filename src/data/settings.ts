@@ -89,7 +89,9 @@ async function writeSettings(db: TalaKitaDB, settings: Settings, deps: Deps): Pr
     current.taxRegime !== store.taxRegime ||
     current.taxBase !== store.taxBase;
   if (storeChanged) await db.storeSettings.put(store);
-  await db.deviceSettings.put(device, DEVICE_KEY);
+  // Merge: the device row also holds fields Settings doesn't carry (lastBusinessId, tipsShown).
+  const existing = await db.deviceSettings.get(DEVICE_KEY);
+  await db.deviceSettings.put({ ...existing, ...device }, DEVICE_KEY);
 }
 
 /** Saves the full settings record (onboarding). deviceId comes from this install. */

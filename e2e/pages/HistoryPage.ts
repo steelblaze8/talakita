@@ -30,6 +30,11 @@ export class HistoryPage {
     return this.latestDay.getByRole('link', { name });
   }
 
+  /** The business label on an order row (specs/v4 F1-06). */
+  businessOf(order: Locator): Locator {
+    return order.getByTestId('business-tag');
+  }
+
   /** The amount shown on an order row (struck through when voided). */
   amountOf(order: Locator): Locator {
     return order.getByTestId('order-amount');

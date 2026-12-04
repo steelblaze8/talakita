@@ -17,6 +17,8 @@ export class SlipPage {
   readonly voidButton: Locator;
   readonly backToHistoryLink: Locator;
   readonly voidSheet: VoidSheet;
+  /** The business label on the slip, in its colour (specs/v4 F1-06). */
+  readonly businessTag: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -30,6 +32,7 @@ export class SlipPage {
     this.voidButton = page.getByRole('button', { name: 'Void order…' });
     this.backToHistoryLink = page.getByRole('link', { name: '‹ Back to history' });
     this.voidSheet = new VoidSheet(page);
+    this.businessTag = this.slip.getByTestId('business-tag');
   }
 
   async startNewOrder(): Promise<void> {

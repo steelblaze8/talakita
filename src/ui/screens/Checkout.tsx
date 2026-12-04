@@ -18,6 +18,7 @@ import {
   type DiscountType,
   type OrderTotals,
 } from '../../domain/index.ts';
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart } from '../cart/store.ts';
 import { errorMessage } from '../format.ts';
 import { ROUTES, href, navigate, slipRoute } from '../router.ts';
@@ -132,6 +133,7 @@ function Totals({ totals }: { totals: OrderTotals }) {
 export function Checkout() {
   const cashId = useId();
   const { state, dispatch } = useCart();
+  const { business } = useCurrentBusiness();
   const [marking, setMarking] = useState(() => hasMarkedLines(state.cart));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +161,7 @@ export function Checkout() {
     try {
       const { order } = await recordSale(getDb(), {
         lines: cartLines(state.cart),
+        ...(business ? { businessId: business.id } : {}),
         beneficiaries: marked ? state.beneficiaries : [],
         ...(cash != null ? { cashReceivedCentavos: cash } : {}),
       });

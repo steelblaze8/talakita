@@ -1,11 +1,13 @@
-import { centavosToDisplay, type SlipModel } from '../../domain/index.ts';
+import { centavosToDisplay, type Business, type SlipModel } from '../../domain/index.ts';
+import { BusinessTag } from './BusinessTag.tsx';
 
 /** On-screen renderer of the slip model (Phase 2 adds text/image renderers). */
-export function OrderSlip({ slip }: { slip: SlipModel }) {
+export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick<Business, 'label' | 'color'> | undefined }) {
   return (
     <article className={`slip ${slip.voided ? 'is-voided' : ''}`} aria-label={slip.title}>
       <header className="slip-head">
         <h2 className="slip-business">{slip.businessName}</h2>
+        <BusinessTag business={business} />
         <p className="slip-title">{slip.title}</p>
         <p className="slip-meta">
           <span>{slip.dateTime}</span>

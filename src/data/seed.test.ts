@@ -126,7 +126,8 @@ describe('seedMenus', () => {
   it('[F2-03][F7-05] an empty phone gets both menus with confirmed prices; running it again changes nothing', async () => {
     const db = freshDb();
     const deps = testDeps('2026-12-04T02:00:00.000Z');
-    expect(await seedMenus(db, deps)).toEqual({ businesses: 2, added: 42, updated: 0 });
+    // The businesses exist from the start (created with the database, T3); seeding adds the products.
+    expect(await seedMenus(db, deps)).toEqual({ businesses: 0, added: 42, updated: 0 });
     expect(await menuOf(db, 'grumpys')).toHaveLength(37);
     expect((await menuOf(db, 'stall')).map((p) => p.category)).toEqual(['Drinks', 'Drinks', 'Drinks', 'Food', 'Food']);
     expect((await db.products.toArray()).every((p) => !p.needsPriceReview)).toBe(true);

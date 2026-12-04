@@ -5,7 +5,7 @@
  */
 import { assertCentavos } from './money.ts';
 import { displayNameFor, priceRange, unitPriceFor, type OptionSelection } from './options.ts';
-import { mirrorPrice } from './product.ts';
+import { mirrorPrice, sortProducts } from './product.ts';
 import type { BusinessOffer, Product, SelectedOption } from './types.ts';
 
 export class CatalogError extends Error {
@@ -18,17 +18,18 @@ export function isOnMenu(p: Pick<Product, 'active' | 'perBusiness'>, businessId:
 }
 
 /**
- * A business's menu: products on it, by the business's category order
- * (categories it doesn't list come last), then sortOrder, then name (F2-01, F2-05).
+ * A business's menu: products on it, by the business's category order, then
+ * sortOrder, then name (F2-01, F2-05). Categories the business doesn't list
+ * come last, in the order they first appear (as menus were ordered before v4).
  */
 export function menuFor<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): T[] {
+  const on = sortProducts(products.filter((p) => isOnMenu(p, businessId)));
+  const unlisted = [...new Set(on.map((p) => p.category))].filter((c) => !categories.includes(c));
   const rank = (c: string) => {
     const i = categories.indexOf(c);
-    return i === -1 ? categories.length : i;
+    return i === -1 ? categories.length + unlisted.indexOf(c) : i;
   };
-  return products
-    .filter((p) => isOnMenu(p, businessId))
-    .sort((a, b) => rank(a.category) - rank(b.category) || a.category.localeCompare(b.category) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  return on.sort((a, b) => rank(a.category) - rank(b.category) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
 
 /** Category tabs after "All": the business's categories that have a product, then any others in menu order (F2-05). */
@@ -95,4 +96,14 @@ export function setOffer(p: Product, businessId: string, change: Partial<Busines
   if (current && current.available === next.available && current.priceCentavos === next.priceCentavos) return p;
   const perBusiness = { ...p.perBusiness, [businessId]: next };
   return { ...p, perBusiness, priceCentavos: mirrorPrice(perBusiness), updatedAt: now };
+}
+
+/**
+ * A business's menu ready for the order screen and cart: each product carries
+ * that business's base price and its menu name, so the existing cart and option
+ * rules price and name lines for the right business (F1-03, F2-02, F2-07).
+ */
+export function pricedMenu<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): T[] {
+  const menu = menuFor(products, businessId, categories);
+  return menu.map((p) => ({ ...p, priceCentavos: p.perBusiness[businessId]!.priceCentavos, name: menuName(p, menu) }));
 }

@@ -5,6 +5,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { pendingCount, type DayRange } from '../domain/index.ts';
 import { listOtherPhoneSyncs } from './phoneSyncs.ts';
+import { getLastBusinessId } from './businesses.ts';
+import { listBusinesses } from './seed.ts';
 import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
 import { listDayCloses } from './dayCloses.ts';
@@ -44,3 +46,9 @@ export const usePendingSales = (deviceId: string, since: string | undefined) =>
 
 /** Every other phone of the store and when it last synced (for "do the totals include every phone?"). */
 export const useOtherPhoneSyncs = (deviceId: string) => useLiveQuery(() => listOtherPhoneSyncs(getDb(), deviceId), [deviceId]);
+
+/** The owner's businesses in switcher order (specs/v4 F1). */
+export const useBusinesses = () => useLiveQuery(() => listBusinesses(getDb()), []);
+
+/** The business this phone last used; null when none yet. */
+export const useLastBusinessId = () => useLiveQuery(async () => (await getLastBusinessId(getDb())) ?? null, []);

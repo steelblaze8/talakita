@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test';
 import {
   joinSettings,
   splitSettings,
+  type Business,
   type DayClose,
   type DeviceSettings,
   type Order,
@@ -33,6 +34,10 @@ export interface Seed {
   dayCloses?: DayClose[];
   /** meta rows, e.g. { lastBackupAt: '2026-11-29T00:00:00.000Z' }. */
   meta?: Record<string, string>;
+  /** Replace the app's businesses (e.g. categories matching the test menu, e2e/data/businesses.ts). */
+  businesses?: Business[];
+  /** The business the app opens on (default: the first with a menu). */
+  lastBusinessId?: string;
 }
 
 /** The rows the app stores for a seed (schema v4 layout). */
@@ -40,7 +45,8 @@ function toRows(seed: Seed) {
   const split = seed.settings ? splitSettings(seed.settings, SEED_STORE_ID, '2026-01-01T00:00:00.000Z') : undefined;
   return {
     store: split?.store,
-    device: split?.device,
+    device: split?.device && seed.lastBusinessId ? { ...split.device, lastBusinessId: seed.lastBusinessId } : split?.device,
+    businesses: seed.businesses ?? [],
     meta: { ...seed.meta, ...(seed.settings ? { deviceId: seed.settings.deviceId } : {}) },
     products: seed.products ?? [],
     orders: (seed.orders ?? []).map(({ beneficiaries: _b, ...o }) => o),
@@ -69,7 +75,7 @@ export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
         req.onblocked = () => reject(new Error('seeding blocked by another connection'));
         req.onsuccess = () => {
           const db = req.result;
-          const tables = ['storeSettings', 'deviceSettings', 'meta', 'products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses'];
+          const tables = ['storeSettings', 'deviceSettings', 'meta', 'products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses', 'businesses'];
           const tx = db.transaction(tables, 'readwrite');
           tx.oncomplete = () => {
             db.close();
@@ -79,7 +85,7 @@ export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
           if (rows.store) tx.objectStore('storeSettings').put(rows.store);
           if (rows.device) tx.objectStore('deviceSettings').put(rows.device, deviceKey);
           for (const [key, value] of Object.entries(rows.meta)) tx.objectStore('meta').put({ key, value });
-          for (const store of ['products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses'] as const) {
+          for (const store of ['products', 'orders', 'beneficiaries', 'orderItems', 'dayCloses', 'businesses'] as const) {
             for (const row of rows[store]) tx.objectStore(store).put(row);
           }
         };
