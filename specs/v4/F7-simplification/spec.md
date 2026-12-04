@@ -9,10 +9,11 @@
 - **F7-06 SHOULD** First launch shows a one-time tip: "Switch businesses here" pointing at the switcher, and "Pay later orders appear in Unpaid" pointing at the tab. Dismissible, never shown again.
 
 ## Notes (Claude Code)
-- **No setup screens (F7-01, constitution 2)** means the app needs defaults for what onboarding asked: the staff/phone name, the tax regime and the tax base. See overview Q9.
+- **No setup screens (F7-01, constitution 2):** the defaults are phone name "Main phone", tax type "Not sure yet" and tax base Gross (overview Q9, confirmed), all changeable in Settings.
 - **Restore from a backup** was on the first setup screen. It moves to Settings → Backup (it's already there as "Restore or merge").
 - **Template validator (F7-02):** kept, because the seed loader validates `seed-menu-v4.json` with it, in a reduced form for the new seed format.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F7.
+- v4.1 (2026-12-04): Q9 defaults confirmed.

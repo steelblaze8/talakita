@@ -39,10 +39,11 @@ Scenario: [F2-08] manually add a product sold at both businesses
 - Grumpy's "Dark Choco" (Milk Tea) 500mL → "Dark Choco (Milk Tea) – 500mL". Food Stall has no duplicates, so names appear as-is.
 
 ## Notes (Claude Code)
-- **Seed key mismatch.** Today's stall seed (`src/templates/seed-menu.json`, on phones since D41) keys the quesadilla as `seed/quesadilla`; `seed-menu-v4.json` uses `seed/cheese-beef-quesadilla`. Matching by key alone would duplicate it. See overview Q8.
+- **Seed keys match today's phones.** The Quesadilla is `seed/quesadilla` in both the old stall seed and `seed-menu-v4.json` (changed at Gate 1, overview Q8), so upgrading never duplicates it.
 - **"Edited" (F2-04)** means the user changed it after it was seeded (`updatedAt > createdAt`) or hid it. Such products keep their values when the seed runs again; only missing products are added.
 - **A new category typed in the form (F2-08)** is added at the end of each business's category list where the product is sold.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F2 and §5 examples 1–2.
+- v4.1 (2026-12-04): seed-key note updated after Q8.

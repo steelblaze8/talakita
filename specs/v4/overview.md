@@ -33,18 +33,20 @@ TalaKita is being refocused from a product to sell into a **personal tool for th
 - **No setup screens:** onboarding today asks for things the app still needs (Q9).
 - **CI and the trace script:** `npm run trace` exists from T0 but joins CI in T14. Until then most MUSTs have no tests yet, and every push would fail.
 
-## Open questions (owner to confirm at Gate 1; defaults are used if unanswered)
-1. **Non Coffee 700mL** is +₱36 in the source menu (₱79 → ₱115). Correct? *Default: as given.*
-2. **Matcha (Milk Tea)** is ₱74, with a note "+₱5 add-on". Is ₱74 the base price, or should it be ₱69 plus a ₱5 add-on option? *Default: ₱74 base, no add-on.*
-3. **Lemon (Food Stall) flavors:** real flavor names instead of "Flavored"? *Default: Plain / Flavored (+₱20).*
-4. **Day close per business:** are the two businesses separate cash boxes? *Default: yes, close per business.*
-5. **Breakfast add-ons:** any extras like extra rice or egg at Grumpy's? *Default: none; can be added later as an option group.*
-6. **Lemonade** is fixed at 700mL (₱70), and **Ice Scramble** has 500mL/700mL (+₱10). Correct? *Default: as given.*
-7. **Base branch (new).** v4 says E9 is in place, but E9 was never approved for `main`. Build v4 on top of the E9 branch, and later merge both to `main` together (sync stays switched off in the normal build), or build on `main` without E9? *Default: on top of E9 (schema v5). Merging to `main` waits for your approval at T14. Production keeps sync off.*
-8. **Quesadilla seed key (new).** Phones today have the Quesadilla as `seed/quesadilla`; the new file says `seed/cheese-beef-quesadilla`. *Default: change the key in `seed-menu-v4.json` to `seed/quesadilla`, so it matches and isn't duplicated (the name and price are unchanged).*
-9. **No setup screens: defaults (new).** Onboarding today asks for a phone/staff name, the tax type and the tax base. *Default: phone name "Main phone", tax type "Not sure yet" (hides the estimate until set in Settings), tax base Gross. The old single business name is replaced by each business's full name.*
-10. **Old products not from the seed (new).** On an upgraded phone, products made by hand become Food Stall-only (F6-02). Some may really belong to Grumpy's, or to both. *Default: as F6-02 says (Food Stall only); fix them later in the product editor.*
+## Open questions (answered by the owner at Gate 1, 2026-12-04)
+Each answer below is the owner's choice; all ten matched the proposed default.
+1. **Non Coffee 700mL** is +₱36 in the source menu (₱79 → ₱115). Correct? *Default: as given.* **Answer: yes, +₱36.**
+2. **Matcha (Milk Tea)** is ₱74, with a note "+₱5 add-on". Is ₱74 the base price, or should it be ₱69 plus a ₱5 add-on option? *Default: ₱74 base, no add-on.* **Answer: ₱74 base, no add-on.**
+3. **Lemon (Food Stall) flavors:** real flavor names instead of "Flavored"? *Default: Plain / Flavored (+₱20).* **Answer: Plain / Flavored (+₱20).**
+4. **Day close per business:** are the two businesses separate cash boxes? *Default: yes, close per business.* **Answer: yes, separate cash boxes; close per business.**
+5. **Breakfast add-ons:** any extras like extra rice or egg at Grumpy's? *Default: none; can be added later as an option group.* **Answer: none for now.**
+6. **Lemonade** is fixed at 700mL (₱70), and **Ice Scramble** has 500mL/700mL (+₱10). Correct? *Default: as given.* **Answer: correct as given.**
+7. **Base branch (new).** v4 says E9 is in place, but E9 was never approved for `main`. Build v4 on top of the E9 branch, and later merge both to `main` together (sync stays switched off in the normal build), or build on `main` without E9? *Default: on top of E9 (schema v5). Merging to `main` waits for your approval at T14. Production keeps sync off.* **Answer: build on top of E9; schema v5; merge to `main` only with the owner's approval.**
+8. **Quesadilla seed key (new).** Phones today have the Quesadilla as `seed/quesadilla`; the new file says `seed/cheese-beef-quesadilla`. *Default: change the key in `seed-menu-v4.json` to `seed/quesadilla`, so it matches and isn't duplicated (the name and price are unchanged).* **Answer: use `seed/quesadilla`; `seed-menu-v4.json` changed accordingly.**
+9. **No setup screens: defaults (new).** Onboarding today asks for a phone/staff name, the tax type and the tax base. *Default: phone name "Main phone", tax type "Not sure yet" (hides the estimate until set in Settings), tax base Gross. The old single business name is replaced by each business's full name.* **Answer: Main phone · Not sure yet · Gross.**
+10. **Old products not from the seed (new).** On an upgraded phone, products made by hand become Food Stall-only (F6-02). Some may really belong to Grumpy's, or to both. *Default: as F6-02 says (Food Stall only); fix them later in the product editor.* **Answer: Food Stall only.**
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 intro, §0 and §8, plus Claude Code's differences and Q7–Q10.
+- v4.1 (2026-12-04): Gate 1 answers recorded (all defaults); Quesadilla seed key changed to `seed/quesadilla` (Q8).

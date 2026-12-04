@@ -13,7 +13,7 @@
 - **Migration:** a v3 order of 13000 created 2026-11-30 → businessId `stall`, paid, paidAt 2026-11-30, counts in Sold and Collected on 2026-11-30 at Food Stall.
 
 ## Notes (Claude Code)
-- **Version number.** E9 (branch `spike/dexie-cloud`) already uses Dexie/backup schema **v4** (settings split, local Senior/PWD table, phone-sync rows; D48). If v4 is built on top of E9 (overview Q7, default), this feature ships as schema **v5**, and backups v1–v4 import. The requirement IDs keep their names. If built on `main` without E9, it ships as v4 as written.
+- **Version number.** E9 (branch `spike/dexie-cloud`) already uses Dexie/backup schema **v4** (settings split, local Senior/PWD table, phone-sync rows; D48). v4 is built on top of E9 (overview Q7, confirmed at Gate 1), so this feature ships as schema **v5**, and backups v1–v4 import. The requirement IDs keep their names.
 - **"Upgrading from v3" (F2-03, F6-02)** then means any older version (v3 or the E9 v4) goes through the same rules.
 - **Synced tables (E9):** `businesses` and `paymentGroups` join `SYNCED_TABLES`. The test that every table is either synced or local-only covers them. Owner-only writes (E9 roles): `businesses`. Staff may add `paymentGroups` (they collect payments).
 - **Dexie Cloud:** no `Version.upgrade()` on synced tables after sync is turned on (D47). This migration runs before any phone turns sync on in production, which is still off.
@@ -21,3 +21,4 @@
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F6 and §5 example 7.
+- v4.1 (2026-12-04): schema v5 confirmed (Q7).

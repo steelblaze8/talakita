@@ -1,7 +1,7 @@
 # v4 — Design
 
 ## 3.1 Data model changes
-Shipped as Dexie/backup schema **v5** if built on E9 (overview Q7), with one new Dexie version and its migrations.
+Shipped as Dexie/backup schema **v5** (built on E9, overview Q7 confirmed), with one new Dexie version and its migrations.
 
 ```ts
 interface Business {            // synced

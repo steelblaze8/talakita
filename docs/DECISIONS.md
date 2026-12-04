@@ -566,3 +566,19 @@ Branch `v4/grumpys`, cut from `spike/dexie-cloud`: the spec treats E9 as in plac
 - **Q10: handmade products on upgrade** become Food Stall-only, as F6-02 says.
 
 GitLab in the source spec means GitHub (D11). Constitution rule 4 (unpaid orders editable) replaces CLAUDE.md's "orders are append-only" for unpaid orders; CLAUDE.md changes when T6 lands.
+
+## D55 — v4 Gate 1 answers (2026-12-04)
+The owner answered all ten open questions in `specs/v4/overview.md`; every answer matched the proposed default:
+- **Menu (Q1–Q3, Q5, Q6):**
+  - Non Coffee 700mL +₱36;
+  - Matcha ₱74 base, no add-on;
+  - Lemon Plain / Flavored (+₱20);
+  - no breakfast add-ons for now;
+  - Lemonade 700mL only, Ice Scramble 500/700mL (+₱10).
+- **Q4:** separate cash boxes, so day close is per business.
+- **Q7:** build on top of E9; Dexie/backup schema **v5**; merge to `main` only with the owner's approval (T14).
+- **Q8:** the Quesadilla key in `specs/v4/seed-menu-v4.json` is changed to `seed/quesadilla`, to match phones; name and price unchanged.
+- **Q9:** no setup screens; defaults phone name "Main phone", tax type "Not sure yet", tax base Gross.
+- **Q10:** handmade products on an upgraded phone become Food Stall-only.
+
+Specs updated with v4.1 changelog lines: overview, F2, F6, F7, design.

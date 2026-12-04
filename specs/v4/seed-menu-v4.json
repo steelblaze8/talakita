@@ -71,7 +71,7 @@
     { "key": "seed/pina-colada",           "name": "Piña Colada",            "category": "Drinks", "icon": "🍍", "prices": { "stall": "130.00" } },
     { "key": "seed/hibiscus",              "name": "Hibiscus",               "category": "Drinks", "icon": "🌺", "prices": { "stall": "100.00" } },
     { "key": "seed/lemon",                 "name": "Lemon",                  "category": "Drinks", "icon": "🍋", "prices": { "stall": "80.00" }, "optionGroups": ["lemonFlavor"] },
-    { "key": "seed/cheese-beef-quesadilla","name": "Cheese & Beef Quesadilla","category": "Food",  "icon": "🌮", "prices": { "stall": "150.00" } },
+    { "key": "seed/quesadilla","name": "Cheese & Beef Quesadilla","category": "Food",  "icon": "🌮", "prices": { "stall": "150.00" } },
     { "key": "seed/pita-wrap",             "name": "Pita Wrap",              "category": "Food",   "icon": "🥙", "prices": { "stall": "120.00" } }
   ]
 }
