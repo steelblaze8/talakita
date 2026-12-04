@@ -541,3 +541,28 @@ Seats are counted per database (all stores together), one per signed-in email wh
 - 10 stores: €6/month;
 - 50 stores: €18/month;
 - with a shared login per store (if allowed): about a third of that.
+
+## D54 — v4 Grumpy's refactor, T0: spec files and the trace script (SPEC_v4 §0)
+Branch `v4/grumpys`, cut from `spike/dexie-cloud`: the spec treats E9 as in place; open question Q7 confirms or changes this at Gate 1. Nothing goes to `main` without the owner's approval.
+
+**Files:**
+- **Owner's sources:** `docs/SPEC_v4_Grumpys.md` (verbatim) and `specs/v4/seed-menu-v4.json`.
+- **Rules:** `specs/constitution.md`.
+- **Per feature:** `specs/v4/F1…F7/spec.md` (requirements word for word; each spec adds "Notes (Claude Code)" and a changelog).
+- **Planning:** `overview.md` (intro, workflow, differences from the source, open questions Q1–Q10), `design.md`, `tasks.md`.
+- **Generated:** `traceability.md`.
+
+**`npm run trace`** (`scripts/trace.ts`, run directly by Node 24; tests in `tests/trace.test.ts`):
+- **Requirements:** every `- **Fn-nn MUST|SHOULD|MAY**` line in `specs/v4/**/spec.md`; there are 56 MUSTs.
+- **Coverage:** a test covers a requirement when its title starts with the ID in brackets (`[F4-03]`, `[F4-03][F5-01]` or `[F4-03, F5-01]`), in `src/**/*.test.ts(x)`, `tests/**/*.test.ts` or `e2e/**/*.spec.ts`.
+- **Exit 1** if a MUST has no test, a test names an unknown ID, or an ID is defined twice.
+- **`--write`** regenerates `traceability.md`.
+- **[Claude Code: choose] CI:** trace joins CI in T14. Until the features exist most MUSTs have no test, so every push would fail.
+
+**Conflicts found and raised as open questions** (overview Q7–Q10, with defaults):
+- **Q7: E9 is not on `main`.** Default: build on top of E9; Dexie/backup schema becomes **v5**, since E9 already uses v4.
+- **Q8: the Quesadilla's seed key differs** between today's phones (`seed/quesadilla`) and the new file (`seed/cheese-beef-quesadilla`). Default: change the new file's key, so it isn't duplicated.
+- **Q9: "No setup screens" needs defaults.** Default: phone name "Main phone", tax type "Not sure yet", tax base Gross. The single business name is replaced by each business's full name.
+- **Q10: handmade products on upgrade** become Food Stall-only, as F6-02 says.
+
+GitLab in the source spec means GitHub (D11). Constitution rule 4 (unpaid orders editable) replaces CLAUDE.md's "orders are append-only" for unpaid orders; CLAUDE.md changes when T6 lands.

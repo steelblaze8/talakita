@@ -1,0 +1,77 @@
+{
+  "seedVersion": 4,
+  "note": "Seller's real menus. Prices in pesos (strings). Converted to integer centavos on load. Option price deltas are shared across businesses.",
+  "businesses": [
+    { "id": "grumpys", "label": "Grumpy's", "fullName": "Grumpy's All Day Breakfast", "color": "#B45309", "sortOrder": 1 },
+    { "id": "stall",   "label": "Food Stall", "fullName": "Grumpy's Food Stall",     "color": "#0F766E", "sortOrder": 2 }
+  ],
+  "categories": {
+    "grumpys": ["Breakfast", "Classic Coffee", "Coffee Pro", "Milk Tea", "Non Coffee", "Others"],
+    "stall":   ["Drinks", "Food"]
+  },
+  "optionGroupPresets": {
+    "size10": { "name": "Size", "required": true, "multi": false,
+      "options": [ { "name": "500mL", "priceDelta": "0.00", "isDefault": true },
+                   { "name": "700mL", "priceDelta": "10.00" } ] },
+    "size36": { "name": "Size", "required": true, "multi": false,
+      "options": [ { "name": "500mL", "priceDelta": "0.00", "isDefault": true },
+                   { "name": "700mL", "priceDelta": "36.00" } ] },
+    "poppersFlavor": { "name": "Flavor", "required": true, "multi": false,
+      "options": [ { "name": "Buffalo", "priceDelta": "0.00" },
+                   { "name": "Soy Garlic", "priceDelta": "0.00" },
+                   { "name": "Honey Butter", "priceDelta": "0.00" } ] },
+    "lemonFlavor": { "name": "Flavor", "required": true, "multi": false,
+      "options": [ { "name": "Plain", "priceDelta": "0.00", "isDefault": true },
+                   { "name": "Flavored", "priceDelta": "20.00" } ] }
+  },
+  "products": [
+    { "key": "grumpys/beef-tapa",          "name": "Beef Tapa",              "category": "Breakfast", "icon": "🥩", "prices": { "grumpys": "109.00" } },
+    { "key": "grumpys/chicken-tocino",     "name": "Chicken Tocino",         "category": "Breakfast", "icon": "🍗", "prices": { "grumpys": "79.00" } },
+    { "key": "grumpys/pork-tocino",        "name": "Pork Tocino",            "category": "Breakfast", "icon": "🐖", "prices": { "grumpys": "89.00" } },
+    { "key": "grumpys/daing-na-bangus",    "name": "Daing na Bangus",        "category": "Breakfast", "icon": "🐟", "prices": { "grumpys": "139.00" } },
+    { "key": "grumpys/luncheon-meat",      "name": "Luncheon Meat",          "category": "Breakfast", "icon": "🥫", "prices": { "grumpys": "69.00" } },
+    { "key": "grumpys/chicken-cheesedog",  "name": "Chicken Cheesedog",      "category": "Breakfast", "icon": "🌭", "prices": { "grumpys": "69.00" } },
+    { "key": "grumpys/chicken-poppers",    "name": "Chicken Poppers",        "category": "Breakfast", "icon": "🍗", "prices": { "grumpys": "79.00" }, "optionGroups": ["poppersFlavor"] },
+    { "key": "grumpys/crispy-pusit",       "name": "Crispy Pusit",           "category": "Breakfast", "icon": "🦑", "prices": { "grumpys": "109.00" } },
+    { "key": "grumpys/spicy-hungarian",    "name": "Spicy Hungarian",        "category": "Breakfast", "icon": "🌶️", "prices": { "grumpys": "99.00" } },
+    { "key": "grumpys/cheesy-hungarian",   "name": "Cheesy Hungarian",       "category": "Breakfast", "icon": "🧀", "prices": { "grumpys": "99.00" } },
+    { "key": "grumpys/chicken-nuggets",    "name": "Chicken Nuggets",        "category": "Breakfast", "icon": "🍗", "prices": { "grumpys": "109.00" } },
+    { "key": "grumpys/crispy-espada",      "name": "Crispy Espada",          "category": "Breakfast", "icon": "🐠", "prices": { "grumpys": "109.00" } },
+
+    { "key": "grumpys/cafe-macchiato",     "name": "Cafe Macchiato",         "category": "Classic Coffee", "icon": "☕", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/spanish-latte",      "name": "Spanish Latte",          "category": "Classic Coffee", "icon": "☕", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/white-mocha",        "name": "White Mocha",            "category": "Classic Coffee", "icon": "☕", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/dark-choco-coffee",  "name": "Dark Choco",             "category": "Classic Coffee", "icon": "🍫", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/cappuccino",         "name": "Cappuccino",             "category": "Classic Coffee", "icon": "☕", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/americano",          "name": "Americano",              "category": "Classic Coffee", "icon": "☕", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+
+    { "key": "grumpys/caramel-supreme",    "name": "Caramel Supreme",        "category": "Coffee Pro", "icon": "🍮", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/black-chocolate",    "name": "Black Chocolate",        "category": "Coffee Pro", "icon": "🍫", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/butterscotch-limited","name": "Butterscotch Limited",  "category": "Coffee Pro", "icon": "🧁", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/mocha-baby",         "name": "Mocha Baby",             "category": "Coffee Pro", "icon": "☕", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/ohlala-french-vanilla","name": "Oh' lala French Vanilla","category": "Coffee Pro", "icon": "🍦", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/spaniards-latte",    "name": "Spaniards Latte",        "category": "Coffee Pro", "icon": "☕", "prices": { "grumpys": "95.00" }, "optionGroups": ["size10"] },
+
+    { "key": "grumpys/wintermelon",        "name": "Wintermelon",            "category": "Milk Tea", "icon": "🧋", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/okinawa",            "name": "Okinawa",                "category": "Milk Tea", "icon": "🧋", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/oreo-cc",            "name": "Oreo CC",                "category": "Milk Tea", "icon": "🍪", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/dark-choco-milktea", "name": "Dark Choco",             "category": "Milk Tea", "icon": "🍫", "prices": { "grumpys": "69.00" }, "optionGroups": ["size10"] },
+    { "key": "grumpys/matcha-milktea",     "name": "Matcha",                 "category": "Milk Tea", "icon": "🍵", "prices": { "grumpys": "74.00" }, "optionGroups": ["size10"] },
+
+    { "key": "grumpys/dark-choco-shaker",  "name": "Dark Choco Shaker",      "category": "Non Coffee", "icon": "🍫", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+    { "key": "grumpys/oreo-cc-shaker",     "name": "Oreo C&C Shaker",        "category": "Non Coffee", "icon": "🍪", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+    { "key": "grumpys/strawberry-milk-latte","name": "Strawberry Milk Latte","category": "Non Coffee", "icon": "🍓", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+    { "key": "grumpys/matcha-latte",       "name": "Matcha Latte",           "category": "Non Coffee", "icon": "🍵", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+    { "key": "grumpys/berry-matcha-latte", "name": "Berry Matcha Latte",     "category": "Non Coffee", "icon": "🫐", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+    { "key": "grumpys/choco-latte",        "name": "Choco Latte",            "category": "Non Coffee", "icon": "🍫", "prices": { "grumpys": "79.00" }, "optionGroups": ["size36"] },
+
+    { "key": "grumpys/lemonade",           "name": "Lemonade (700mL)",       "category": "Others", "icon": "🍋", "prices": { "grumpys": "70.00" } },
+    { "key": "grumpys/ice-scramble",       "name": "Ice Scramble",           "category": "Others", "icon": "🍧", "prices": { "grumpys": "55.00" }, "optionGroups": ["size10"] },
+
+    { "key": "seed/pina-colada",           "name": "Piña Colada",            "category": "Drinks", "icon": "🍍", "prices": { "stall": "130.00" } },
+    { "key": "seed/hibiscus",              "name": "Hibiscus",               "category": "Drinks", "icon": "🌺", "prices": { "stall": "100.00" } },
+    { "key": "seed/lemon",                 "name": "Lemon",                  "category": "Drinks", "icon": "🍋", "prices": { "stall": "80.00" }, "optionGroups": ["lemonFlavor"] },
+    { "key": "seed/cheese-beef-quesadilla","name": "Cheese & Beef Quesadilla","category": "Food",  "icon": "🌮", "prices": { "stall": "150.00" } },
+    { "key": "seed/pita-wrap",             "name": "Pita Wrap",              "category": "Food",   "icon": "🥙", "prices": { "stall": "120.00" } }
+  ]
+}

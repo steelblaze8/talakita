@@ -1,0 +1,32 @@
+# v4 — Tasks (in order)
+
+For each task:
+1. Write or extend the tests for its requirement IDs (unit for domain, E2E for UI) and see them fail.
+2. Implement until they pass.
+3. Tick the task here and run `npm run trace -- --write` to refresh `traceability.md`.
+
+| # | Done | Task | Covers |
+|---|---|---|---|
+| T0 | ☑ | Create the spec files and the `npm run trace` script. **Gate 1: owner review.** | — |
+| T1 | ☐ | Schema v4 (v5 on E9, Q7) + migrations + backup import of older versions + seed loader from `seed-menu-v4.json` (idempotent) | F6-01..04, F2-03, F2-04, F7-05 |
+| T2 | ☐ | Domain: catalog, pricing, display name, menu per business | F2-01, 02, 05, 07, 11 |
+| T3 | ☐ | Business switcher, last-used business, cart guard, colours | F1-01..06 |
+| T4 | ☐ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
+| T5 | ☐ | Product editor with per-business availability/price | F2-08, 09, F1-07 |
+| T6 | ☐ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
+| T7 | ☐ | Review screen, Paid sheet, Pay later + customer prompt, confirmation, slip status | F3-01..09 |
+| T8 | ☐ | Unpaid tab: list, filters, mark paid, pay all, edit mode, void, change customer | F4-01..10, (F4-11) |
+| T9 | ☐ | **Gate 2: owner real-phone check** of T7–T8 | — |
+| T10 | ☐ | Domain + UI: Sold/Collected/Unpaid reports, combined tax, per-business close | F5-01..06 |
+| T11 | ☐ | CSV changes + Unpaid CSV | F5-07..09 |
+| T12 | ☐ | Sync: new tables/fields through the adapter, FakeAdapter two-context tests | F6-05..07 |
+| T13 | ☐ | Simplification: remove templates/onboarding, hide multi-device UI, first-launch tips | F7-01..06 |
+| T14 | ☐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS | all |
+
+## Notes (Claude Code)
+- **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (`npm run spike:build` + tunnel), so it never touches the live site.
+- **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
+
+---
+*Changelog:*
+- v4.0 (2026-12-04): from SPEC_v4 §4. T0 ticked when the specs and trace script landed; T14 also adds trace to CI.

@@ -20,6 +20,7 @@
     "e2e": "playwright test",
     "spike:build": "tsc -b && vite build --mode spike --outDir dist-spike",
     "spike:serve": "vite preview --mode spike --outDir dist-spike --port 4174 --strictPort",
+    "trace": "node scripts/trace.ts",
     "e2e:live": "playwright test --config playwright.live.config.ts",
     "e2e:install": "playwright install --with-deps chromium webkit"
   },
