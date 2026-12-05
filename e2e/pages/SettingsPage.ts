@@ -45,6 +45,9 @@ export class AboutSection {
 }
 
 /** Settings tab: business + tax, backup, restore/merge, CSV exports, app version, install. */
+/** The CSV buttons on Settings → Export (specs/v4 F5-09 adds the Unpaid CSV). */
+export type ExportButton = 'Sales CSV' | 'Orders CSV' | 'Senior/PWD log CSV' | 'Day closes CSV' | 'Unpaid CSV (who owes now)';
+
 export class SettingsPage {
   readonly page: Page;
   readonly nav: BottomNav;
@@ -64,6 +67,8 @@ export class SettingsPage {
   readonly exportCsv: Locator;
   readonly exportStatus: Locator;
   readonly exportPeriod: Locator;
+  /** All / Grumpy's / Food Stall for the CSV files (specs/v4 F5-07). */
+  readonly exportBusiness: Locator;
   readonly exportFrom: Locator;
   readonly appVersion: Locator;
   readonly checkForUpdateButton: Locator;
@@ -92,6 +97,7 @@ export class SettingsPage {
     this.exportCsv = page.getByRole('region', { name: 'Export CSV' });
     this.exportStatus = this.exportCsv.getByRole('status');
     this.exportPeriod = this.exportCsv.getByLabel('Period');
+    this.exportBusiness = this.exportCsv.getByLabel('Business');
     this.exportFrom = this.exportCsv.getByLabel('From');
     this.appVersion = page.getByTestId('app-version');
     this.checkForUpdateButton = page.getByRole('button', { name: 'Check for update' });
@@ -121,7 +127,7 @@ export class SettingsPage {
     return this.page.getByRole('radio', { name });
   }
 
-  exportButton(name: 'Sales CSV' | 'Orders CSV' | 'Senior/PWD log CSV' | 'Day closes CSV'): Locator {
+  exportButton(name: ExportButton): Locator {
     return this.exportCsv.getByRole('button', { name });
   }
 
@@ -159,6 +165,10 @@ export class SettingsPage {
 
   async exportFile(name: Parameters<SettingsPage['exportButton']>[0], browserName: string): Promise<CapturedFile> {
     return captureFile(this.page, browserName, () => this.exportButton(name).click());
+  }
+
+  async chooseExportBusiness(label: string): Promise<void> {
+    await this.exportBusiness.selectOption({ label });
   }
 
   async chooseExportPeriod(value: 'custom' | string): Promise<void> {

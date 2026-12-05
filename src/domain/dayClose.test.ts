@@ -182,18 +182,18 @@ describe('re-close chain and "sales changed"', () => {
     expect(closeReminderDue(at8pm, [first], 'dev-a')).toBe(false);
   });
 
-  it('day closes CSV: columns, oldest first, superseded flag', () => {
+  it('[F5-07] day closes CSV: columns (with the business), oldest first, superseded flag', () => {
     const csv = dayClosesCsv([first, second, other, older], { fromKey: '2026-04-09', toKey: day });
     const lines = csv.replace(CSV_BOM, '').trimEnd().split('\r\n');
     expect(lines[0]).toBe(DAY_CLOSES_HEADER.join(','));
     expect(lines[0]).toBe(
-      'date,staff,device,starting_cash,expected_sales,expected_cash,counted_cash,variance,note,superseded,closed_at',
+      'date,business,staff,device,starting_cash,expected_sales,expected_cash,counted_cash,variance,note,superseded,closed_at',
     );
     expect(lines.slice(1).map((l) => l.split(',').slice(0, 3).concat(l.split(',').slice(-2)))).toEqual([
-      ['2026-04-09', "Ana's phone", 'dev-a', 'no', '2026-04-10 21:00'],
-      ['2026-04-10', "Ben's phone", 'dev-b', 'no', '2026-04-10 21:00'],
-      ['2026-04-10', "Ana's phone", 'dev-a', 'yes', '2026-04-10 21:00'],
-      ['2026-04-10', "Ana's phone", 'dev-a', 'no', '2026-04-10 22:00'],
+      ['2026-04-09', 'stall', "Ana's phone", 'no', '2026-04-10 21:00'],
+      ['2026-04-10', 'stall', "Ben's phone", 'no', '2026-04-10 21:00'],
+      ['2026-04-10', 'stall', "Ana's phone", 'yes', '2026-04-10 21:00'],
+      ['2026-04-10', 'stall', "Ana's phone", 'no', '2026-04-10 22:00'],
     ]);
     expect(lines[4]).toContain(',500.00,3240.00,3740.00,3720.00,-20.00,,no,');
   });

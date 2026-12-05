@@ -12,6 +12,9 @@ import {
   salesCsv,
   seniorPwdLog,
   seniorPwdLogCsv,
+  slugify,
+  unpaidCsv,
+  manilaDateKey,
   type BackupFile,
   type CsvKind,
   type DayRange,
@@ -22,7 +25,8 @@ import {
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 import { listDayCloses } from './dayCloses.ts';
 import { allOrders, listOrdersWithItems, toBeneficiaryRow, toStoredOrder } from './orders.ts';
-import { seedMenus } from './seed.ts';
+import { listUnpaid } from './payments.ts';
+import { listBusinesses, seedMenus } from './seed.ts';
 import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
 
 const settingsTables = (db: TalaKitaDB) => [db.storeSettings, db.deviceSettings, db.meta];
@@ -152,27 +156,44 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
 
 export type CsvExport = { filename: string; content: string; rows: number };
 
-/** CSV files for a Manila day range (§7.1). The Senior/PWD log is only built when asked for. */
+/**
+ * CSV files for a Manila day range (§7.1). The Senior/PWD log is only built
+ * when asked for. Every file has a business column, and with `businessId`
+ * holds only that business (specs/v4 F5-07); its file name then says so. The
+ * Unpaid CSV (F5-09) is who owes what now, whatever the range.
+ */
 export async function exportCsv(
   db: TalaKitaDB,
   kind: CsvKind,
   range: DayRange,
   rangeLabel: string = rangeSlug(range),
+  businessId?: string,
+  now: Date = new Date(),
 ): Promise<CsvExport> {
-  const filename = csvFilename(kind, rangeLabel);
+  const businesses = await listBusinesses(db);
+  const labels = Object.fromEntries(businesses.map((b) => [b.id, b.label]));
+  const label = kind === 'unpaid' ? manilaDateKey(now) : rangeLabel;
+  const business = businesses.find((b) => b.id === businessId);
+  const filename = csvFilename(kind, business ? `${slugify(business.label)}-${label}` : label);
+  const mine = <T extends { businessId: string }>(rows: readonly T[]): T[] => (businessId ? rows.filter((r) => r.businessId === businessId) : [...rows]);
   if (kind === 'day-closes') {
-    const closes = await listDayCloses(db, range);
-    return { filename, content: dayClosesCsv(closes, range), rows: closes.length };
+    const closes = mine(await listDayCloses(db, range));
+    return { filename, content: dayClosesCsv(closes, range, labels), rows: closes.length };
   }
-  const { orders, items } = await listOrdersWithItems(db, range);
+  const data = kind === 'unpaid' ? await listUnpaid(db) : await listOrdersWithItems(db, range);
+  const orders = mine(data.orders);
+  const ids = new Set(orders.map((o) => o.id));
+  const items = data.items.filter((i) => ids.has(i.orderId) && !i.removed);
   switch (kind) {
     case 'sales':
-      return { filename, content: salesCsv(orders, items, range), rows: items.length };
+      return { filename, content: salesCsv(orders, items, range, labels), rows: items.length };
     case 'orders':
-      return { filename, content: ordersCsv(orders, range), rows: orders.length };
+      return { filename, content: ordersCsv(orders, range, labels), rows: orders.length };
+    case 'unpaid':
+      return { filename, content: unpaidCsv(orders, items, labels), rows: orders.length };
     case 'senior-pwd-log': {
       const log = seniorPwdLog(orders, items, range, await getOrCreateDeviceId(db));
-      return { filename, content: seniorPwdLogCsv(log), rows: log.length };
+      return { filename, content: seniorPwdLogCsv(log, labels), rows: log.length };
     }
   }
 }

@@ -323,7 +323,7 @@ describe('import (merge)', () => {
     const range = { fromKey: '2026-04-01', toKey: '2026-06-30' };
     const sales = await exportCsv(db, 'sales', range, '2026-Q2');
     expect(sales).toMatchObject({ filename: 'talakita-sales-2026-Q2.csv', rows: 3 });
-    expect(sales.content.startsWith('﻿order_id,date,staff,product')).toBe(true);
+    expect(sales.content.startsWith('﻿order_id,date,business,staff,product')).toBe(true);
     expect(await exportCsv(db, 'orders', range)).toMatchObject({ filename: 'talakita-orders-2026-04-01_to_2026-06-30.csv', rows: 2 });
     const log = await exportCsv(db, 'senior-pwd-log', range, '2026-Q2');
     expect(log).toMatchObject({ filename: 'talakita-senior-pwd-log-2026-Q2.csv', rows: 1 });
@@ -388,5 +388,24 @@ describe('[F6-04] backups with businesses and payment groups (schema v5)', () =>
     const menu = await exportMenu(a, deps);
     expect(menu.businesses).toHaveLength(2);
     expect(menu.paymentGroups).toEqual([]);
+  });
+});
+
+describe('CSV per business and the Unpaid CSV (specs/v4 F5-07, F5-09)', () => {
+  it('[F5-07][F5-09] a business’s files hold only its orders and say so in the name; the Unpaid CSV lists who owes now', async () => {
+    const deps = testDeps('2026-04-10T02:00:00.000Z');
+    const db = await onboardedDb(deps);
+    await recordSale(db, { lines: [tea], businessId: 'grumpys' }, deps);
+    await recordSale(db, { lines: [tea], businessId: 'stall' }, deps);
+    await recordSale(db, { lines: [tea], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, deps);
+    const range = { fromKey: '2026-04-10', toKey: '2026-04-10' };
+    const g = await exportCsv(db, 'orders', range, undefined, 'grumpys');
+    expect(g).toMatchObject({ filename: "talakita-orders-grumpys-2026-04-10.csv", rows: 2 });
+    expect(g.content).toContain("Grumpy's");
+    expect(g.content).not.toContain('Food Stall');
+    expect(await exportCsv(db, 'orders', range)).toMatchObject({ rows: 3 });
+    const unpaid = await exportCsv(db, 'unpaid', range, undefined, undefined, new Date('2026-04-12T02:00:00.000Z'));
+    expect(unpaid).toMatchObject({ filename: 'talakita-unpaid-2026-04-12.csv', rows: 1 });
+    expect(unpaid.content).toContain('Ate Joy');
   });
 });

@@ -162,7 +162,7 @@ function TaxCard({ quarter, settings }: { quarter: QuarterRef; settings: Setting
   );
 }
 
-function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
+function SeniorPwdLog({ rows, labels }: { rows: SeniorPwdLogRow[]; labels: Map<string, string> | undefined }) {
   return (
     <section className="card stack" aria-label="Senior/PWD log">
       <h2 className="section-title">Senior / PWD log</h2>
@@ -170,7 +170,7 @@ function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
         <table className="table">
           <thead>
             <tr>
-              <th>Date</th><th>Type</th><th>Name</th><th>ID number</th><th>Items</th>
+              <th>Date</th>{labels && <th>Business</th>}<th>Type</th><th>Name</th><th>ID number</th><th>Items</th>
               <th>Gross</th><th>Discount</th><th>Net</th>
             </tr>
           </thead>
@@ -178,6 +178,7 @@ function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
             {rows.map((r) => (
               <tr key={r.orderId}>
                 <td className="nowrap">{manilaDateTime(r.createdAt)}</td>
+                {labels && <td>{labels.get(r.businessId) ?? r.businessId}</td>}
                 <td>{r.types.map((t) => (t === 'pwd' ? 'PWD' : 'Senior')).join(', ')}</td>
                 {r.recordedOn ? (
                   <td colSpan={2} className="muted">{r.recordedOn}</td>
@@ -201,7 +202,7 @@ function SeniorPwdLog({ rows }: { rows: SeniorPwdLogRow[] }) {
 }
 
 /** HANDOFF_v2 §2.7. Shown only when something with options sold in the period. */
-function SalesByOption({ rows }: { rows: OptionSalesRow[] }) {
+function SalesByOption({ rows, labels }: { rows: OptionSalesRow[]; labels: Map<string, string> | undefined }) {
   const groups = [...new Set(rows.map((r) => r.groupName))];
   return (
     <section className="card stack" aria-label="Sales by option">
@@ -212,14 +213,15 @@ function SalesByOption({ rows }: { rows: OptionSalesRow[] }) {
       {groups.map((group) => (
         <table key={group} className="table" aria-label={`By ${group}`}>
           <thead>
-            <tr><th>{group}</th><th>Sold</th><th>Net</th></tr>
+            <tr><th>{group}</th>{labels && <th>Business</th>}<th>Sold</th><th>Net</th></tr>
           </thead>
           <tbody>
             {rows
               .filter((r) => r.groupName === group)
               .map((r) => (
-                <tr key={r.optionName}>
+                <tr key={`${r.businessId ?? ''} ${r.optionName}`}>
                   <td>{r.optionName}</td>
+                  {labels && <td>{labels.get(r.businessId ?? '') ?? r.businessId}</td>}
                   <td>{r.qty}</td>
                   <td><Money c={r.netCentavos} /></td>
                 </tr>
@@ -285,7 +287,9 @@ function PeriodReport({ range, title, quarter, settings, businesses, businessId 
   const ids = new Set(orders.map((o) => o.id));
   const items = data.items.filter((i) => ids.has(i.orderId));
   const log = seniorPwdLog(orders, items, range, settings.deviceId);
-  const byOption = salesByOption(orders, items, range);
+  // Under All with more than one business, rows say whose sales they are (F5-07).
+  const labels = !businessId && businesses.length > 1 ? new Map(businesses.map((b) => [b.id, b.label])) : undefined;
+  const byOption = salesByOption(orders, items, range, { byBusiness: labels !== undefined });
   const shown = businessId ? businesses.filter((b) => b.id === businessId) : businesses;
   return (
     <>
@@ -295,9 +299,9 @@ function PeriodReport({ range, title, quarter, settings, businesses, businessId 
           : undefined} />
       <SyncCoverage deviceId={settings.deviceId} dateKey={range.toKey} />
       {range.fromKey === range.toKey && !quarter && <CloseStatus date={range.fromKey} orders={flowOrders} businesses={shown} />}
-      {byOption.length > 0 && <SalesByOption rows={byOption} />}
+      {byOption.length > 0 && <SalesByOption rows={byOption} labels={labels} />}
       {quarter && <TaxCard quarter={quarter} settings={settings} />}
-      {log.length > 0 && <SeniorPwdLog rows={log} />}
+      {log.length > 0 && <SeniorPwdLog rows={log} labels={labels} />}
     </>
   );
 }

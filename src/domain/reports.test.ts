@@ -91,6 +91,7 @@ describe('seniorPwdLog', () => {
     expect(rows.map((r) => r.orderId)).toEqual(['o-2', 'o-s']);
     expect(rows[1]).toEqual({
       orderId: 'o-s',
+      businessId: 'stall',
       createdAt: withSenior.createdAt,
       types: ['senior'],
       names: ['Lola Nena'],

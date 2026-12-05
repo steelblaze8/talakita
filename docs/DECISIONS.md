@@ -917,3 +917,28 @@ The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temp
 - Two older close assertions now expect the new wording.
 
 **Gates:** lint, typecheck, 981 unit tests, 228 E2E on both phones (2 expected skips). Checked at phone size in the preview.
+
+## D67 — v4 T11: CSV files per business, customer and payment columns, the Unpaid CSV (F5-07..09)
+
+**CSV (domain `csv.ts`):**
+- **[Claude Code: choose] The business column:** every file gains a `business` column right after `date`, holding the business's label ("Grumpy's", falling back to the id). The day-closes CSV is included, though F5 didn't require it.
+- The orders CSV adds `customer, payment_status, paid_at, payment_group_id` (at the end) (F5-08).
+- **New `unpaidCsv` (F5-09):** `order_id, customer, business, created_at, items, amount`, oldest first, unpaid and not voided only. **[Claude Code: choose]** `order_id` was added so a row can be found in the app.
+- Lines removed from an unpaid order are left out of the sales CSV, the Senior/PWD log and Sales by option.
+
+**Data:**
+- `exportCsv(db, kind, range, label, businessId?, now?)` writes business labels, and with a business keeps only its orders and closes. The file name then carries the business: `talakita-sales-grumpys-2026-Q4.csv`.
+- The Unpaid CSV ignores the period: `talakita-unpaid-<Manila date>.csv`.
+
+**UI:**
+- Settings → Export: a Business choice (shown when more than one business has a menu) and an **Unpaid CSV (who owes now)** button.
+- Reports under All, with more than one business: Sales by option rows split per business, and the Senior/PWD log gains a Business column (`salesByOption(..., { byBusiness })`; log rows carry `businessId`). A business filter narrows them (T10).
+
+**Test robustness:** the order page's long-press now hovers (scrolling the tile clear and checking nothing covers it), then presses until the sheet shows. T10's `click({ delay })` still missed the second long-press on the iPhone viewport once.
+
+**Tests:**
+- Domain: orders CSV payment columns with a group payment; sales CSV business and removed lines; the Unpaid CSV; log rows and option sales per business; updated headers for the old CSV tests.
+- Data: a business's files and their name; the Unpaid file.
+- E2E (`e2e/specs/reports/exports.spec.ts`): orders CSV columns and the Grumpy's-only sales file; the Unpaid CSV; Business columns in the reports and the filter. The older CSV spec now expects the business column.
+
+**Gates:** lint, typecheck, 987 unit tests, 234 E2E on both phones (2 expected skips). Not checked visually in the preview: the changes are a standard select, a button and table columns, all covered by E2E.

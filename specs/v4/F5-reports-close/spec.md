@@ -39,9 +39,11 @@ Scenario: [F5-04] close uses collected, not sold
 - **The E9 coverage line** ("All phones synced") stays under each summary when signed in.
 - **Whose cash a payment is (F5-04, v4.1):** a phone's close counts the orders it recorded that were paid that day. Orders don't record which phone took the payment, so with two phones a pay-later order paid on the other phone still counts on the phone that recorded it. That's fine on one phone today. Recording the paying phone belongs with T12 (sync).
 - **The selector (F5-02)** filters every card except the tax estimate, which is for both businesses (F5-03). That includes Sales by option and the Senior/PWD log; their business column comes in T11 (F5-07). Businesses with no menu and no orders on the phone aren't offered, so a one-business phone shows no selector.
+- **CSV files (F5-07..09, v4.2):** the `business` column holds the business's label ("Grumpy's") and comes right after `date` in every file, the day-closes CSV included. Settings → Export has a Business choice (All, or one business; the file name then carries it, e.g. `talakita-sales-grumpys-2026-Q4.csv`). The Unpaid CSV is who owes now, whatever the period: `talakita-unpaid-<today>.csv` with `order_id` first. Lines removed from an unpaid order are left out of every file and report.
 - **Close day (F5-04):** a "Cash box" choice (Grumpy's | Food Stall) opens on the business in use. The 8 PM reminder is for the business in use.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F5 and §5 examples 4 and 6.
 - v4.1 (2026-12-05): notes on whose cash a payment is, the selector and the cash box choice, T10.
+- v4.2 (2026-12-05): note on the CSV files, T11.

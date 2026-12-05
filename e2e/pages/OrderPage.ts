@@ -141,13 +141,16 @@ export class OrderPage {
   }
 
   /**
-   * Holds a finger on a tile for 0.8 s (a long press), then waits for `done`.
-   * click() first scrolls the tile clear of anything on top (a banner can push
-   * tiles under the cart bar on a short screen, e.g. the 8 PM close reminder).
+   * Presses and holds a tile until `done` shows, the way a seller holds a
+   * finger on it. hover() first scrolls the tile clear of anything on top and
+   * checks it gets the pointer (a banner can push tiles under the cart bar on
+   * a short screen, e.g. the 8 PM close reminder).
    */
   private async holdUntil(name: string, done: Locator): Promise<void> {
-    await this.productTile(name).click({ delay: 800 });
+    await this.productTile(name).hover();
+    await this.page.mouse.down();
     await done.waitFor();
+    await this.page.mouse.up();
   }
 }
 

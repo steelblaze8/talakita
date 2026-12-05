@@ -53,7 +53,7 @@ describe('day closes repository', () => {
     const file = await exportCsv(db, 'day-closes', { fromKey: '2026-04-01', toKey: '2026-04-30' });
     expect(file.filename).toBe('talakita-day-closes-2026-04-01_to_2026-04-30.csv');
     expect(file.rows).toBe(1);
-    expect(file.content).toContain('date,staff,device,starting_cash');
+    expect(file.content).toContain('date,business,staff,device,starting_cash');
   });
 });
 

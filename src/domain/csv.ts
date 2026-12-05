@@ -35,7 +35,11 @@ export function toCsv(header: readonly string[], rows: readonly (readonly CsvCel
   return `${CSV_BOM}${lines.join('\r\n')}\r\n`;
 }
 
-export type CsvKind = 'sales' | 'orders' | 'senior-pwd-log' | 'day-closes';
+export type CsvKind = 'sales' | 'orders' | 'senior-pwd-log' | 'day-closes' | 'unpaid';
+
+/** Business id → label ("Grumpy's") for the business column (specs/v4 F5-07); the id when unknown. */
+export type BusinessLabels = Readonly<Record<string, string>>;
+const labelOf = (labels: BusinessLabels, id: string): string => labels[id] ?? id;
 
 /** '2026-04-01' for one day, '2026-04-01_to_2026-04-30' otherwise. */
 export function rangeSlug(range: DayRange): string {
@@ -52,6 +56,7 @@ const byCreated = (a: Order, b: Order): number => a.createdAt.localeCompare(b.cr
 export const SALES_HEADER = [
   'order_id',
   'date',
+  'business',
   'staff',
   'product',
   /** HANDOFF_v2 §2.7: "Size: 700ml; Flavor: Okinawa; Add-ons: Pearls"; empty for simple items. */
@@ -66,15 +71,17 @@ export const SALES_HEADER = [
 ] as const;
 
 /** One row per line item, order columns repeated. Voided orders included and flagged. */
-export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], range: DayRange): string {
+export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], range: DayRange, labels: BusinessLabels = {}): string {
   const itemsByOrder = new Map<string, OrderItem[]>();
-  for (const it of items) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
+  // Lines removed from an unpaid order aren't part of it (specs/v4 F4-07).
+  for (const it of items) if (!it.removed) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
   const rows = ordersInRange(orders, range)
     .sort(byCreated)
     .flatMap((o) =>
       (itemsByOrder.get(o.id) ?? []).map((it): CsvCell[] => [
         o.id,
         manilaDateTime(o.createdAt),
+        labelOf(labels, o.businessId),
         o.staffName,
         it.productName,
         optionsText(it.selectedOptions),
@@ -93,32 +100,43 @@ export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], 
 export const ORDERS_HEADER = [
   'order_id',
   'date',
+  'business',
   'staff',
   'gross',
   'discount',
   'net',
   'voided',
   'void_reason',
+  'customer',
+  'payment_status',
+  'paid_at',
+  'payment_group_id',
 ] as const;
 
-export function ordersCsv(orders: readonly Order[], range: DayRange): string {
+export function ordersCsv(orders: readonly Order[], range: DayRange, labels: BusinessLabels = {}): string {
   const rows = ordersInRange(orders, range)
     .sort(byCreated)
     .map((o): CsvCell[] => [
       o.id,
       manilaDateTime(o.createdAt),
+      labelOf(labels, o.businessId),
       o.staffName,
       centavosToPlain(o.grossCentavos),
       centavosToPlain(o.discountCentavos),
       centavosToPlain(o.netCentavos),
       o.voided,
       o.voidReason ?? '',
+      o.customerLabel ?? '',
+      o.paymentStatus,
+      o.paidAt ? manilaDateTime(o.paidAt) : '',
+      o.paymentGroupId ?? '',
     ]);
   return toCsv(ORDERS_HEADER, rows);
 }
 
 export const SENIOR_PWD_HEADER = [
   'date',
+  'business',
   'type',
   'name',
   'id_number',
@@ -129,11 +147,12 @@ export const SENIOR_PWD_HEADER = [
 ] as const;
 
 /** Only produced when the user explicitly asks for it (personal data). */
-export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[]): string {
+export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[], labels: BusinessLabels = {}): string {
   return toCsv(
     SENIOR_PWD_HEADER,
     rows.map((r): CsvCell[] => [
       manilaDateTime(r.createdAt),
+      labelOf(labels, r.businessId),
       r.types.join('; '),
       r.recordedOn ?? r.names.join('; '),
       r.idNumbers.join('; '),
@@ -147,6 +166,7 @@ export function seniorPwdLogCsv(rows: readonly SeniorPwdLogRow[]): string {
 
 export const DAY_CLOSES_HEADER = [
   'date',
+  'business',
   'staff',
   'device',
   'starting_cash',
@@ -163,11 +183,12 @@ export const DAY_CLOSES_HEADER = [
  * talakita-day-closes-<range>.csv (HANDOFF_v2 §4.3): every close for business
  * dates in the range, oldest date first, re-closes flagged as superseded.
  */
-export function dayClosesCsv(closes: readonly DayClose[], range: DayRange): string {
+export function dayClosesCsv(closes: readonly DayClose[], range: DayRange, labels: BusinessLabels = {}): string {
   const rows = closeHistory(closes, range)
     .reverse()
     .map(({ close: c, superseded }): CsvCell[] => [
       c.businessDate,
+      labelOf(labels, c.businessId),
       c.staffName,
       c.deviceId,
       centavosToPlain(c.startingCashCentavos),
@@ -180,4 +201,29 @@ export function dayClosesCsv(closes: readonly DayClose[], range: DayRange): stri
       manilaDateTime(c.createdAt),
     ]);
   return toCsv(DAY_CLOSES_HEADER, rows);
+}
+
+export const UNPAID_HEADER = ['order_id', 'customer', 'business', 'created_at', 'items', 'amount'] as const;
+
+/**
+ * talakita-unpaid-<date>.csv (specs/v4 F5-09): who owes what right now, any
+ * date, oldest first. Only unpaid, non-voided orders; removed lines left out.
+ */
+export function unpaidCsv(orders: readonly Order[], items: readonly OrderItem[], labels: BusinessLabels = {}): string {
+  const rows = orders
+    .filter((o) => o.paymentStatus === 'unpaid' && !o.voided)
+    .sort(byCreated)
+    .map((o): CsvCell[] => [
+      o.id,
+      o.customerLabel ?? '',
+      labelOf(labels, o.businessId),
+      manilaDateTime(o.createdAt),
+      items
+        .filter((i) => i.orderId === o.id && !i.removed)
+        .sort((a, b) => a.lineNo - b.lineNo)
+        .map((i) => `${i.displayName || i.productName} ×${i.qty}`)
+        .join('; '),
+      centavosToPlain(o.netCentavos),
+    ]);
+  return toCsv(UNPAID_HEADER, rows);
 }
