@@ -140,14 +140,14 @@ export class OrderPage {
     await this.customItemSheet.submit();
   }
 
-  /** Presses and holds a tile until `done` shows, the way a seller holds a finger on it. */
+  /**
+   * Holds a finger on a tile for 0.8 s (a long press), then waits for `done`.
+   * click() first scrolls the tile clear of anything on top (a banner can push
+   * tiles under the cart bar on a short screen, e.g. the 8 PM close reminder).
+   */
   private async holdUntil(name: string, done: Locator): Promise<void> {
-    const box = await this.productTile(name).boundingBox();
-    if (!box) throw new Error(`no product tile for ${name}`);
-    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await this.page.mouse.down();
+    await this.productTile(name).click({ delay: 800 });
     await done.waitFor();
-    await this.page.mouse.up();
   }
 }
 

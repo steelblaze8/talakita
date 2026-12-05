@@ -39,8 +39,9 @@ function totalsOf(orders: readonly Order[]): Totals {
   };
 }
 
-export function summarizeSales(orders: readonly Order[], range: DayRange): SalesSummary {
-  const inRange = ordersInRange(orders, range);
+/** Sales created in the range (Sold, specs/v4 F5), for one business or all of them. */
+export function summarizeSales(orders: readonly Order[], range: DayRange, businessId?: string): SalesSummary {
+  const inRange = ordersInRange(orders, range).filter((o) => businessId === undefined || o.businessId === businessId);
   const live = inRange.filter((o) => !o.voided);
   const voided = inRange.filter((o) => o.voided);
 
@@ -61,6 +62,50 @@ export function summarizeSales(orders: readonly Order[], range: DayRange): Sales
     voidedNetCentavos: sumCentavos(voided.map((o) => o.netCentavos)),
     byStaff,
   };
+}
+
+export interface MoneyFlow {
+  /** Non-voided orders created in the period, paid or not. */
+  soldCentavos: number;
+  soldCount: number;
+  /** Non-voided orders paid in the period, whenever created. */
+  collectedCentavos: number;
+  collectedCount: number;
+  /** Non-voided unpaid orders now, any date. */
+  unpaidCentavos: number;
+  unpaidCount: number;
+}
+
+type FlowOrder = Pick<Order, 'createdAt' | 'voided' | 'netCentavos' | 'businessId' | 'paymentStatus'> & Partial<Pick<Order, 'paidAt'>>;
+
+/**
+ * Sold, Collected and Unpaid now (specs/v4 F5 definitions) for one business
+ * or all. Pass every order that could count: created or paid in the period,
+ * and all unpaid ones. A group payment counts each order once, on its paidAt.
+ */
+export function moneyFlow(orders: readonly FlowOrder[], range: DayRange, businessId?: string): MoneyFlow {
+  const live = orders.filter((o) => !o.voided && (businessId === undefined || o.businessId === businessId));
+  const sold = live.filter((o) => isInRange(manilaDateKey(o.createdAt), range));
+  const collected = live.filter((o) => o.paymentStatus === 'paid' && isInRange(manilaDateKey(o.paidAt ?? o.createdAt), range));
+  const unpaid = live.filter((o) => o.paymentStatus === 'unpaid');
+  const sum = (list: FlowOrder[]) => sumCentavos(list.map((o) => o.netCentavos));
+  return {
+    soldCentavos: sum(sold),
+    soldCount: sold.length,
+    collectedCentavos: sum(collected),
+    collectedCount: collected.length,
+    unpaidCentavos: sum(unpaid),
+    unpaidCount: unpaid.length,
+  };
+}
+
+/** One row per business, then the All total (businessId null) (F5-01). */
+export function moneyFlowByBusiness(
+  orders: readonly FlowOrder[],
+  range: DayRange,
+  businessIds: readonly string[],
+): (MoneyFlow & { businessId: string | null })[] {
+  return [...businessIds.map((id) => ({ businessId: id, ...moneyFlow(orders, range, id) })), { businessId: null, ...moneyFlow(orders, range) }];
 }
 
 export function dailySummary(orders: readonly Order[], dateKey: string): SalesSummary {

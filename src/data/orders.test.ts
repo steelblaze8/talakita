@@ -187,3 +187,21 @@ describe('pay later and customers (specs/v4 F3)', () => {
     await expect(recordSale(db, { lines: [teaTwo], payLater: true }, deps)).rejects.toThrow('Who will pay later?');
   });
 });
+
+describe('orders for Sold / Collected / Unpaid (specs/v4 F5)', () => {
+  it('[F5-01] created in the period, paid in it, or still unpaid; nothing else', async () => {
+    const { listFlowOrders } = await import('./orders.ts');
+    const { markOrderPaid } = await import('./payments.ts');
+    const deps = testDeps('2026-04-09T02:00:00.000Z'); // Apr 9, 10 AM Manila
+    const db = await onboardedDb(deps);
+    const old = await recordSale(db, { lines: [teaTwo] }, deps); // paid Apr 9: not in Apr 10
+    const owedOld = await recordSale(db, { lines: [teaTwo], payLater: true, customerLabel: 'Ate Joy' }, deps);
+    const paidLater = await recordSale(db, { lines: [teaTwo], payLater: true, customerLabel: 'Kuya Ben' }, deps);
+    deps.advance(86_400_000); // Apr 10
+    await markOrderPaid(db, paidLater.order.id, undefined, deps);
+    const today = await recordSale(db, { lines: [teaTwo] }, deps);
+    const ids = (await listFlowOrders(db, { fromKey: '2026-04-10', toKey: '2026-04-10' })).map((o) => o.id).sort();
+    expect(ids).toEqual([owedOld.order.id, paidLater.order.id, today.order.id].sort());
+    expect(ids).not.toContain(old.order.id);
+  });
+});

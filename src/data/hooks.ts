@@ -10,7 +10,7 @@ import { listBusinesses } from './seed.ts';
 import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
 import { listDayCloses } from './dayCloses.ts';
-import { getOrderWithItems, listOrders, listOrdersWithItems, recentCustomers } from './orders.ts';
+import { getOrderWithItems, listFlowOrders, listOrders, listOrdersWithItems, recentCustomers } from './orders.ts';
 import { listUnpaid, unpaidCount } from './payments.ts';
 import { listProducts } from './products.ts';
 import { getSettings } from './settings.ts';
@@ -62,3 +62,7 @@ export const useUnpaidCount = () => useLiveQuery(() => unpaidCount(getDb()), [])
 
 /** Unpaid orders with their items (F4-02). */
 export const useUnpaidOrders = () => useLiveQuery(() => listUnpaid(getDb()), []);
+
+/** Orders for Sold / Collected / Unpaid now over a range (specs/v4 F5). */
+export const useFlowOrders = (range: DayRange) =>
+  useLiveQuery(() => listFlowOrders(getDb(), range), [range.fromKey, range.toKey]);

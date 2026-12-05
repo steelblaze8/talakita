@@ -1458,3 +1458,20 @@ button.chip {
   color: var(--color-danger);
   border-color: var(--color-danger);
 }
+
+/* By business (specs/v4 F5-01): four columns on a phone. */
+.table.compact th,
+.table.compact td {
+  padding: 0.4rem 0.25rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.table.compact th[scope='row'] {
+  white-space: normal;
+}
+
+.table.compact .total-row th,
+.table.compact .total-row td {
+  font-weight: 800;
+}

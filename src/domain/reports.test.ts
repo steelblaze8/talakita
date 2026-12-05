@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { needsBackupReminder } from './reminders.ts';
-import { dailySummary, groupOrdersByDay, itemsSummary, listStaff, recordedOnText, seniorPwdLog, summarizeSales } from './reports.ts';
+import { dailySummary, groupOrdersByDay, itemsSummary, listStaff, moneyFlow, moneyFlowByBusiness, recordedOnText, seniorPwdLog, summarizeSales } from './reports.ts';
 import { makeItem, makeOrder } from './testing/fixtures.ts';
+import type { Order } from './types.ts';
 
 const day = '2026-04-10';
 const at = (hhmmManila: string): string => {
@@ -182,5 +183,47 @@ describe('needsBackupReminder (§6.9)', () => {
     // With cloud sync on: monthly.
     expect(needsBackupReminder('2026-03-12T10:00:00.000Z', now, 30)).toBe(false);
     expect(needsBackupReminder('2026-03-11T09:00:00.000Z', now, 30)).toBe(true);
+  });
+});
+
+describe('Sold, Collected, Unpaid now (specs/v4 F5)', () => {
+  // The F5-01 scenario at Grumpy's on Apr 10, plus a Food Stall order and noise that must not count.
+  const g = (o: Parameters<typeof makeOrder>[0]) => makeOrder({ businessId: 'grumpys', ...o });
+  const yesterday = '2026-04-09T03:00:00.000Z';
+  const owe = (o: Order): Order => {
+    const { paidAt: _p, ...rest } = o;
+    return { ...rest, paymentStatus: 'unpaid' };
+  };
+  const orders = [
+    g({ id: 'p1', createdAt: at('09:00'), netCentavos: 20_000, grossCentavos: 20_000 }),
+    g({ id: 'p2', createdAt: at('10:00'), netCentavos: 10_000, grossCentavos: 10_000 }),
+    owe(g({ id: 'u1', createdAt: at('11:00'), netCentavos: 12_000, grossCentavos: 12_000, customerLabel: 'Ate Joy' })),
+    g({ id: 'y1', createdAt: yesterday, paidAt: at('15:00'), netCentavos: 8000, grossCentavos: 8000 }),
+    g({ id: 'v1', createdAt: at('12:00'), netCentavos: 5000, voided: true }),
+    makeOrder({ id: 's1', businessId: 'stall', createdAt: at('13:00'), netCentavos: 13_000, grossCentavos: 13_000 }),
+    owe(makeOrder({ id: 's2', businessId: 'stall', createdAt: yesterday, netCentavos: 9000 })),
+  ];
+  const range = { fromKey: day, toKey: day };
+
+  it('[F5-01] worked example: Grumpy’s today shows Sold ₱420.00, Collected ₱380.00, Unpaid now ₱120.00', () => {
+    expect(moneyFlow(orders, range, 'grumpys')).toEqual({
+      soldCentavos: 42_000,
+      soldCount: 3,
+      collectedCentavos: 38_000,
+      collectedCount: 3,
+      unpaidCentavos: 12_000,
+      unpaidCount: 1,
+    });
+  });
+
+  it('[F5-01][F5-02] per business plus an All total; summaries filter by business', () => {
+    const rows = moneyFlowByBusiness(orders, range, ['grumpys', 'stall']);
+    expect(rows.map((r) => [r.businessId, r.soldCentavos, r.collectedCentavos, r.unpaidCentavos])).toEqual([
+      ['grumpys', 42_000, 38_000, 12_000],
+      ['stall', 13_000, 13_000, 9000],
+      [null, 55_000, 51_000, 21_000],
+    ]);
+    expect(summarizeSales(orders, range, 'grumpys')).toMatchObject({ orderCount: 3, netCentavos: 42_000, voidedCount: 1 });
+    expect(summarizeSales(orders, range)).toMatchObject({ orderCount: 4, netCentavos: 55_000 });
   });
 });

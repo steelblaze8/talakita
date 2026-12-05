@@ -188,3 +188,20 @@ export async function recentCustomers(db: TalaKitaDB, now: Date, query = ''): Pr
   const recent = await db.orders.where('createdAt').aboveOrEqual(since).toArray();
   return customerSuggestions(recent.map((o) => ({ ...o, beneficiaries: [] })), now, query);
 }
+
+/**
+ * Every order that can count in Sold, Collected or Unpaid now for a Manila
+ * day range (specs/v4 F5): created in it, paid in it, or unpaid (any date).
+ */
+export async function listFlowOrders(db: TalaKitaDB, range: DayRange): Promise<Order[]> {
+  return db.transaction('r', [db.orders, db.beneficiaries], async () => {
+    const { startUtc, endUtc } = dayRangeToUtc(range);
+    const [created, paid, unpaid] = await Promise.all([
+      db.orders.where('createdAt').between(startUtc, endUtc, true, false).toArray(),
+      db.orders.where('paidAt').between(startUtc, endUtc, true, false).toArray(),
+      db.orders.where('paymentStatus').equals('unpaid').toArray(),
+    ]);
+    const byId = new Map([...created, ...paid, ...unpaid].map((o) => [o.id, o]));
+    return withBeneficiaries(db, [...byId.values()]);
+  });
+}

@@ -12,6 +12,8 @@ import {
   denominationTotal,
   expectedSalesFor,
   lastStartingCash,
+  unpaidOwed,
+  unpaidOwedText,
   varianceKind,
   varianceLabel,
 } from './dayClose.ts';
@@ -194,5 +196,64 @@ describe('re-close chain and "sales changed"', () => {
       ['2026-04-10', "Ana's phone", 'dev-a', 'no', '2026-04-10 22:00'],
     ]);
     expect(lines[4]).toContain(',500.00,3240.00,3740.00,3720.00,-20.00,,no,');
+  });
+});
+
+describe('a close per business, on what was collected (specs/v4 F5-04..06)', () => {
+  const g = (o: Parameters<typeof makeOrder>[0]) => makeOrder({ deviceId: 'dev-a', businessId: 'grumpys', ...o });
+  const today = '2026-04-10';
+  const ctx = { now: '2026-04-10T12:00:00.000Z', newId: () => 'close-1', today };
+  const ord = [
+    g({ id: 'p1', createdAt: '2026-04-10T01:00:00.000Z', netCentavos: 30_000 }),
+    g({ id: 'y1', createdAt: '2026-04-09T03:00:00.000Z', paidAt: '2026-04-10T05:00:00.000Z', netCentavos: 8000 }), // paid today
+    { ...g({ id: 'u1', createdAt: '2026-04-10T02:00:00.000Z', netCentavos: 12_000, customerLabel: 'Ate Joy' }), paymentStatus: 'unpaid' as const, paidAt: undefined },
+    makeOrder({ id: 's1', deviceId: 'dev-a', businessId: 'stall', createdAt: '2026-04-10T03:00:00.000Z', netCentavos: 13_000 }),
+  ].map((o) => (o.paidAt === undefined ? (({ paidAt: _p, ...rest }) => rest)(o) : o));
+
+  it('[F5-04] worked example: Grumpy’s 50000 + collected 38000 = expected 88000; 87000 counted is Short ₱10.00', () => {
+    expect(expectedSalesFor(ord, 'dev-a', today, 'grumpys')).toEqual({ salesCentavos: 38_000, orderCount: 2 });
+    const close = createDayClose(
+      { businessId: 'grumpys', deviceId: 'dev-a', staffName: 'A', businessDate: today, startingCashCentavos: 50_000, countedCashCentavos: 87_000 },
+      ord,
+      ctx,
+    );
+    expect(close).toMatchObject({ businessId: 'grumpys', expectedSalesCentavos: 38_000, expectedCashCentavos: 88_000, varianceCentavos: -1000 });
+    expect(varianceLabel(close.varianceCentavos)).toBe('Short ₱10.00');
+    const balanced = createDayClose({ businessId: 'grumpys', deviceId: 'dev-a', staffName: 'A', businessDate: today, startingCashCentavos: 50_000, countedCashCentavos: 88_000 }, ord, ctx);
+    expect(varianceLabel(balanced.varianceCentavos)).toBe('Balanced');
+  });
+
+  it('[F5-04] closing one business doesn’t close the other; starting cash and reminders are per business', () => {
+    const close = makeDayClose({ id: 'c-g', businessId: 'grumpys', deviceId: 'dev-a', businessDate: today, startingCashCentavos: 50_000 });
+    expect(currentClose([close], 'dev-a', today, 'grumpys')?.id).toBe('c-g');
+    expect(currentClose([close], 'dev-a', today, 'stall')).toBeUndefined();
+    expect(lastStartingCash([close], 'dev-a', 'grumpys')).toBe(50_000);
+    expect(lastStartingCash([close], 'dev-a', 'stall')).toBe(0);
+    expect(closeReminderDue('2026-04-10T13:00:00.000Z', [close], 'dev-a', 'grumpys')).toBe(false); // 9 PM Manila
+    expect(closeReminderDue('2026-04-10T13:00:00.000Z', [close], 'dev-a', 'stall')).toBe(true);
+    expect(closesForDate([close], today, 'stall').closes).toEqual([]);
+    expect(closesForDate([close], today, 'grumpys').closes.map((c) => c.id)).toEqual(['c-g']);
+    expect(closesForDate([close], today).closes.map((c) => c.id)).toEqual(['c-g']);
+  });
+
+  it('[F5-04] a payment after the close makes it stale; a pay-later sale doesn’t', () => {
+    const close = createDayClose({ businessId: 'grumpys', deviceId: 'dev-a', staffName: 'A', businessDate: today, startingCashCentavos: 0, countedCashCentavos: 38_000 }, ord, ctx);
+    const laterUnpaid = { ...g({ id: 'u2', createdAt: '2026-04-10T13:00:00.000Z' }), paymentStatus: 'unpaid' as const };
+    expect(closeIsStale(close, [...ord, laterUnpaid])).toBe(false);
+    const paidLater = ord.map((o) => (o.id === 'u1' ? { ...o, paymentStatus: 'paid' as const, paidAt: '2026-04-10T13:00:00.000Z' } : o));
+    expect(closeIsStale(close, paidLater)).toBe(true);
+  });
+
+  it('[F5-05] "N unpaid orders · ₱X still owed" for the business, as information', () => {
+    expect(unpaidOwed(ord, 'grumpys')).toEqual({ count: 1, totalCentavos: 12_000 });
+    expect(unpaidOwedText(unpaidOwed(ord, 'grumpys'))).toBe('1 unpaid order · ₱120.00 still owed');
+    expect(unpaidOwedText({ count: 2, totalCentavos: 5000 })).toBe('2 unpaid orders · ₱50.00 still owed');
+    expect(unpaidOwed(ord, 'stall')).toEqual({ count: 0, totalCentavos: 0 });
+  });
+
+  it('[F5-06] a close from before v4 (migrated to the Food Stall) is the Food Stall’s', () => {
+    const old = makeDayClose({ id: 'c-old', businessId: 'stall', deviceId: 'dev-a', businessDate: today });
+    expect(currentClose([old], 'dev-a', today, 'stall')?.id).toBe('c-old');
+    expect(currentClose([old], 'dev-a', today, 'grumpys')).toBeUndefined();
   });
 });

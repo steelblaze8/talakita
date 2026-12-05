@@ -147,11 +147,11 @@ function CustomItemSheet({ categories, businessId, onClose }: { categories: stri
   );
 }
 
-/** HANDOFF_v2 §4.2: after 8 PM Manila, until this phone closes today. "Later" hides it until the next visit. */
-function CloseReminder({ deviceId }: { deviceId: string }) {
+/** HANDOFF_v2 §4.2: after 8 PM Manila, until this phone closes today's business (specs/v4 F5-04). "Later" hides it until the next visit. */
+function CloseReminder({ deviceId, businessId }: { deviceId: string; businessId: string | undefined }) {
   const closes = useDayCloses();
   const [later, setLater] = useState(false);
-  if (!closes || later || !closeReminderDue(new Date(), closes, deviceId)) return null;
+  if (!closes || later || !closeReminderDue(new Date(), closes, deviceId, businessId)) return null;
   return (
     <div className="reminder" role="region" aria-label="Close day reminder">
       <p>Today isn’t closed yet. Count the cash before you go.</p>
@@ -331,7 +331,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       </header>
 
       <BackupReminder />
-      <CloseReminder deviceId={settings.deviceId} />
+      <CloseReminder deviceId={settings.deviceId} businessId={business?.id} />
 
       {list.length > 0 && (
         <div className="menu-search">

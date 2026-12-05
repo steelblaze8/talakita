@@ -14,6 +14,7 @@ import {
   voidOrder,
   type Beneficiary,
   type CartLine,
+  type DayClose,
   type DiscountType,
   type Order,
   type OrderItem,
@@ -229,4 +230,35 @@ export function fromTemplate(t: StarterTemplate, opts: { untick?: string[]; pric
     createdAt: CREATED,
     updatedAt: CREATED,
   }));
+}
+export interface DayCloseSpec {
+  businessDate: string;
+  /** Default 'stall': where pre-v4 closes were migrated (specs/v4 F6-03). */
+  business?: string;
+  /** Pesos. */
+  starting: number;
+  expectedSales: number;
+  counted: number;
+  deviceId?: string;
+  staffName?: string;
+}
+
+/** A saved day close, e.g. one migrated from before v4. */
+export function aDayClose(spec: DayCloseSpec): DayClose {
+  const at = `${spec.businessDate}T13:00:00.000Z`;
+  const expectedCash = pesos(spec.starting) + pesos(spec.expectedSales);
+  return {
+    id: crypto.randomUUID(),
+    businessId: spec.business ?? 'stall',
+    deviceId: spec.deviceId ?? DEVICE_A,
+    staffName: spec.staffName ?? "Ana's phone",
+    businessDate: spec.businessDate,
+    startingCashCentavos: pesos(spec.starting),
+    expectedSalesCentavos: pesos(spec.expectedSales),
+    expectedCashCentavos: expectedCash,
+    countedCashCentavos: pesos(spec.counted),
+    varianceCentavos: pesos(spec.counted) - expectedCash,
+    createdAt: at,
+    updatedAt: at,
+  };
 }

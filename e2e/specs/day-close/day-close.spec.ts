@@ -10,9 +10,9 @@ test.describe('end-of-day close', () => {
     });
     await app.openCloseDay();
     const close = app.dayClose;
-    await expect(close.form).toContainText('All sales are counted as cash.');
+    await expect(close.form).toContainText('Every payment is counted as cash.'); // v4 (F5-04): what was collected
     await expect(close.expectedSales).toHaveText('₱275.00');
-    await expect(close.form).toContainText('2 orders on this phone');
+    await expect(close.form).toContainText('2 orders paid on this phone');
     await close.enterStartingCash('500');
     await expect(close.expectedCash).toHaveText('₱775.00');
 

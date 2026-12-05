@@ -877,3 +877,43 @@ New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No sc
 ## D65 — v4 T9: Gate 2 passed
 
 The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temporary HTTPS preview of the normal build (checklist: `docs/GATE2_checklist.md`, with the v4.2 menu seeding), and approved on 2026-12-05. The preview server and tunnel were stopped afterwards.
+
+## D66 — v4 T10: Sold / Collected / Unpaid, combined tax, a close per business (F5-01..06)
+
+**Domain:**
+- `moneyFlow(orders, range, businessId?)` computes Sold (created in the period, paid or not), Collected (paid in the period, whenever created; a group payment counts each order once) and Unpaid now (any date). `moneyFlowByBusiness` gives one row per business plus All.
+- `summarizeSales` takes a business filter.
+- The tax estimate already worked on all orders by creation date, so it covers both businesses and includes unpaid sales. A test now pins that down (F5-03).
+
+**Day close (F5-04, F5-05, F5-06):**
+- `expectedSalesFor`, `currentClose`, `closeIsStale`, `lastStartingCash`, `closesForDate` and `closeReminderDue` are per business. Expected sales are what this phone **collected** for the business that day.
+- A payment after the close makes the close stale; a pay-later sale doesn't.
+- `unpaidOwed` / `unpaidOwedText` give "1 unpaid order · ₱89.00 still owed", shown as information.
+- Pre-v4 closes (migrated to the Food Stall) count as the Food Stall's.
+
+**Data:** `listFlowOrders` returns the orders created in the range, paid in it, or still unpaid (using the `createdAt`, `paidAt` and `paymentStatus` indexes). `saveDayClose` takes `businessId`.
+
+**Reports UI:**
+- Business filter chips (All | Grumpy's | Food Stall). The summary shows Sold (`net-sales`), Collected and Unpaid now.
+- Under All, a compact "By business" table, narrowed after the phone-size check showed it overflowing.
+- The tax card says it covers both businesses.
+- Day close status lines are prefixed with the business.
+- **[Claude Code: choose]** The filter also applies to Sales by option and the Senior/PWD log (their business column is T11).
+- **[Claude Code: choose]** Businesses with no menu and no orders aren't offered.
+
+**Close day UI:**
+- A "Cash box" choice opens on the business in use, with the unpaid line.
+- "Collected (N paid on this phone)" replaces "Expected sales". History rows carry the business tag.
+- The 8 PM reminder is for the business in use.
+
+**[Claude Code: choose] Whose cash a payment is:** a close counts the orders this phone recorded that were paid that day. Orders don't record the paying phone. That's fine with one phone; recording it is a T12 item, noted in the F5 spec.
+
+**Test robustness:** the order page's long-press helper now uses `click({ delay })`. After 8 PM Manila the close reminder banner pushed tiles under the cart bar on the iPhone viewport, and the raw mouse press missed. This was time-of-day dependent, not caused by T10.
+
+**Tests:**
+- Domain: the F5-01 and F5-04 worked examples, per-business independence, staleness, the unpaid line, the legacy close, combined tax.
+- Data: flow orders; a close per business.
+- E2E (`e2e/specs/reports/money-flow.spec.ts`, real menus, clock fixed at noon): Sold/Collected/Unpaid with the By business table and filter; combined tax; per-business close with the unpaid line and the Reports status; a pre-v4 close shown as the Food Stall's.
+- Two older close assertions now expect the new wording.
+
+**Gates:** lint, typecheck, 981 unit tests, 228 E2E on both phones (2 expected skips). Checked at phone size in the preview.
