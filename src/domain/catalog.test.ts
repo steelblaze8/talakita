@@ -202,3 +202,11 @@ describe('categories follow products (v4 T5)', () => {
     expect(businessesNeedingCategory(businesses, [p('Breakfast', 'grumpys')])).toEqual([]);
   });
 });
+
+describe('prices to check', () => {
+  it('[F7-05] counts visible products whose price still needs checking', async () => {
+    const { countPricesToCheck } = await import('./catalog.ts');
+    const { makeProduct: mp } = await import('./testing/fixtures.ts');
+    expect(countPricesToCheck([mp({ needsPriceReview: true }), mp({ needsPriceReview: true, active: false }), mp()])).toBe(1);
+  });
+});

@@ -37,41 +37,25 @@ test.describe('starter menus', () => {
     await expect(products.pricesToCheck).toContainText('1 price to check');
     await expect(page).toHaveNoBannedWords();
   });
-
-  test('Add from template never duplicates: items already on the phone show "Already added"', { tag: '@regression' }, async ({ seedApp, app }) => {
-    await seedApp({ products: fromTemplate(MILKTEA_SHOP, MILKTEA_SETUP) });
-    const products = app.products;
-    await products.open();
-    await products.openTemplate('Milktea shop');
-    await expect(products.templates.row('Classic Milktea')).toContainText('Already added');
-    await expect(products.templates.checkbox('Classic Milktea')).toBeDisabled();
-    await products.templates.submit('Add selected', 2); // Yakult + Siomai
-    await expect(products.message('2 products added from Milktea shop.')).toBeVisible();
-
-    await products.openTemplate('Milktea shop');
-    await expect(products.templates.submitButton('Add selected', 0)).toBeDisabled();
-    await products.templates.back();
-    await products.closeForm();
-    await expect(products.productRow('Classic Milktea')).toHaveCount(1);
-    await expect(products.editButtons).toHaveCount(6);
-  });
 });
 
 test.describe('CSV menu import', () => {
-  test('the preview shows the bad row; valid rows are saved; duplicates are skipped or price-updated', { tag: '@regression' }, async ({ seedApp, app, page }) => {
+  test('[F7-03] in Settings → Advanced: the preview shows the bad row; valid rows are saved; duplicates are skipped or price-updated', { tag: '@regression' }, async ({ seedApp, app, page }) => {
     await seedApp({ menu: [{ name: 'Adobo', price: 90, category: 'Meals' }] });
-    const products = app.products;
-    await products.open();
-    await products.chooseCsv(MENU_CSV);
+    const csv = app.settings.csvImport;
+    await app.settings.open();
+    await csv.choose(MENU_CSV);
 
-    await expect(products.csvPreviewRows).toHaveCount(5);
-    await expect(products.csvRow('Tea')).toContainText('Invalid price "abc"');
-    await expect(products.csvRow('adobo')).toContainText('Already on menu');
-    await expect(products.csvStatus).toHaveText('2 new, 1 already on the menu, 1 with errors (not imported).');
+    await expect(csv.previewRows).toHaveCount(5);
+    await expect(csv.row('Tea')).toContainText('Invalid price "abc"');
+    await expect(csv.row('adobo')).toContainText('Already on menu');
+    await expect(csv.status).toHaveText('2 new, 1 already on the menu, 1 with errors (not imported).');
     await expect(page).toHaveNoBannedWords();
 
-    await products.importCsv(3, { updatePrices: true });
-    await expect(products.message('Imported: 2 added, 1 updated.')).toBeVisible();
+    await csv.import(3, { updatePrices: true });
+    await expect(csv.message('Imported: 2 added, 1 updated.')).toBeVisible();
+    const products = app.products;
+    await products.open();
     await expect(products.productRow('Adobo')).toContainText('₱95.00');
     await expect(products.productRow('Sinigang, pork')).toContainText('₱110.00');
     await expect(products.productRow('Party tray')).toContainText('₱1,089.00');
@@ -80,9 +64,9 @@ test.describe('CSV menu import', () => {
 
   test('a file without the right header explains itself', { tag: '@regression' }, async ({ seedApp, app }) => {
     await seedApp({ menu: [] });
-    await app.products.open();
-    await app.products.chooseCsv(CSV_WITHOUT_HEADER);
-    await expect(app.products.error).toContainText('The first line must name the columns: name, category, price');
+    await app.settings.open();
+    await app.settings.csvImport.choose(CSV_WITHOUT_HEADER);
+    await expect(app.settings.csvImport.error).toContainText('The first line must name the columns: name, category, price');
   });
 });
 
@@ -91,15 +75,14 @@ test('a menu prepared on the owner’s phone imports on a new phone with no badg
   await owner.products.open();
   const file = await captureFile(owner.page, owner.browserName, () => owner.products.shareMenu());
 
-  await seller.onboarding.answerUntilMenuQuestion({ business: 'Sari Tea', mainPhone: false });
-  await seller.onboarding.importMenu(file);
-  await expect(seller.onboarding.notice('Menu imported: 4 new, 0 updated.')).toBeVisible();
-  await seller.onboarding.finish();
+  await seller.shell.open(); // first launch: both real menus, straight to the order screen (specs/v4 F7-01)
   await seller.products.open();
+  await seller.products.importMenu(file);
+  await expect(seller.products.message('Menu imported: 4 new, 0 updated.')).toBeVisible();
   await expect(seller.products.pricesToCheck).toHaveCount(0);
   // Option groups came along.
   await seller.order.open();
-  await seller.order.business.switchTo('Food Stall'); // setup opens on Grumpy's, seeded with its menu (v4.2)
+  await seller.order.business.switchTo('Food Stall'); // the imported menu is the stall's
   await seller.order.tapProduct('Classic Milktea');
   await expect(seller.order.optionSheet.option('Okinawa')).toBeVisible();
 });

@@ -27,7 +27,7 @@ import { listDayCloses } from './dayCloses.ts';
 import { allOrders, listOrdersWithItems, toBeneficiaryRow, toStoredOrder } from './orders.ts';
 import { listUnpaid } from './payments.ts';
 import { listBusinesses, seedMenus } from './seed.ts';
-import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
+import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, onFirstLaunchDefaults, saveSettings, setMeta, updateSettings } from './settings.ts';
 
 const settingsTables = (db: TalaKitaDB) => [db.storeSettings, db.deviceSettings, db.meta];
 
@@ -91,10 +91,21 @@ export type ImportResult =
  * planning and writing happen in one transaction, so it all applies or none does.
  * Local settings are never overwritten by a merge.
  */
+/**
+ * Settings → "Restore or merge". On a phone still on its first-launch defaults
+ * (specs/v4 F7-01), a full backup also brings its business, phone and tax
+ * settings, as setup's restore did; otherwise this phone's settings stay.
+ */
 export async function importFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  return applyImport(db, parsed.backup, deps);
+  const result = await applyImport(db, parsed.backup, deps);
+  const restored = parsed.backup.kind === 'backup' ? parsed.backup.settings : undefined;
+  if (result.ok && restored && (await onFirstLaunchDefaults(db))) {
+    const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
+    await updateSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner }, deps);
+  }
+  return result;
 }
 
 async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Promise<ImportResult> {

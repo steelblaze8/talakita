@@ -1475,3 +1475,23 @@ button.chip {
 .table.compact .total-row td {
   font-weight: 800;
 }
+
+/* First-launch tips (specs/v4 F7-06). */
+.tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--color-ok-bg, #e7f5ee);
+  border: 1px solid var(--color-brand);
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.tip .small-button {
+  flex: none;
+}

@@ -5,11 +5,8 @@
  */
 import {
   basePrice,
+  cleanOptionGroups,
   createOrder,
-  productsFromTemplate,
-  templateReviewRows,
-  type StarterTemplate,
-  type TemplateChoice,
   displayNameFor,
   voidOrder,
   type Beneficiary,
@@ -24,6 +21,7 @@ import {
   type SelectedOption,
   type Settings,
 } from '../../src/domain/index.ts';
+import type { LegacyTemplate } from './templates.ts';
 
 const CREATED = '2026-01-01T00:00:00.000Z';
 export const DEVICE_A = 'device-a';
@@ -41,6 +39,8 @@ export function aSettings(overrides: Partial<Settings> = {}): Settings {
     taxBase: 'gross',
     menuOwner: true,
     onboardingDone: true,
+    // The first-launch tips (specs/v4 F7-06) are dismissed unless a test wants them.
+    tipsShown: ['switcher', 'unpaid'],
     ...overrides,
   };
 }
@@ -208,28 +208,43 @@ export function ordersSeed(built: readonly { order: Order; items: OrderItem[] }[
  * everything ticked except `untick`; `prices` (pesos) are edits made in the
  * review, so those products don't need a price check.
  */
-export function fromTemplate(t: StarterTemplate, opts: { untick?: string[]; prices?: Record<string, number> } = {}): Product[] {
-  const choices: Record<string, TemplateChoice> = {};
-  for (const row of templateReviewRows(t, [])) {
-    const price = opts.prices?.[row.name];
-    choices[row.templateKey] = {
-      checked: !(opts.untick ?? []).includes(row.name),
-      priceCentavos: price === undefined ? row.basePriceCentavos : pesos(price),
-    };
-  }
-  return productsFromTemplate(t, choices, [], () => crypto.randomUUID()).map((p, i) => ({
-    id: `prod-${slug(p.name)}`,
-    name: p.name,
-    perBusiness: { stall: { available: true, priceCentavos: p.priceCentavos ?? 0 } },
-    category: p.category ?? 'Other',
-    sortOrder: i,
-    active: true,
-    optionGroups: p.optionGroups ?? [],
-    needsPriceReview: p.needsPriceReview ?? false,
-    ...(p.templateKey ? { templateKey: p.templateKey } : {}),
-    createdAt: CREATED,
-    updatedAt: CREATED,
-  }));
+export function fromTemplate(t: LegacyTemplate, opts: { untick?: string[]; prices?: Record<string, number> } = {}): Product[] {
+  const toCentavos = (p: string) => Math.round(Number(p) * 100);
+  return t.products
+    .filter((p) => !(opts.untick ?? []).includes(p.name))
+    .map((p, i): Product => {
+      const edited = opts.prices?.[p.name];
+      const optionGroups = cleanOptionGroups(
+        (p.optionGroups ?? []).map((g, gi) => ({
+          id: `${slug(p.name)}-g${gi}`,
+          name: g.name,
+          required: g.required,
+          multi: g.multi,
+          sortOrder: gi,
+          options: g.options.map((o, oi) => ({
+            id: `${slug(p.name)}-g${gi}-o${oi}`,
+            name: o.name,
+            priceDeltaCentavos: toCentavos(o.priceDelta),
+            active: true,
+            ...(o.isDefault ? { isDefault: true } : {}),
+          })),
+        })),
+      );
+      return {
+        id: `prod-${slug(p.name)}`,
+        name: p.name,
+        perBusiness: { stall: { available: true, priceCentavos: edited === undefined ? toCentavos(p.basePrice) : pesos(edited) } },
+        category: p.category,
+        sortOrder: i,
+        active: true,
+        optionGroups,
+        // A placeholder price needs checking until the seller confirms or edits it.
+        needsPriceReview: !t.pricesConfirmed && edited === undefined,
+        templateKey: p.templateKey,
+        createdAt: CREATED,
+        updatedAt: CREATED,
+      };
+    });
 }
 export interface DayCloseSpec {
   businessDate: string;

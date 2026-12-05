@@ -58,11 +58,14 @@ function toRows(seed: Seed) {
   };
 }
 
-/** Opens the app, waits until its database exists, writes `seed`, then reloads. */
+/**
+ * Opens the app, waits until its first launch has finished (specs/v4 F7-01:
+ * defaults and both real menus saved, main screens up), replaces that with
+ * `seed`, then reloads.
+ */
 export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
   await page.goto('./');
-  // The setup screen only renders after the app has opened (and created) its database.
-  await page.getByText('Step 1 of 5').waitFor();
+  await page.getByRole('navigation', { name: 'Main' }).waitFor();
   await page.waitForFunction(
     async ({ name, version }) => (await indexedDB.databases()).some((d) => d.name === name && (d.version ?? 0) >= version),
     { name: DB_NAME, version: DEXIE_VERSION },
@@ -82,6 +85,10 @@ export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
             resolve();
           };
           tx.onerror = () => reject(tx.error);
+          // The test's menu replaces the real menus first launch seeded; settings are the test's own.
+          tx.objectStore('products').clear();
+          tx.objectStore('storeSettings').clear();
+          tx.objectStore('meta').delete('firstLaunchDefaults');
           if (rows.store) tx.objectStore('storeSettings').put(rows.store);
           if (rows.device) tx.objectStore('deviceSettings').put(rows.device, deviceKey);
           for (const [key, value] of Object.entries(rows.meta)) tx.objectStore('meta').put({ key, value });

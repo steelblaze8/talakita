@@ -57,23 +57,6 @@ export async function addProducts(db: TalaKitaDB, inputs: readonly ProductInput[
   });
 }
 
-/**
- * First-run seed (DECISIONS D41): adds the products only when this phone has
- * none at all, hidden ones included, checked inside the same transaction. A
- * second launch, a reload, or a phone the seller already edited is never
- * touched. Returns what was added ([] when the table wasn't empty).
- */
-export async function addProductsIfEmpty(
-  db: TalaKitaDB,
-  inputs: readonly ProductInput[],
-  deps: Deps = systemDeps,
-): Promise<Product[]> {
-  return db.transaction('rw', [db.products, db.businesses], async () => {
-    if ((await db.products.count()) > 0) return [];
-    return addProducts(db, inputs, deps);
-  });
-}
-
 /** "Price is correct" (HANDOFF_v2 §3.3). */
 export function confirmPrice(db: TalaKitaDB, id: string, deps: Deps = systemDeps): Promise<Product> {
   return updateProduct(db, id, { needsPriceReview: false }, deps);

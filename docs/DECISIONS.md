@@ -978,3 +978,33 @@ The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temp
 - E2E (fake sync): a staff pay-later order appears on the owner's Unpaid tab, and paying it clears both badges. The About note.
 
 **Gates:** lint, typecheck, 993 unit tests, 236 E2E on both phones (2 expected skips), and the sync build (`spike:build`).
+
+## D69 — v4 T13: no setup screens, templates gone, CSV import in Settings, tips (F7-01..06)
+
+**First launch (F7-01):**
+- Setup is gone. `firstLaunch` saves the overview Q9 defaults (business name "Grumpy's", phone "Main phone", tax "Not sure yet", Gross) and seeds both menus in one transaction. The app opens on Grumpy's.
+- **[Claude Code: choose] The business name:** the first business's label, "Grumpy's".
+- `firstLaunch` changes nothing on a phone that's already set up, so it's safe on every start.
+- Restore moves to Settings → "Restore or merge". **[Claude Code: choose]** While the phone is still on its first-launch defaults (a meta marker that any Settings change clears), restoring a full backup also takes its business, phone and tax settings, as setup's restore did.
+
+**Templates removed (F7-02):**
+- Removed: the Milktea, Carinderia and interim stall template files; `src/templates`; the domain template module and its validator (the seed loader has its own `parseSeedMenu`, so the validator wasn't needed; F7 spec note corrected); the starter-menu components; "Add from template" on Products; and the D41 `addProductsIfEmpty`. `countPricesToCheck` moved to `catalog.ts`.
+- The Milktea and stall JSON files live on as **E2E fixtures** (`e2e/data/fixtures/`, with a small local converter in the builders). They stand for menus older phones already have, so "Check price" and menu sharing stay tested.
+
+**Kept (F7-03):** the CSV menu import moved to a new **Settings → Advanced** section. Menu file share/import stays on Products. Everything else on the keep list is untouched and covered by the existing suites.
+
+**Multi-phone UI (F7-04):** the History phone filter, the Reports "By phone" table and the "All phones" close line were already shown only with more than one phone. New E2E tests pin that down for one phone and for two.
+
+**Tips (F7-06):**
+- "↑ Switch businesses here." under the switcher, and "Pay later orders appear in Unpaid ↓" above the bottom bar.
+- **Got it** stores the tip in `deviceSettings.tipsShown`; settings now carry `tipsShown` through split/join. Phones upgrading to v4 see the tips once.
+- E2E settings default to both dismissed.
+
+**Test infrastructure:**
+- The E2E seeding helper now waits for the first launch to finish (the main bottom bar), then clears its products, store settings and the defaults marker before writing a test's data.
+- The setup page object and the setup/seed-menu specs were replaced by `e2e/specs/first-launch/first-launch.spec.ts`. Specs that went through setup (restore, second-phone menu import, CSV import) now use first launch plus Settings/Products.
+- The first-run branding test was dropped; About keeps the wordmark. CLAUDE.md's ™ rule was updated.
+
+**Tests:** data (`firstLaunch.test.ts`): defaults and menus, idempotence, an already set-up phone, restore on defaults vs after a change, tips. E2E: first launch, tips, what's gone and what moved, one phone vs two.
+
+**Gates:** lint, typecheck, 940 unit tests (template tests removed with the templates), 228 E2E on both phones (2 expected skips). Tips checked at phone size in the preview.

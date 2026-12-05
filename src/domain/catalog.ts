@@ -175,3 +175,8 @@ export function priceSummary(p: Pick<Product, 'perBusiness' | 'optionGroups'>, b
   if (sold.length === 1) return text(sold[0]![1].priceCentavos);
   return sold.map(([b, o]) => `${businesses.find((x) => x.id === b)?.label ?? b} ${text(o.priceCentavos)}`).join(' · ');
 }
+
+/** Visible products whose price still needs checking ("Check price", F7-05: never seeded ones). */
+export function countPricesToCheck(products: readonly Pick<Product, 'needsPriceReview' | 'active'>[]): number {
+  return products.filter((p) => p.needsPriceReview && p.active).length;
+}

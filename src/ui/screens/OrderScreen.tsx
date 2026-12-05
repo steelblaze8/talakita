@@ -3,7 +3,7 @@
  * → tap Save on checkout. Tap = +1, long-press = set quantity.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
-import { addProduct, getDb, useDayCloses, useProducts } from '../../data/index.ts';
+import { addProduct, dismissTip, getDb, useDayCloses, useProducts } from '../../data/index.ts';
 import {
   MAX_CATEGORY_NAME,
   MAX_PRODUCT_NAME,
@@ -257,6 +257,17 @@ function EditBanner({ editing, netCentavos }: { editing: EditTarget; netCentavos
   );
 }
 
+/** One-time tips on first launch (specs/v4 F7-06); "Got it" remembers it on this phone. */
+function Tip({ id, text, shown }: { id: string; text: string; shown: readonly string[] | undefined }) {
+  if ((shown ?? []).includes(id)) return null;
+  return (
+    <div className="tip" role="note" aria-label="Tip">
+      <span>{text}</span>
+      <button type="button" className="secondary small-button" onClick={() => void dismissTip(getDb(), id)}>Got it</button>
+    </div>
+  );
+}
+
 const SWIPE_MIN_PX = 60;
 /** The first tab: every product of the business (F2-05). */
 const ALL = 'All';
@@ -324,6 +335,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       {business && businesses.length > 1 && (
         <BusinessSwitcher businesses={businesses} current={business} onPick={pickBusiness} locked={editing !== undefined} />
       )}
+      {business && businesses.length > 1 && !editing && <Tip id="switcher" text="↑ Switch businesses here." shown={settings.tipsShown} />}
       {editing && <EditBanner editing={editing} netCentavos={cartTotals(state.cart).netCentavos} />}
       <header className="screen-header">
         <h1>{settings.businessName}</h1>
@@ -378,6 +390,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
 
       <div className="cart-bar">
+        {!editing && <Tip id="unpaid" text="Pay later orders appear in Unpaid ↓" shown={settings.tipsShown} />}
         {state.saved && !state.undo && !editing && <SavedToast note={state.saved} />}
         {state.undo && <UndoToast removed={state.undo} />}
         {last && <RepeatLastStepper entry={last} />}

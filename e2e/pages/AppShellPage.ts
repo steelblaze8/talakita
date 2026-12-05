@@ -12,6 +12,8 @@ export class AppShellPage {
   readonly crashHeading: Locator;
   readonly storageCrashText: Locator;
   readonly reloadButton: Locator;
+  /** "Step 1 of 5": the setup screens, gone since specs/v4 F7-01. */
+  readonly setupStep: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -20,6 +22,7 @@ export class AppShellPage {
     this.crashHeading = page.getByRole('heading', { name: 'Something went wrong' });
     this.storageCrashText = page.getByText('can’t open its storage on this phone');
     this.reloadButton = page.getByRole('button', { name: 'Reload' });
+    this.setupStep = page.getByText(/^Step \d of \d$/);
   }
 
   async open(): Promise<void> {

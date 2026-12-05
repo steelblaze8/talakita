@@ -45,13 +45,6 @@ test.describe('branding', () => {
     expect(powered!.y + powered!.height).toBeLessThanOrEqual(footer!.y);
   });
 
-  test('the first-run screen says who made it', { tag: '@regression' }, async ({ app }) => {
-    await app.onboarding.open();
-    await expect(app.onboarding.brandHeading).toHaveText(`${BRAND.appName}™`);
-    await expect(app.onboarding.byline).toHaveText(`by ${BRAND.developerName}`);
-    await expect(app.onboarding.categoryLabel).toHaveText(BRAND.appTagline);
-  });
-
   test('the web app manifest and meta tags carry the brand', { tag: '@regression' }, async ({ app, page, request }) => {
     await app.shell.open();
     const manifest = (await (await request.get(await app.shell.manifestUrl())).json()) as { name: string; short_name: string; description: string };

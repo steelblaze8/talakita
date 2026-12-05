@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ProductError, parseMenuCsv, planMenuCsv, productsFromTemplate, basePrice } from '../domain/index.ts';
-import { SEED_MENU } from '../templates/index.ts';
+import { ProductError, parseMenuCsv, planMenuCsv, basePrice } from '../domain/index.ts';
 import { makeMilktea } from '../domain/testing/fixtures.ts';
 import {
   addProduct,
   addProducts,
-  addProductsIfEmpty,
   applyMenuCsv,
   confirmPrice,
   getProduct,
@@ -122,40 +120,5 @@ describe('starter menus and CSV import (HANDOFF_v2 §3)', () => {
     // Same file again with Skip: nothing changes.
     const again = planMenuCsv(r.rows, await listProducts(db, { includeHidden: true }), 'skip');
     expect(await applyMenuCsv(db, again, deps)).toEqual({ added: 0, updated: 0 });
-  });
-});
-
-describe('first-run seed menu (DECISIONS D41)', () => {
-  const seedInputs = () => {
-    let n = 0;
-    return productsFromTemplate(SEED_MENU!, {}, [], () => `g-${++n}`);
-  };
-
-  it('a fresh install gets the 5 seed products; a second launch adds nothing', async () => {
-    const db = freshDb();
-    const deps = testDeps();
-    const added = await addProductsIfEmpty(db, seedInputs(), deps);
-    expect(added.map((p) => basePrice(p))).toEqual([13_000, 10_000, 8000, 15_000, 12_000]);
-    expect(added.every((p) => !p.needsPriceReview)).toBe(true);
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(5);
-  });
-
-  it('never overwrites an edited price or re-adds a hidden product', async () => {
-    const db = freshDb();
-    const deps = testDeps();
-    const [pina] = await addProductsIfEmpty(db, seedInputs(), deps);
-    await repriceProduct(db, pina!.id, 14_000, deps);
-    await setProductActive(db, pina!.id, false, deps);
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await getProduct(db, pina!.id)).toMatchObject({ active: false });
-    expect(basePrice((await getProduct(db, pina!.id))!)).toBe(14_000);
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(5);
-  });
-
-  it('a phone that already has any product (even one the seller made) is left alone', async () => {
-    const { db, deps } = await menu();
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(3);
   });
 });

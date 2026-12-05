@@ -42,6 +42,8 @@ export class OrderPage {
   /** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06). */
   readonly editBanner: Locator;
   readonly cancelEditButton: Locator;
+  /** One-time first-launch tips (specs/v4 F7-06). */
+  readonly tips: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -64,6 +66,16 @@ export class OrderPage {
     this.viewSlipLink = this.savedNote.getByRole('link', { name: 'View slip' });
     this.editBanner = page.getByRole('region', { name: 'Edit mode' });
     this.cancelEditButton = this.editBanner.getByRole('button', { name: 'Cancel' });
+    this.tips = page.getByRole('note', { name: 'Tip' });
+  }
+
+  tip(text: string): Locator {
+    return this.tips.filter({ hasText: text });
+  }
+
+  /** "Got it" on a tip. */
+  async dismissTip(text: string): Promise<void> {
+    await this.tip(text).getByRole('button', { name: 'Got it' }).click();
   }
 
   async cancelEdit(): Promise<void> {

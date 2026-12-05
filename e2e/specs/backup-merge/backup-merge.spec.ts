@@ -5,7 +5,7 @@ import { FROM_NEWER_VERSION, NOT_A_BACKUP } from '../../data/files.ts';
 import { captureFile, csvLines } from '../../utils/files.ts';
 import { readDatabase, setMeta, withoutSeededMenu } from '../../utils/idb.ts';
 
-test('backup → restore on a fresh phone gives identical data', { tag: '@smoke' }, async ({ phoneA: oldPhone, phoneB: newPhone, seedOn }) => {
+test('[F7-01][F7-03] backup → restore on a fresh phone gives identical data', { tag: '@smoke' }, async ({ phoneA: oldPhone, phoneB: newPhone, seedOn }) => {
   await seedOn(oldPhone, {
     settings: { taxRegime: 'eight' },
     orders: (p) => [
@@ -18,9 +18,11 @@ test('backup → restore on a fresh phone gives identical data', { tag: '@smoke'
   await expect(oldPhone.settings.lastBackup).not.toContainText('never');
   const before = await readDatabase(oldPhone.page);
 
-  await newPhone.onboarding.open();
-  await newPhone.onboarding.restoreFrom(file);
-  // Settings came back with the data, so setup is skipped.
+  // A new phone opens straight on the order screen (specs/v4 F7-01); restore is in Settings.
+  await newPhone.shell.open();
+  await newPhone.settings.mergeIn(file);
+  // Still on its first-launch defaults, so the backup's settings came back with the data.
+  await newPhone.order.open();
   await expect(newPhone.order.heading).toHaveText("Aling Nena's Carinderia");
   // The same data, plus both menus, which restore seeds where the backup lacks them (specs/v4 F2-03, v4.2).
   expect(withoutSeededMenu(await readDatabase(newPhone.page))).toEqual(before);

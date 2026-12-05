@@ -44,7 +44,7 @@ test.describe('app shell', () => {
     });
     await app.shell.open();
     expect(await app.shell.contentSecurityPolicy()).toContain("script-src 'self'");
-    await expect(app.onboarding.stepCount(1)).toBeVisible();
+    await expect(app.nav.tab('Order')).toBeVisible(); // first launch went straight to the order screen (specs/v4 F7-01)
     expect(violations).toEqual([]);
   });
 

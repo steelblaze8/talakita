@@ -1,6 +1,7 @@
 import { useUnpaidCount } from '../data/index.ts';
 import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
+import { AdvancedSection } from './components/AdvancedSection.tsx';
 import { AppSections } from './components/AppSection.tsx';
 import { BusinessesSection } from './components/BusinessesSection.tsx';
 import { CloudSyncSection } from './components/CloudSyncSection.tsx';
@@ -53,6 +54,7 @@ function Screen({ location, settings }: { location: Location; settings: Settings
               <BusinessesSection />
               <CloudSyncSection businessName={settings.businessName} />
               <DataSections />
+              <AdvancedSection />
               <AppSections />
             </>
           }

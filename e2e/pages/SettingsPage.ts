@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { MenuCsvImport } from '../components/MenuCsvImport.ts';
 import { BottomNav } from '../components/BottomNav.ts';
 import { CloudSync } from '../components/CloudSync.ts';
 import { captureFile, type CapturedFile } from '../utils/files.ts';
@@ -61,6 +62,8 @@ export class SettingsPage {
   readonly backupStatus: Locator;
   readonly lastBackup: Locator;
   readonly restore: Locator;
+  /** Settings → Advanced → Import from CSV (specs/v4 F7-03). */
+  readonly csvImport: MenuCsvImport;
   readonly restoreInput: Locator;
   /** The latest restore/merge outcome (status or alert). */
   readonly restoreMessage: Locator;
@@ -92,6 +95,7 @@ export class SettingsPage {
     this.backupStatus = this.backup.getByRole('status');
     this.lastBackup = page.getByTestId('last-backup');
     this.restore = page.getByRole('region', { name: 'Restore or merge' });
+    this.csvImport = new MenuCsvImport(page);
     this.restoreInput = this.restore.getByTestId('file-input');
     this.restoreMessage = this.restore.getByRole('status').or(this.restore.getByRole('alert'));
     this.exportCsv = page.getByRole('region', { name: 'Export CSV' });

@@ -70,7 +70,7 @@ test('option groups built in the editor show the price range and work on the ord
   await expect(app.order.cart.reviewButton).toContainText('1 item · ₱119.00');
 });
 
-test('the menu moves from the main phone to a second phone during setup, then a price update follows', { tag: '@regression' }, async ({ phoneA: main, phoneB: second, seedOn }) => {
+test('[F7-03] the menu moves from the main phone to a second phone, then a price update follows', { tag: '@regression' }, async ({ phoneA: main, phoneB: second, seedOn }) => {
   await seedOn(main, { settings: { staffName: 'Main phone' }, menu: MENU });
   await main.products.open();
   const shareMenu = () => captureFile(main.page, main.browserName, () => main.products.shareMenu());
@@ -78,11 +78,12 @@ test('the menu moves from the main phone to a second phone during setup, then a 
   expect(menuFile.name).toMatch(/^talakita-menu-main-phone-\d{8}-\d{4}\.json$/);
   await expect(main.products.message(main.browserName === 'webkit' ? 'Menu file: Shared.' : 'Menu file: Saved to your Downloads.')).toBeVisible();
 
-  await second.onboarding.answerUntilMenuQuestion({ staff: "Ben's phone", mainPhone: false });
-  await second.onboarding.importMenu(menuFile);
-  await expect(second.onboarding.notice('Menu imported: 3 new, 0 updated.')).toBeVisible();
-  await second.onboarding.finish();
-  // Setup opens on Grumpy's, seeded with its menu (v4.2); the imported menu is the Food Stall's.
+  // The second phone opens on Grumpy's with both menus (specs/v4 F7-01) and imports the file on Products.
+  await second.shell.open();
+  await second.products.open();
+  await second.products.importMenu(menuFile);
+  await expect(second.products.message('Menu imported: 3 new, 0 updated.')).toBeVisible();
+  await second.order.open();
   await second.order.business.switchTo('Food Stall');
   // v4 (F2-05): the Food Stall lists its seed categories first (Drinks, Food), then others in menu order (Meals).
   await expect(second.order.categoryTabs).toHaveText(['All', 'Drinks', 'Food', 'Meals']);

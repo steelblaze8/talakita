@@ -12,7 +12,7 @@ import {
   type Settings,
   type StoreSettings,
 } from '../domain/index.ts';
-import { DEVICE_KEY, systemDeps, type Deps, type TalaKitaDB } from './db.ts';
+import { DEVICE_KEY, SEED_MENU, systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 import { seedMenus } from './seed.ts';
 
 export const META_KEYS = {
@@ -25,6 +25,8 @@ export const META_KEYS = {
   storeSettingsCopy: 'storeSettingsCopy',
   /** Cloud sync: when sign-out put the store's data back on the phone (dropSignedOutCopies). */
   signedOutAt: 'signedOutAt',
+  /** Set while the settings are still the first-launch defaults (specs/v4 F7-01); any Settings change clears it. */
+  firstLaunchDefaults: 'firstLaunchDefaults',
 } as const;
 export type MetaKey = (typeof META_KEYS)[keyof typeof META_KEYS];
 
@@ -129,7 +131,51 @@ export async function updateSettings(
     if (!current) throw new SettingsError('settings have not been set up yet');
     const next = cleanSettings({ ...current, ...patch, deviceId: current.deviceId });
     await writeSettings(db, next, deps);
+    await db.meta.delete(META_KEYS.firstLaunchDefaults); // the seller chose these now
     return next;
+  });
+}
+
+/**
+ * First launch with no setup screens (specs/v4 F7-01): the overview Q9
+ * defaults, changeable in Settings. The business name is the first
+ * business's label ("Grumpy's").
+ */
+export const FIRST_LAUNCH_SETTINGS: EditableSettings = {
+  businessName: SEED_MENU.businesses[0]?.label ?? 'My business',
+  staffName: 'Main phone',
+  taxRegime: 'unset',
+  taxBase: 'gross',
+  menuOwner: true,
+  onboardingDone: true,
+  tipsShown: [],
+};
+
+/**
+ * On a phone with no settings yet: saves the first-launch defaults and seeds
+ * both menus, in one transaction. Returns false (and changes nothing) when
+ * the phone is already set up, so calling it on every start is safe.
+ */
+export async function firstLaunch(db: TalaKitaDB, deps: Deps = systemDeps): Promise<boolean> {
+  return db.transaction('rw', [db.meta, db.storeSettings, db.deviceSettings, db.products, db.businesses], async () => {
+    if (await getSettings(db)) return false;
+    await completeSetup(db, FIRST_LAUNCH_SETTINGS, deps);
+    await setMeta(db, META_KEYS.firstLaunchDefaults, deps.now());
+    return true;
+  });
+}
+
+/** True while nothing in Settings has been changed since first launch. */
+export async function onFirstLaunchDefaults(db: TalaKitaDB): Promise<boolean> {
+  return (await getMeta(db, META_KEYS.firstLaunchDefaults)) !== undefined;
+}
+
+/** Remembers on this phone that a first-launch tip was dismissed (F7-06). */
+export async function dismissTip(db: TalaKitaDB, tip: string): Promise<void> {
+  await db.transaction('rw', db.deviceSettings, async () => {
+    const device = await db.deviceSettings.get(DEVICE_KEY);
+    if (!device || device.tipsShown?.includes(tip)) return;
+    await db.deviceSettings.put({ ...device, tipsShown: [...(device.tipsShown ?? []), tip] }, DEVICE_KEY);
   });
 }
 

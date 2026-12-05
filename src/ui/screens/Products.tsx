@@ -16,15 +16,8 @@ import {
   priceSummary,
   type Business,
   type Product,
-  type StarterTemplate,
 } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
-import { MenuCsvImport } from '../components/MenuCsvImport.tsx';
-import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
-import { SEED_MENU, STARTER_TEMPLATES } from '../../templates/index.ts';
-
-/** The seller's own menu first (DECISIONS D41), then the generic templates. */
-const ALL_TEMPLATES = [...(SEED_MENU ? [SEED_MENU] : []), ...STARTER_TEMPLATES];
 import { ImportMenuButton, ShareMenuButton } from '../components/MenuTransfer.tsx';
 import { OptionGroupsEditor } from '../components/OptionGroupsEditor.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
@@ -119,9 +112,6 @@ export function Products() {
   const { business: current, businesses } = useCurrentBusiness();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const [template, setTemplate] = useState<StarterTemplate | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (!products || !settings) return <main className="screen" aria-busy="true" />;
   const categories = listCategories(products);
@@ -161,33 +151,6 @@ export function Products() {
         </p>
       )}
 
-      {templateOpen ? (
-        <section className="card stack" aria-label="Add from template">
-          <h2 className="section-title">Add from a starter menu</h2>
-          {template ? (
-            <TemplateReview template={template} existing={products} submitLabel="Add selected"
-              onSaved={(n) => {
-                setTemplate(null);
-                setTemplateOpen(false);
-                setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from ${template.name}.`);
-              }}
-              onCancel={() => setTemplate(null)} />
-          ) : (
-            <>
-              <TemplateCards onPick={setTemplate} templates={ALL_TEMPLATES} />
-              <button type="button" className="secondary" onClick={() => setTemplateOpen(false)}>Cancel</button>
-            </>
-          )}
-        </section>
-      ) : (
-        <button type="button" className="secondary block" onClick={() => {
-          setNotice(null);
-          setTemplateOpen(true);
-        }}>
-          Add from template
-        </button>
-      )}
-      {notice && <p className="notice" role="status">{notice}</p>}
 
       {products.length === 0 && <p className="muted center">No products yet. Add one, or import the menu.</p>}
 
@@ -218,7 +181,6 @@ export function Products() {
         </div>
       </section>
 
-      <MenuCsvImport products={products} />
     </main>
   );
 }

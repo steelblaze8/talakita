@@ -6,7 +6,6 @@ import { AppShellPage } from './AppShellPage.ts';
 import { ReviewPage } from './ReviewPage.ts';
 import { DayClosePage } from './DayClosePage.ts';
 import { HistoryPage } from './HistoryPage.ts';
-import { OnboardingPage } from './OnboardingPage.ts';
 import { OrderPage } from './OrderPage.ts';
 import { ProductEditorPage } from './ProductEditorPage.ts';
 import { ProductsPage } from './ProductsPage.ts';
@@ -25,7 +24,6 @@ export class App {
   readonly shell: AppShellPage;
   readonly nav: BottomNav;
   readonly toast: Toast;
-  readonly onboarding: OnboardingPage;
   readonly order: OrderPage;
   readonly review: ReviewPage;
   readonly slip: SlipPage;
@@ -43,7 +41,6 @@ export class App {
     this.shell = new AppShellPage(page);
     this.nav = new BottomNav(page);
     this.toast = new Toast(page);
-    this.onboarding = new OnboardingPage(page);
     this.order = new OrderPage(page);
     this.review = new ReviewPage(page);
     this.slip = new SlipPage(page);

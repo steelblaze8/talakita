@@ -44,7 +44,13 @@ export function cleanSettings(s: Settings): Settings {
 export function splitSettings(s: Settings, storeId: string, now: string): { store: StoreSettings; device: DeviceSettings } {
   return {
     store: { id: storeId, businessName: s.businessName, taxRegime: s.taxRegime, taxBase: s.taxBase, updatedAt: now },
-    device: { deviceId: s.deviceId, staffName: s.staffName, menuOwner: s.menuOwner, onboardingDone: s.onboardingDone },
+    device: {
+      deviceId: s.deviceId,
+      staffName: s.staffName,
+      menuOwner: s.menuOwner,
+      onboardingDone: s.onboardingDone,
+      ...(s.tipsShown ? { tipsShown: [...s.tipsShown] } : {}),
+    },
   };
 }
 
@@ -58,5 +64,7 @@ export function joinSettings(store: StoreSettings, device: DeviceSettings): Sett
     staffName: device.staffName,
     menuOwner: device.menuOwner,
     onboardingDone: device.onboardingDone,
+    // One-time tips this phone dismissed (specs/v4 F7-06).
+    ...(device.tipsShown ? { tipsShown: [...device.tipsShown] } : {}),
   };
 }

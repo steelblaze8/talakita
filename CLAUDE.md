@@ -19,7 +19,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 
 ## Branding (HANDOFF_v3 §3)
 - App name, tagline, developer, © holder/start year and contact live only in `src/config/brand.ts` (`BRAND`). The manifest and `index.html` meta/title are generated from it in `vite.config.ts`. Never write the developer name or contact email anywhere else in `src/`, `public/`, `index.html` or `vite.config.ts`; `tests/brand-guard.test.ts` fails if you do. E2E specs import `BRAND` for expected text.
-- ™ only on the About and first-run wordmark; never ®.
+- ™ only on the About wordmark (there's no first-run screen since specs/v4 F7-01); never ®.
 
 ## E2E tests (HANDOFF_v3 §1, applies to every E2E test)
 - Layout: `e2e/pages/` (one class per screen) · `e2e/components/` (shared UI) · `e2e/fixtures/` (`test.extend`) · `e2e/data/` (builders) · `e2e/utils/` (IndexedDB seed, files, Manila dates, devices) · `e2e/specs/<feature>/*.spec.ts`.
