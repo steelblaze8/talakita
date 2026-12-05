@@ -29,8 +29,10 @@ describe('npm run trace', () => {
       "it.each([1, 2])('[F2-02] price %s', () => {});",
       "it('no id here [F9-99] in the middle', () => {});",
       '// [F7-01] a comment is not a test',
+      `it('[F2-06] shows "from" the price', () => {});`,
+      `test("[F2-05] it's the All tab", () => {});`,
     ].join('\n');
-    expect(parseTestRefs(src, 'x.test.ts').map((r) => r.id)).toEqual(['F4-01', 'F4-02', 'F5-01', 'F4-03', 'F4-04', 'F1-02', 'F2-02']);
+    expect(parseTestRefs(src, 'x.test.ts').map((r) => r.id)).toEqual(['F4-01', 'F4-02', 'F5-01', 'F4-03', 'F4-04', 'F1-02', 'F2-02', 'F2-06', 'F2-05']);
     expect(parseTestRefs(src, 'x.test.ts')[0]).toEqual({ id: 'F4-01', title: '[F4-01] the badge counts unpaid orders', file: 'x.test.ts' });
   });
 

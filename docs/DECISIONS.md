@@ -686,3 +686,7 @@ Branch `v4/grumpys`.
 - **Updated tests:** six existing tab-list assertions gained "All". The starter-menu test opens its category before counting "Check price" dots.
 
 **Gates:** lint, typecheck, 916 unit tests, 182 E2E on both phones (2 expected skips); the switcher spec ran 20/20 on iPhone after the Save fix.
+
+**Trace script fix (after T4):**
+- **The bug:** `npm run trace` ended a test title at any quote mark, so titles with quotes inside (`'[F2-06] … "from" …'`) were not counted. It now reads to the title's own closing quote; tested.
+- **Effect:** coverage 19 / 56 (F2-06 now counted).

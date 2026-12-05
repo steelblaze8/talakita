@@ -29,7 +29,8 @@ export interface TestRef {
 
 const REQUIREMENT = /^\s*-\s*\*\*(F\d+-\d{2})\s+(MUST|SHOULD|MAY)\*\*\s*(.*)$/;
 /** test( / it( / describe( (with .skip, .only, .each(...) etc.), then a quoted title that starts with [IDs]. */
-const TITLE = /\b(?:test|it|describe)(?:\.[a-zA-Z]+(?:\([^)]*\))?)*\(\s*(['"`])((?:\s*\[[^\]]+\])+)([^'"`]*)\1/g;
+// The title runs to its own closing quote; other quote marks inside it are fine ('[F2-06] shows "from" …').
+const TITLE = /\b(?:test|it|describe)(?:\.[a-zA-Z]+(?:\([^)]*\))?)*\(\s*(['"`])((?:\s*\[[^\]]+\])+)((?:(?!\1)[^\n])*)\1/g;
 const ID = /F\d+-\d{2}/g;
 
 /** Requirement lines of one spec file. */
