@@ -39,7 +39,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - `npm run e2e` (builds + previews on :4173; Pixel 7 + iPhone 14 projects) · `npx playwright test --grep @smoke`
 - `npm run trace` (every specs/v4 MUST has a test titled `[Fn-nn] …`; CI runs it) · `npm run trace -- --write` refreshes `specs/v4/traceability.md`
 - Cloud sync spike (branch `spike/dexie-cloud`, HANDOFF_E9): `npm run e2e:live` (real Dexie Cloud, demo users; never CI) · `npm run spike:build` + `npm run spike:serve` (sync-on build on :4174 for the phone preview). Secrets/URLs stay in git-ignored `dexie-cloud.key`, `dexie-cloud.json`, `.env.*.local`.
-- CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
+- CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version. The live build includes cloud sync when the repository variables `VITE_SYNC_ENABLED=true` and `VITE_DEXIE_CLOUD_URL` are set (D71); E2E always builds sync-off.
 
 ## Workflow
 - Build in the milestone order of HANDOFF §12 (MVP, done), HANDOFF_v2 §5 (done), then HANDOFF_v3 §4; pause and summarize for the owner after each milestone.
