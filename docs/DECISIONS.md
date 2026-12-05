@@ -873,3 +873,7 @@ New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No sc
 - Updated: the setup page object (5 steps) and setup spec. The template test now seeds the template's products directly. The second-phone menu imports happen on the main-phone question, then switch to the Food Stall. Restore comparisons leave out the seeded products.
 
 **Gates:** lint, typecheck, 971 unit tests, 220 E2E on both phones (2 expected skips).
+
+## D65 — v4 T9: Gate 2 passed
+
+The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temporary HTTPS preview of the normal build (checklist: `docs/GATE2_checklist.md`, with the v4.2 menu seeding), and approved on 2026-12-05. The preview server and tunnel were stopped afterwards.

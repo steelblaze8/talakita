@@ -37,3 +37,5 @@ This is the normal build: cloud sync is off and nothing reaches the live site. E
 - Wording you'd change (buttons, the "Saved · …" note, the banner).
 - Which phone(s) you used (Android / iPhone).
 - Then: **approve Gate 2**, or list what to fix first.
+
+**Result (2026-12-05):** the owner approved Gate 2. The preview was stopped afterwards.
