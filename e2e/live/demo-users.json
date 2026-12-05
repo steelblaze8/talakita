@@ -1,0 +1,6 @@
+{
+  "demoUsers": {
+    "owner@demo.local": {},
+    "staff@demo.local": {}
+  }
+}

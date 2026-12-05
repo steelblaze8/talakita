@@ -12,6 +12,9 @@ import {
   salesCsv,
   seniorPwdLog,
   seniorPwdLogCsv,
+  slugify,
+  unpaidCsv,
+  manilaDateKey,
   type BackupFile,
   type CsvKind,
   type DayRange,
@@ -21,8 +24,12 @@ import {
 } from '../domain/index.ts';
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 import { listDayCloses } from './dayCloses.ts';
-import { listOrdersWithItems } from './orders.ts';
-import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
+import { allOrders, listOrdersWithItems, toBeneficiaryRow, toStoredOrder } from './orders.ts';
+import { listUnpaid } from './payments.ts';
+import { listBusinesses, seedMenus } from './seed.ts';
+import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, onFirstLaunchDefaults, saveSettings, setMeta, updateSettings } from './settings.ts';
+
+const settingsTables = (db: TalaKitaDB) => [db.storeSettings, db.deviceSettings, db.meta];
 
 async function source(db: TalaKitaDB, deps: Deps) {
   const settings = await getSettings(db);
@@ -35,16 +42,18 @@ async function source(db: TalaKitaDB, deps: Deps) {
 
 /** Everything on this phone, including Senior/PWD details. */
 export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Promise<BackupFile> {
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.settings, db.meta], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, ...settingsTables(db)], async () => {
     const { settings, deviceId, staffName } = await source(db, deps);
     return buildBackup(
       {
         deviceId,
         staffName,
         products: await db.products.toArray(),
-        orders: await db.orders.toArray(),
+        orders: await allOrders(db),
         orderItems: await db.orderItems.toArray(),
         dayCloses: await db.dayCloses.toArray(),
+        businesses: await db.businesses.toArray(),
+        paymentGroups: await db.paymentGroups.toArray(),
         ...(settings ? { settings } : {}),
       },
       deps.now(),
@@ -54,9 +63,13 @@ export async function exportBackup(db: TalaKitaDB, deps: Deps = systemDeps): Pro
 
 /** Products only, for sharing the menu with the other phone. */
 export async function exportMenu(db: TalaKitaDB, deps: Deps = systemDeps): Promise<BackupFile> {
-  return db.transaction('rw', [db.products, db.settings, db.meta], async () => {
+  return db.transaction('rw', [db.products, db.businesses, ...settingsTables(db)], async () => {
     const { deviceId, staffName } = await source(db, deps);
-    return buildBackup({ deviceId, staffName, products: await db.products.toArray() }, deps.now(), 'menu');
+    return buildBackup(
+      { deviceId, staffName, products: await db.products.toArray(), businesses: await db.businesses.toArray() },
+      deps.now(),
+      'menu',
+    );
   });
 }
 
@@ -78,27 +91,47 @@ export type ImportResult =
  * planning and writing happen in one transaction, so it all applies or none does.
  * Local settings are never overwritten by a merge.
  */
+/**
+ * Settings → "Restore or merge". On a phone still on its first-launch defaults
+ * (specs/v4 F7-01), a full backup also brings its business, phone and tax
+ * settings, as setup's restore did; otherwise this phone's settings stay.
+ */
 export async function importFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  return applyImport(db, parsed.backup, deps);
+  const result = await applyImport(db, parsed.backup, deps);
+  const restored = parsed.backup.kind === 'backup' ? parsed.backup.settings : undefined;
+  if (result.ok && restored && (await onFirstLaunchDefaults(db))) {
+    const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
+    await updateSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner }, deps);
+  }
+  return result;
 }
 
 async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Promise<ImportResult> {
-  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.meta], async () => {
+  const plan = await db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, db.meta], async () => {
+    const localOrders = await allOrders(db);
     const p = planImport(
       {
         products: await db.products.toArray(),
-        orders: await db.orders.toArray(),
+        orders: localOrders,
         orderItems: await db.orderItems.toArray(),
         dayCloses: await db.dayCloses.toArray(),
+        businesses: await db.businesses.toArray(),
+        paymentGroups: await db.paymentGroups.toArray(),
       },
       backup,
     );
     await db.products.bulkPut(p.products.toPut);
-    await db.orders.bulkPut(p.orders.toPut);
+    await db.orders.bulkPut(p.orders.toPut.map(toStoredOrder));
+    // Senior/PWD details never change after a sale, so a file only adds the
+    // ones this phone lacks (e.g. for a sale that reached it by sync, without them).
+    const known = new Set(localOrders.filter((o) => o.beneficiaries.length > 0).map((o) => o.id));
+    await db.beneficiaries.bulkPut(backup.orders.filter((o) => !known.has(o.id)).flatMap((o) => toBeneficiaryRow(o) ?? []));
     await db.orderItems.bulkPut(p.orderItems.toPut);
     await db.dayCloses.bulkPut(p.dayCloses.toPut);
+    await db.businesses.bulkPut(p.businesses.toPut);
+    await db.paymentGroups.bulkPut(p.paymentGroups.toPut);
     await setMeta(db, META_KEYS.lastImportAt, deps.now());
     return p;
   });
@@ -108,6 +141,7 @@ async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Prom
 /**
  * Restore on a new or reset phone (from setup): merges everything and, when
  * this phone has no settings yet, takes the backup's business/tax settings.
+ * Then adds whatever of the two menus the backup lacked (specs/v4 F2-03).
  * This install keeps its own device id, so it never pretends to be the old phone.
  */
 export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult & { restoredSettings?: boolean }> {
@@ -120,8 +154,10 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
   const restored = backup.settings;
   // One transaction: either the data and the settings both land, or neither
   // does (no restored-but-not-set-up phone if the settings write fails).
-  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.meta, db.settings], async () => {
+  return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, ...settingsTables(db)], async () => {
     const result = await applyImport(db, backup, deps);
+    // Then both menus (F2-03, v4.2): matched by templateKey, so the backup's own stall products aren't duplicated.
+    await seedMenus(db, deps);
     if (await getSettings(db)) return result;
     const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
     await saveSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner, onboardingDone: true }, deps);
@@ -131,27 +167,44 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
 
 export type CsvExport = { filename: string; content: string; rows: number };
 
-/** CSV files for a Manila day range (§7.1). The Senior/PWD log is only built when asked for. */
+/**
+ * CSV files for a Manila day range (§7.1). The Senior/PWD log is only built
+ * when asked for. Every file has a business column, and with `businessId`
+ * holds only that business (specs/v4 F5-07); its file name then says so. The
+ * Unpaid CSV (F5-09) is who owes what now, whatever the range.
+ */
 export async function exportCsv(
   db: TalaKitaDB,
   kind: CsvKind,
   range: DayRange,
   rangeLabel: string = rangeSlug(range),
+  businessId?: string,
+  now: Date = new Date(),
 ): Promise<CsvExport> {
-  const filename = csvFilename(kind, rangeLabel);
+  const businesses = await listBusinesses(db);
+  const labels = Object.fromEntries(businesses.map((b) => [b.id, b.label]));
+  const label = kind === 'unpaid' ? manilaDateKey(now) : rangeLabel;
+  const business = businesses.find((b) => b.id === businessId);
+  const filename = csvFilename(kind, business ? `${slugify(business.label)}-${label}` : label);
+  const mine = <T extends { businessId: string }>(rows: readonly T[]): T[] => (businessId ? rows.filter((r) => r.businessId === businessId) : [...rows]);
   if (kind === 'day-closes') {
-    const closes = await listDayCloses(db, range);
-    return { filename, content: dayClosesCsv(closes, range), rows: closes.length };
+    const closes = mine(await listDayCloses(db, range));
+    return { filename, content: dayClosesCsv(closes, range, labels), rows: closes.length };
   }
-  const { orders, items } = await listOrdersWithItems(db, range);
+  const data = kind === 'unpaid' ? await listUnpaid(db) : await listOrdersWithItems(db, range);
+  const orders = mine(data.orders);
+  const ids = new Set(orders.map((o) => o.id));
+  const items = data.items.filter((i) => ids.has(i.orderId) && !i.removed);
   switch (kind) {
     case 'sales':
-      return { filename, content: salesCsv(orders, items, range), rows: items.length };
+      return { filename, content: salesCsv(orders, items, range, labels), rows: items.length };
     case 'orders':
-      return { filename, content: ordersCsv(orders, range), rows: orders.length };
+      return { filename, content: ordersCsv(orders, range, labels), rows: orders.length };
+    case 'unpaid':
+      return { filename, content: unpaidCsv(orders, items, labels), rows: orders.length };
     case 'senior-pwd-log': {
-      const log = seniorPwdLog(orders, items, range);
-      return { filename, content: seniorPwdLogCsv(log), rows: log.length };
+      const log = seniorPwdLog(orders, items, range, await getOrCreateDeviceId(db));
+      return { filename, content: seniorPwdLogCsv(log, labels), rows: log.length };
     }
   }
 }

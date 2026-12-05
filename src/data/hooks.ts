@@ -3,11 +3,15 @@
  * loading, then re-renders whenever the underlying tables change.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { DayRange } from '../domain/index.ts';
+import { pendingCount, type DayRange } from '../domain/index.ts';
+import { listOtherPhoneSyncs } from './phoneSyncs.ts';
+import { getLastBusinessId } from './businesses.ts';
+import { listBusinesses } from './seed.ts';
 import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
 import { listDayCloses } from './dayCloses.ts';
-import { getOrderWithItems, listOrders, listOrdersWithItems } from './orders.ts';
+import { getOrderWithItems, listFlowOrders, listOrders, listOrdersWithItems, recentCustomers } from './orders.ts';
+import { listUnpaid, unpaidCount } from './payments.ts';
 import { listProducts } from './products.ts';
 import { getSettings } from './settings.ts';
 
@@ -33,3 +37,32 @@ export const useLastBackupAt = () => useLiveQuery(async () => (await getLastBack
 
 /** Every phone's day closes (merged ones included). */
 export const useDayCloses = () => useLiveQuery(() => listDayCloses(getDb()), []);
+
+/** This phone's sales saved or voided since `since` (all of them when undefined): "5 sales waiting to sync". */
+export const usePendingSales = (deviceId: string, since: string | undefined) =>
+  useLiveQuery(
+    async () => pendingCount(await getDb().orders.where('deviceId').equals(deviceId).toArray(), deviceId, since),
+    [deviceId, since],
+  );
+
+/** Every other phone of the store and when it last synced (for "do the totals include every phone?"). */
+export const useOtherPhoneSyncs = (deviceId: string) => useLiveQuery(() => listOtherPhoneSyncs(getDb(), deviceId), [deviceId]);
+
+/** The owner's businesses in switcher order (specs/v4 F1). */
+export const useBusinesses = () => useLiveQuery(() => listBusinesses(getDb()), []);
+
+/** The business this phone last used; null when none yet. */
+export const useLastBusinessId = () => useLiveQuery(async () => (await getLastBusinessId(getDb())) ?? null, []);
+
+/** Customer names to suggest for what's typed (specs/v4 F3-03). */
+export const useCustomerSuggestions = (query: string) => useLiveQuery(() => recentCustomers(getDb(), new Date(), query), [query]);
+
+/** The Unpaid tab's badge (specs/v4 F4-01). */
+export const useUnpaidCount = () => useLiveQuery(() => unpaidCount(getDb()), []);
+
+/** Unpaid orders with their items (F4-02). */
+export const useUnpaidOrders = () => useLiveQuery(() => listUnpaid(getDb()), []);
+
+/** Orders for Sold / Collected / Unpaid now over a range (specs/v4 F5). */
+export const useFlowOrders = (range: DayRange) =>
+  useLiveQuery(() => listFlowOrders(getDb(), range), [range.fromKey, range.toKey]);

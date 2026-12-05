@@ -1221,3 +1221,277 @@ button.chip {
   flex-direction: column;
   gap: 0.25rem;
 }
+
+/* ── Businesses (specs/v4 F1) ─────────────────────────────────────────── */
+.business-switcher {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.business-option {
+  flex: 1;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--business-color);
+  border: 2px solid var(--business-color);
+  font-weight: 700;
+}
+
+/* The active business is unmistakable: filled with its colour, white label (F1-02). */
+.business-option[aria-pressed='true'] {
+  background: var(--business-color);
+  color: #fff;
+}
+
+.business-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--business-color);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ── Menu search and tile icons (specs/v4 F2-06, F2-10) ───────────────── */
+.menu-search input {
+  width: 100%;
+}
+
+.product-tile-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+/* ── Product form per business, business settings (specs/v4 F2-08, F1-07) ─ */
+.icon-field input {
+  width: 4.5rem;
+  text-align: center;
+}
+
+.sold-at-row {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.sold-at-price input {
+  width: 7rem;
+}
+
+.business-form input[type='color'] {
+  width: 3rem;
+  height: 2.75rem;
+  padding: 0.2rem;
+}
+
+/* ---------- Review, Paid, Pay later (specs/v4 F3) ---------- */
+
+.review-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.review-actions .cart-bar-button {
+  margin: 0;
+}
+
+.review-actions .cart-bar-button.secondary {
+  flex: 0 0 38%;
+  max-width: 14rem;
+}
+
+.payment-due {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.1rem;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+}
+
+.saved-toast span {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-toast .undo-toast-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.undo-toast-close {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.screen-header h1 .business-tag {
+  vertical-align: middle;
+  font-size: 0.9rem;
+}
+
+.slip-status {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.slip-status.is-unpaid {
+  color: var(--color-danger);
+}
+
+/* ---------- Unpaid (specs/v4 F4) ---------- */
+
+.bottom-nav a {
+  position: relative;
+  font-size: 0.8rem;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.2rem;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.unpaid-group .row-between {
+  display: flex;
+  align-items: center;
+}
+
+.unpaid-customer {
+  padding: 0;
+  min-height: var(--tap-min);
+  background: none;
+  border: 0;
+  color: var(--color-text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-align: left;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.chip[aria-pressed='true'][style] {
+  border-color: var(--business-color);
+  color: var(--business-color);
+  background: var(--color-surface);
+}
+
+.payment-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.payment-parts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-text {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.slip-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.slip-actions > :first-child {
+  grid-column: 1 / -1;
+}
+
+.slip-together {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--color-warn-bg, #fef3c7);
+  border: 2px solid var(--business-color, var(--color-brand));
+}
+
+.business-option:disabled {
+  opacity: 0.4;
+}
+
+.unpaid-tag {
+  margin-left: 0.35rem;
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+/* By business (specs/v4 F5-01): four columns on a phone. */
+.table.compact th,
+.table.compact td {
+  padding: 0.4rem 0.25rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.table.compact th[scope='row'] {
+  white-space: normal;
+}
+
+.table.compact .total-row th,
+.table.compact .total-row td {
+  font-weight: 800;
+}
+
+/* First-launch tips (specs/v4 F7-06). */
+.tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--color-ok-bg, #e7f5ee);
+  border: 1px solid var(--color-brand);
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.tip .small-button {
+  flex: none;
+}

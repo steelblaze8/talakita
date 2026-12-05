@@ -3,9 +3,9 @@ import { expect, test } from '../../fixtures/index.ts';
 import { DEVICE_B } from '../../data/builders.ts';
 import { FROM_NEWER_VERSION, NOT_A_BACKUP } from '../../data/files.ts';
 import { captureFile, csvLines } from '../../utils/files.ts';
-import { readDatabase, setMeta } from '../../utils/idb.ts';
+import { readDatabase, setMeta, withoutSeededMenu } from '../../utils/idb.ts';
 
-test('backup → restore on a fresh phone gives identical data', { tag: '@smoke' }, async ({ phoneA: oldPhone, phoneB: newPhone, seedOn }) => {
+test('[F7-01][F7-03] backup → restore on a fresh phone gives identical data', { tag: '@smoke' }, async ({ phoneA: oldPhone, phoneB: newPhone, seedOn }) => {
   await seedOn(oldPhone, {
     settings: { taxRegime: 'eight' },
     orders: (p) => [
@@ -18,11 +18,14 @@ test('backup → restore on a fresh phone gives identical data', { tag: '@smoke'
   await expect(oldPhone.settings.lastBackup).not.toContainText('never');
   const before = await readDatabase(oldPhone.page);
 
-  await newPhone.onboarding.open();
-  await newPhone.onboarding.restoreFrom(file);
-  // Settings came back with the data, so setup is skipped.
+  // A new phone opens straight on the order screen (specs/v4 F7-01); restore is in Settings.
+  await newPhone.shell.open();
+  await newPhone.settings.mergeIn(file);
+  // Still on its first-launch defaults, so the backup's settings came back with the data.
+  await newPhone.order.open();
   await expect(newPhone.order.heading).toHaveText("Aling Nena's Carinderia");
-  expect(await readDatabase(newPhone.page)).toEqual(before);
+  // The same data, plus both menus, which restore seeds where the backup lacks them (specs/v4 F2-03, v4.2).
+  expect(withoutSeededMenu(await readDatabase(newPhone.page))).toEqual(before);
 
   await newPhone.settings.open();
   await expect(newPhone.settings.option(/8% option/)).toBeChecked();
@@ -73,9 +76,9 @@ test.describe('exports and imports', () => {
     expect(sales.name).toMatch(/^talakita-sales-\d{4}-Q[1-4]\.csv$/);
     const { bom, lines } = csvLines(sales);
     expect(bom).toBe(true);
-    expect(lines[0]).toBe('order_id,date,staff,product,options,unit_price,qty,line_total,discount_type,discount,voided,void_reason');
+    expect(lines[0]).toBe('order_id,date,business,staff,product,options,unit_price,qty,line_total,discount_type,discount,voided,void_reason');
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Ana's phone,Pancit,,120\.00,2,240\.00,none,0\.00,no,$/);
+    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Food Stall,Ana's phone,Pancit,,120\.00,2,240\.00,none,0\.00,no,$/);
     await expect(settings.exportStatus).toContainText('(2 rows)');
 
     const orders = await settings.exportFile('Orders CSV', browserName);
@@ -85,7 +88,7 @@ test.describe('exports and imports', () => {
     await expect(settings.exportFrom).toBeVisible();
     const log = await settings.exportFile('Senior/PWD log CSV', browserName);
     expect(log.name).toMatch(/^talakita-senior-pwd-log-\d{4}-\d{2}-\d{2}\.csv$/);
-    expect(csvLines(log).lines).toEqual(['date,type,name,id_number,discounted_items,discounted_gross,discount,net']);
+    expect(csvLines(log).lines).toEqual(['date,business,type,name,id_number,discounted_items,discounted_gross,discount,net']);
     await expect(page).toHaveNoBannedWords();
   });
 

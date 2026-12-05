@@ -130,3 +130,17 @@ describe('base, voids and boundaries', () => {
     expect(estimateTax([discounted], 'unset', 'gross', Q2_2026)).toEqual({ regime: 'unset' });
   });
 });
+
+describe('tax across businesses (specs/v4 F5-03)', () => {
+  it('[F5-03] the estimate combines both businesses and counts unpaid orders when created (Sold)', async () => {
+    const { makeOrder } = await import('./testing/fixtures.ts');
+    const q = { year: 2026, quarter: 2 as const };
+    const orders = [
+      makeOrder({ businessId: 'grumpys', createdAt: '2026-04-10T02:00:00.000Z', grossCentavos: 100_000, netCentavos: 100_000 }),
+      makeOrder({ businessId: 'stall', createdAt: '2026-05-10T02:00:00.000Z', grossCentavos: 50_000, netCentavos: 50_000 }),
+      { ...makeOrder({ businessId: 'grumpys', createdAt: '2026-06-10T02:00:00.000Z', grossCentavos: 30_000, netCentavos: 30_000 }), paymentStatus: 'unpaid' as const },
+      makeOrder({ businessId: 'stall', createdAt: '2026-06-11T02:00:00.000Z', grossCentavos: 99_000, netCentavos: 99_000, voided: true }),
+    ];
+    expect(estimateTax(orders, 'percentage3', 'gross', q)).toMatchObject({ quarterSalesCentavos: 180_000, estimateCentavos: 5400 });
+  });
+});

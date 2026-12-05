@@ -1,5 +1,5 @@
 /**
- * Order pricing (HANDOFF §5.2, §5.3) and append-only order lifecycle (§4).
+ * Order pricing (HANDOFF §5.2, §5.3) and the order lifecycle (§4; unpaid orders, specs/v4 F4).
  *
  * `computeOrder` is the single pricing entry point. Pricing is selected by
  * `PricingSettings.vatMode`; today only 'nonVat' exists. A future VAT mode
@@ -8,6 +8,7 @@
  */
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
+import { LEGACY_BUSINESS_ID } from './product.ts';
 import { SCHEMA_VERSION } from './schema.ts';
 import type { Beneficiary, DiscountType, Order, OrderItem, SelectedOption } from './types.ts';
 
@@ -98,6 +99,17 @@ export interface NewOrderInput {
   cashReceivedCentavos?: number;
   deviceId: string;
   staffName: string;
+  /** Which business the sale belongs to (F1-06). Default LEGACY_BUSINESS_ID. */
+  businessId?: string;
+  /** "Ate Joy", "Table 2" (F3-02, F3-03). Required for pay later. */
+  customerLabel?: string;
+  /** Pay later (F3-06): saved unpaid, no cash. Otherwise paid now (F3-05). */
+  payLater?: boolean;
+}
+
+/** "  Ate  Joyce " → "Ate Joyce". */
+export function cleanCustomerLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ');
 }
 
 export interface NewOrderContext {
@@ -119,13 +131,22 @@ function cleanBeneficiary(b: Beneficiary): Beneficiary {
 export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order: Order; items: OrderItem[] } {
   if (input.lines.length === 0) throw new OrderError('an order needs at least one item');
   const totals = computeOrder(input.lines, ctx.pricing);
+  const customerLabel = cleanCustomerLabel(input.customerLabel ?? '');
+  if (input.payLater && !customerLabel) throw new OrderError('Who will pay later? Enter a name, like “Ate Joy” or “Table 2”.');
+  if (input.payLater && input.cashReceivedCentavos !== undefined) throw new OrderError('a pay-later order has no cash yet');
+  let changeCentavos: number | undefined;
   if (input.cashReceivedCentavos !== undefined) {
     const change = computeChange(input.cashReceivedCentavos, totals.netCentavos);
     if (!change.ok) throw new OrderError('cash received is less than the amount due');
+    changeCentavos = change.changeCentavos;
   }
   const orderId = ctx.newId();
   const order: Order = {
     id: orderId,
+    businessId: input.businessId ?? LEGACY_BUSINESS_ID,
+    ...(customerLabel ? { customerLabel } : {}),
+    // Paid: paidAt = createdAt (F3-05). Pay later: unpaid, no paidAt (F3-06).
+    ...(input.payLater ? { paymentStatus: 'unpaid' as const } : { paymentStatus: 'paid' as const, paidAt: ctx.now }),
     deviceId: input.deviceId,
     staffName: input.staffName,
     createdAt: ctx.now,
@@ -133,7 +154,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     grossCentavos: totals.grossCentavos,
     discountCentavos: totals.discountCentavos,
     netCentavos: totals.netCentavos,
-    ...(input.cashReceivedCentavos !== undefined ? { cashReceivedCentavos: input.cashReceivedCentavos } : {}),
+    ...(input.cashReceivedCentavos !== undefined ? { cashReceivedCentavos: input.cashReceivedCentavos, changeCentavos: changeCentavos! } : {}),
     beneficiaries: (input.beneficiaries ?? []).map(cleanBeneficiary),
     voided: false,
     printStatus: 'none',
@@ -182,30 +203,65 @@ function canonical(value: unknown): string {
   );
 }
 
+/** What void and print may change on any order. */
 const ORDER_MUTABLE = new Set<keyof Order>(['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt']);
+/** What may also change while an order is unpaid (specs/v4 F4-04 – F4-10). */
+const UNPAID_MUTABLE = new Set<keyof Order>([
+  ...ORDER_MUTABLE,
+  'grossCentavos',
+  'discountCentavos',
+  'netCentavos',
+  'customerLabel',
+  'beneficiaries',
+  'paymentStatus',
+  'paidAt',
+  'paymentGroupId',
+  'cashReceivedCentavos',
+  'changeCentavos',
+]);
 
 function withoutKeys<T extends object>(obj: T, keys: ReadonlySet<string>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.has(k)));
 }
 
-/**
- * Append-only rule (§4) as a predicate: may `after` replace `before`?
- * Only void fields and printStatus may change; a void can't be undone or
- * rewritten. Used by the data layer and by merge import.
- */
-export function isAllowedOrderChange(before: Order, after: Order): boolean {
-  if (before.id !== after.id) return false;
-  if (canonical(withoutKeys(before, ORDER_MUTABLE)) !== canonical(withoutKeys(after, ORDER_MUTABLE))) return false;
+function voidChangeOk(before: Order, after: Order): boolean {
   if (before.voided) {
     return after.voided && before.voidReason === after.voidReason && before.voidedAt === after.voidedAt;
   }
   return !after.voided || (!!after.voidReason?.trim() && after.voidedAt !== undefined);
 }
 
-/** Saved order items never change (only `updatedAt` may differ). */
-export function isAllowedItemChange(before: OrderItem, after: OrderItem): boolean {
-  const ignore = new Set(['updatedAt']);
-  return canonical(withoutKeys(before, ignore)) === canonical(withoutKeys(after, ignore));
+/**
+ * The order rules (constitution rule 4, specs/v4 F4-08) as a predicate: may
+ * `after` replace `before`? A paid or voided order only gets voided or
+ * printed; a void can't be undone or rewritten. An unpaid order may also be
+ * edited, renamed and paid, but never moves business, never gets a new
+ * createdAt, and a paid order never goes back to unpaid. Used by the data
+ * layer and by merge import.
+ */
+export function isAllowedOrderChange(before: Order, after: Order): boolean {
+  if (before.id !== after.id) return false;
+  const open = before.paymentStatus === 'unpaid' && !before.voided;
+  const mutable = open ? UNPAID_MUTABLE : ORDER_MUTABLE;
+  if (canonical(withoutKeys(before, mutable)) !== canonical(withoutKeys(after, mutable))) return false;
+  if (open && after.paymentStatus === 'paid' && !after.paidAt) return false;
+  return voidChangeOk(before, after);
+}
+
+const ITEM_FIXED = new Set<keyof OrderItem>(['id', 'orderId', 'createdAt']);
+
+/**
+ * Items of a paid or voided order never change (only `updatedAt` may
+ * differ). Items of an unpaid order may change or be soft-removed (F4-07),
+ * but stay on their order, and a removed item doesn't come back.
+ */
+export function isAllowedItemChange(before: OrderItem, after: OrderItem, orderIsOpen = false): boolean {
+  if (!orderIsOpen) {
+    const ignore = new Set(['updatedAt']);
+    return canonical(withoutKeys(before, ignore)) === canonical(withoutKeys(after, ignore));
+  }
+  if ([...ITEM_FIXED].some((k) => before[k] !== after[k])) return false;
+  return !before.removed || !!after.removed;
 }
 
 /** The other allowed change (Phase 2 print queue). */

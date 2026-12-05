@@ -1,6 +1,6 @@
 /** Order history (HANDOFF §6.5): grouped by Manila day, newest first, filter by phone. */
 import { useId, useState } from 'react';
-import { useOrdersWithItems } from '../../data/index.ts';
+import { useBusinesses, useOrdersWithItems } from '../../data/index.ts';
 import {
   addDays,
   centavosToDisplay,
@@ -12,6 +12,7 @@ import {
   orderRef,
   type OrderItem,
 } from '../../domain/index.ts';
+import { BusinessTag } from '../components/BusinessTag.tsx';
 import { formatManilaDate } from '../format.ts';
 import { href, orderRoute } from '../router.ts';
 
@@ -24,6 +25,7 @@ export function History() {
   const today = manilaDateKey(new Date());
   const range = { fromKey: addDays(today, -(days - 1)), toKey: today };
   const data = useOrdersWithItems(range);
+  const businesses = useBusinesses();
 
   if (!data) return <main className="screen" aria-busy="true" />;
 
@@ -32,6 +34,7 @@ export function History() {
   const itemsByOrder = new Map<string, OrderItem[]>();
   for (const it of data.items) itemsByOrder.set(it.orderId, [...(itemsByOrder.get(it.orderId) ?? []), it]);
   const groups = groupOrdersByDay(orders);
+  const businessById = new Map((businesses ?? []).map((b) => [b.id, b]));
 
   return (
     <main className="screen">
@@ -66,11 +69,13 @@ export function History() {
             {g.orders.map((o) => (
               <li key={o.id} className={`list-row history-row ${o.voided ? 'is-voided' : ''}`}>
                 <a href={href(orderRoute(o.id))} className="row-button"
-                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
+                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : o.paymentStatus === 'unpaid' ? ', unpaid' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
                   <span className="grow">
                     <span className="history-line">
+                      <BusinessTag business={businessById.get(o.businessId)} />{' '}
                       <strong>{manilaDateTime(o.createdAt).slice(11)}</strong>
                       <span className="muted small"> #{orderRef(o.id)} · {o.staffName}</span>
+                      {o.paymentStatus === 'unpaid' && !o.voided && <span className="tag unpaid-tag">Unpaid · {o.customerLabel}</span>}
                     </span>
                     <span className="block small history-items">{itemsSummary(itemsByOrder.get(o.id) ?? [])}</span>
                     {o.voided && <span className="block small void-reason">Voided: {o.voidReason}</span>}

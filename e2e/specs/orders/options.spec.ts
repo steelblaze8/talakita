@@ -26,13 +26,14 @@ test.describe('product options', () => {
 
     await order.tapProduct('Pancit'); // simple product: one tap, no sheet
     await expect(sheet.root).toBeHidden();
-    await expect(order.cart.checkoutButton).toContainText('2 items · ₱239.00');
+    await expect(order.cart.reviewButton).toContainText('2 items · ₱239.00');
 
-    await order.cart.checkout();
-    const line = app.checkout.line('Milktea – Okinawa, 700ml, Pearls');
+    await order.cart.review();
+    const line = app.review.line('Milktea – Okinawa, 700ml, Pearls');
     await expect(line).toContainText('Okinawa, 700ml, Pearls');
     await expect(line).toContainText('₱119.00 × 1');
-    await app.checkout.save();
+    await app.review.save();
+    await order.viewSlip();
     await expect(app.slip.slip).toContainText('1 × Milktea – Okinawa, 700ml, Pearls');
     await expect(app.slip.amountDue).toHaveText('₱239.00');
   });
@@ -49,10 +50,10 @@ test.describe('product options', () => {
     await expect(order.cart.stepper.increaseButtonFor('Milktea – Okinawa, 500ml')).toBeVisible();
     await order.cart.stepper.increase(); // → 4
 
-    await order.cart.checkout();
-    await expect(app.checkout.linesNamed(/^Milktea – /)).toHaveCount(2);
-    await expect(app.checkout.quantityOf('Milktea – Okinawa, 500ml')).toHaveText('4');
-    await expect(app.checkout.quantityOf('Milktea – Wintermelon, 700ml')).toHaveText('1');
+    await order.cart.review();
+    await expect(app.review.linesNamed(/^Milktea – /)).toHaveCount(2);
+    await expect(app.review.quantityOf('Milktea – Okinawa, 500ml')).toHaveText('4');
+    await expect(app.review.quantityOf('Milktea – Wintermelon, 700ml')).toHaveText('1');
   });
 
   test('long-press opens the sheet while a required group has no default, and adds at once when it has one', { tag: '@regression' }, async ({ orderPage: order, app }) => {
@@ -68,15 +69,16 @@ test.describe('product options', () => {
     await order.open();
     await order.longPressToQuickAdd('Milktea');
     await expect(order.optionSheet.root).toBeHidden();
-    await expect(order.cart.checkoutButton).toContainText('1 item · ₱89.00');
+    await expect(order.cart.reviewButton).toContainText('1 item · ₱89.00');
     await expect(order.cart.stepper.line).toHaveText('Milktea – Okinawa, 500ml ×1');
   });
 
   test('a later option price change leaves history alone, and Sales by option counts the sale', { tag: '@regression' }, async ({ orderPage: order, app }) => {
     await order.tapProduct('Milktea');
     await order.optionSheet.add(['Okinawa', '700ml']);
-    await order.cart.checkout();
-    await app.checkout.save();
+    await order.cart.review();
+    await app.review.save();
+    await order.viewSlip();
     await expect(app.slip.amountDue).toHaveText('₱109.00');
     await app.slip.startNewOrder();
 

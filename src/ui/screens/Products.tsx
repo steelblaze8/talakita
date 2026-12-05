@@ -11,28 +11,17 @@ import {
   useSettings,
 } from '../../data/index.ts';
 import {
-  centavosToDisplay,
   countPricesToCheck,
   listCategories,
-  priceRange,
+  priceSummary,
+  type Business,
   type Product,
-  type StarterTemplate,
 } from '../../domain/index.ts';
-import { MenuCsvImport } from '../components/MenuCsvImport.tsx';
-import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
-import { SEED_MENU, STARTER_TEMPLATES } from '../../templates/index.ts';
-
-/** The seller's own menu first (DECISIONS D41), then the generic templates. */
-const ALL_TEMPLATES = [...(SEED_MENU ? [SEED_MENU] : []), ...STARTER_TEMPLATES];
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { ImportMenuButton, ShareMenuButton } from '../components/MenuTransfer.tsx';
 import { OptionGroupsEditor } from '../components/OptionGroupsEditor.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
 
-/** "₱89.00" or "₱89.00 – ₱129.00" for products with options. */
-function priceText(p: Product): string {
-  const { min, max } = priceRange(p);
-  return min === max ? centavosToDisplay(min) : `${centavosToDisplay(min)} – ${centavosToDisplay(max)}`;
-}
 
 /** New global order after moving `id` one step up/down within its own category. */
 function moveWithinCategory(products: readonly Product[], id: string, dir: -1 | 1): string[] | null {
@@ -46,8 +35,15 @@ function moveWithinCategory(products: readonly Product[], id: string, dir: -1 | 
   return ids;
 }
 
-function ProductRow(props: { product: Product; products: readonly Product[]; categories: string[]; editing: boolean; onEdit: (id: string | null) => void }) {
-  const { product: p, products, categories, editing, onEdit } = props;
+function ProductRow(props: {
+  product: Product;
+  products: readonly Product[];
+  categories: string[];
+  businesses: Business[];
+  editing: boolean;
+  onEdit: (id: string | null) => void;
+}) {
+  const { product: p, products, categories, businesses, editing, onEdit } = props;
   const db = getDb();
   const up = moveWithinCategory(products, p.id, -1);
   const down = moveWithinCategory(products, p.id, 1);
@@ -58,7 +54,7 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
         <div className="stack grow">
           {p.needsPriceReview && (
             <div className="price-banner">
-              <span>Price not checked yet ({centavosToDisplay(p.priceCentavos)})</span>
+              <span>Price not checked yet ({priceSummary(p, businesses)})</span>
               <button type="button" className="secondary small-button" onClick={() => void confirmPrice(db, p.id)}>
                 Price is correct
               </button>
@@ -67,9 +63,11 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
           <ProductForm
             initial={p}
             categories={categories}
+            businesses={businesses}
+            defaultBusinessId={undefined}
             submitLabel="Save"
-            onSubmit={async (input) => {
-              await updateProduct(db, p.id, input);
+            onSubmit={async ({ offers, ...fields }) => {
+              await updateProduct(db, p.id, { ...fields, perBusiness: offers });
               onEdit(null);
             }}
             onCancel={() => onEdit(null)}
@@ -102,7 +100,7 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
           {!p.active && <span className="tag">Hidden</span>}
           {p.needsPriceReview && <span className="tag tag-warn">Check price</span>}
         </span>
-        <span className="amount">{priceText(p)}</span>
+        <span className="amount">{priceSummary(p, businesses)}</span>
       </button>
     </li>
   );
@@ -111,11 +109,9 @@ function ProductRow(props: { product: Product; products: readonly Product[]; cat
 export function Products() {
   const products = useProducts(true);
   const settings = useSettings();
+  const { business: current, businesses } = useCurrentBusiness();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const [template, setTemplate] = useState<StarterTemplate | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (!products || !settings) return <main className="screen" aria-busy="true" />;
   const categories = listCategories(products);
@@ -135,8 +131,10 @@ export function Products() {
         <section className="card" aria-label="Add product">
           <ProductForm
             categories={categories}
+            businesses={businesses}
+            defaultBusinessId={current?.id}
             submitLabel="Add product"
-            onSubmit={(input) => addProduct(getDb(), input)}
+            onSubmit={({ offers, ...fields }) => addProduct(getDb(), { ...fields, offers })}
             onCancel={() => setAdding(false)}
           />
         </section>
@@ -153,33 +151,6 @@ export function Products() {
         </p>
       )}
 
-      {templateOpen ? (
-        <section className="card stack" aria-label="Add from template">
-          <h2 className="section-title">Add from a starter menu</h2>
-          {template ? (
-            <TemplateReview template={template} existing={products} submitLabel="Add selected"
-              onSaved={(n) => {
-                setTemplate(null);
-                setTemplateOpen(false);
-                setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from ${template.name}.`);
-              }}
-              onCancel={() => setTemplate(null)} />
-          ) : (
-            <>
-              <TemplateCards onPick={setTemplate} templates={ALL_TEMPLATES} />
-              <button type="button" className="secondary" onClick={() => setTemplateOpen(false)}>Cancel</button>
-            </>
-          )}
-        </section>
-      ) : (
-        <button type="button" className="secondary block" onClick={() => {
-          setNotice(null);
-          setTemplateOpen(true);
-        }}>
-          Add from template
-        </button>
-      )}
-      {notice && <p className="notice" role="status">{notice}</p>}
 
       {products.length === 0 && <p className="muted center">No products yet. Add one, or import the menu.</p>}
 
@@ -190,7 +161,7 @@ export function Products() {
             {products
               .filter((p) => p.category === category)
               .map((p) => (
-                <ProductRow key={p.id} product={p} products={products} categories={categories}
+                <ProductRow key={p.id} product={p} products={products} categories={categories} businesses={businesses}
                   editing={editingId === p.id} onEdit={setEditingId} />
               ))}
           </ul>
@@ -210,7 +181,6 @@ export function Products() {
         </div>
       </section>
 
-      <MenuCsvImport products={products} />
     </main>
   );
 }

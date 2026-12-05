@@ -7,7 +7,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - Money = integer centavos. Convert to/from pesos only at UI and export edges.
 - All business rules live in `src/domain` as pure functions with Vitest tests. No React/Dexie imports there (ESLint enforces).
 - Dexie access only through the `src/data/` repository layer (ESLint enforces).
-- Orders are append-only: after save only void fields and `printStatus` change, each bumps `updatedAt`. Never hard-delete orders, items or products.
+- Paid orders are append-only: after payment only void fields and `printStatus` change. Unpaid orders (specs/v4 F4) may also change items, totals, customer and payment fields; removed items are soft-removed (`removed: true`); an order never moves business, keeps `createdAt`, and never goes from paid back to unpaid. Every change bumps `updatedAt`. Rules: `isAllowedOrderChange` / `isAllowedItemChange` in `src/domain/order.ts`. Never hard-delete orders, items or products.
 - Timestamps stored as ISO UTC; day/quarter grouping in `Asia/Manila`.
 - Every schema change = new Dexie version + migration + backup-import migration + test.
 - Record any "[Claude Code: choose]" decision in `docs/DECISIONS.md`.
@@ -19,7 +19,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 
 ## Branding (HANDOFF_v3 §3)
 - App name, tagline, developer, © holder/start year and contact live only in `src/config/brand.ts` (`BRAND`). The manifest and `index.html` meta/title are generated from it in `vite.config.ts`. Never write the developer name or contact email anywhere else in `src/`, `public/`, `index.html` or `vite.config.ts`; `tests/brand-guard.test.ts` fails if you do. E2E specs import `BRAND` for expected text.
-- ™ only on the About and first-run wordmark; never ®.
+- ™ only on the About wordmark (there's no first-run screen since specs/v4 F7-01); never ®.
 
 ## E2E tests (HANDOFF_v3 §1, applies to every E2E test)
 - Layout: `e2e/pages/` (one class per screen) · `e2e/components/` (shared UI) · `e2e/fixtures/` (`test.extend`) · `e2e/data/` (builders) · `e2e/utils/` (IndexedDB seed, files, Manila dates, devices) · `e2e/specs/<feature>/*.spec.ts`.
@@ -37,6 +37,8 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 ## Commands
 - `npm run dev` · `npm run lint` · `npm run typecheck` · `npm test` · `npm run test:coverage` (domain ≥ 90%)
 - `npm run e2e` (builds + previews on :4173; Pixel 7 + iPhone 14 projects) · `npx playwright test --grep @smoke`
+- `npm run trace` (every specs/v4 MUST has a test titled `[Fn-nn] …`; CI runs it) · `npm run trace -- --write` refreshes `specs/v4/traceability.md`
+- Cloud sync spike (branch `spike/dexie-cloud`, HANDOFF_E9): `npm run e2e:live` (real Dexie Cloud, demo users; never CI) · `npm run spike:build` + `npm run spike:serve` (sync-on build on :4174 for the phone preview). Secrets/URLs stay in git-ignored `dexie-cloud.key`, `dexie-cloud.json`, `.env.*.local`.
 - CI is GitHub Actions (`.github/workflows/ci.yml`), deploying to GitHub Pages. Keep the Playwright container tag there equal to the installed `@playwright/test` version.
 
 ## Workflow

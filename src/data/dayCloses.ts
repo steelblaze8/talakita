@@ -18,7 +18,7 @@ export type NewDayClose = Omit<DayCloseInput, 'deviceId' | 'staffName'>;
  * was in the database at that moment.
  */
 export async function saveDayClose(db: TalaKitaDB, input: NewDayClose, deps: Deps = systemDeps): Promise<DayClose> {
-  return db.transaction('rw', [db.orders, db.dayCloses, db.settings], async () => {
+  return db.transaction('rw', [db.orders, db.dayCloses, db.storeSettings, db.deviceSettings, db.meta], async () => {
     const settings = await getSettings(db);
     if (!settings) throw new Error('finish setup before closing a day');
     const orders = await db.orders.where('deviceId').equals(settings.deviceId).toArray();

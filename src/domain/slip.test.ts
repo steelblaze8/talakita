@@ -92,6 +92,7 @@ describe('slipToText (58 mm, Phase 2 hook)', () => {
       AMOUNT DUE               ₱166.00
       Cash                     ₱200.00
       Change                    ₱34.00
+                    PAID
       --------------------------------
       Powered by App · Dev
       This is not an official
@@ -109,5 +110,42 @@ describe('slipToText (58 mm, Phase 2 hook)', () => {
     expect(text).toContain('*** VOIDED ***');
     expect(text).toContain('Mistake');
     expect(text).not.toContain('Gross');
+  });
+});
+
+describe('payment status on the slip (specs/v4 F3-09)', () => {
+  it('[F3-09] shows the business full name, the customer and PAID or UNPAID, in the text slip too', () => {
+    const now = '2026-12-05T02:00:00.000Z';
+    const lines = [{ productName: 'Beef Tapa', unitPriceCentavos: 10_900, qty: 1, discountType: 'none' as const }];
+    const unpaid = createOrder({ deviceId: 'd', staffName: 'A', businessId: 'grumpys', lines, payLater: true, customerLabel: 'Ate Joy' }, { now, newId: ids() });
+    const slip = buildSlip(unpaid.order, unpaid.items, "Grumpy's Milk Tea & Snacks");
+    expect(slip).toMatchObject({ businessName: "Grumpy's Milk Tea & Snacks", customer: 'Ate Joy', status: 'UNPAID' });
+    const text = slipToText(slip);
+    expect(text).toContain('UNPAID');
+    expect(text).toContain('Customer: Ate Joy');
+    const paid = createOrder({ deviceId: 'd', staffName: 'A', lines, cashReceivedCentavos: 20_000 }, { now, newId: ids() });
+    const paidSlip = buildSlip(paid.order, paid.items, 'Food Stall');
+    expect(paidSlip).toMatchObject({ status: 'PAID', cashCentavos: 20_000, changeCentavos: 9100 });
+    expect(paidSlip).not.toHaveProperty('customer');
+    expect(slipToText(paidSlip)).toMatch(/\bPAID\b/);
+  });
+});
+
+describe('paid together (specs/v4 F4-05)', () => {
+  it('[F4-05] an order paid with others says so, with the group’s cash and change', async () => {
+    const { payGroup } = await import('./payment.ts');
+    const now = '2026-12-05T02:00:00.000Z';
+    const make = (n: number) =>
+      createOrder({ deviceId: 'd', staffName: 'A', lines: [{ productName: 'Lomi', unitPriceCentavos: n, qty: 1, discountType: 'none' }], payLater: true, customerLabel: 'Ate Joy' }, { now, newId: ids() });
+    const [a, b, c] = [make(9000), make(10_000), make(11_000)];
+    const paid = payGroup([a.order, b.order, c.order], { cash: 50_000, now, newId: () => 'grp-1' });
+    const slip = buildSlip(paid.orders[0]!, a.items, 'Food Stall', paid.groups[0]);
+    expect(slip).toMatchObject({ status: 'PAID', paidTogether: 'Paid together with 2 other orders', cashCentavos: 50_000, changeCentavos: 20_000 });
+    expect(slipToText(slip).replace(/\s+/g, ' ')).toContain('Paid together with 2 other orders'); // wrapped at 32 columns
+    const two = payGroup([a.order, b.order], { now, newId: () => 'grp-2' });
+    expect(buildSlip(two.orders[0]!, a.items, 'Food Stall', two.groups[0])).toMatchObject({ paidTogether: 'Paid together with 1 other order' });
+    expect(buildSlip(two.orders[0]!, a.items, 'Food Stall', two.groups[0])).not.toHaveProperty('cashCentavos');
+    const alone = payGroup([a.order], { now, newId: () => 'grp-3' });
+    expect(buildSlip(alone.orders[0]!, a.items, 'Food Stall', alone.groups[0])).not.toHaveProperty('paidTogether');
   });
 });

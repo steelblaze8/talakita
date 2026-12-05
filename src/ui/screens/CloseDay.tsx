@@ -1,11 +1,13 @@
 /**
  * End-of-day close (HANDOFF_v2 §4): count the cash on this phone and compare
- * it with this phone's recorded sales for the day. Closing never locks
- * orders; if sales change afterwards the day can be re-closed, and history
- * keeps every close.
+ * it with what this phone collected for the day. Each business has its own
+ * cash box and close, and only what was paid counts (specs/v4 F5-04); unpaid
+ * orders are shown as information (F5-05). Closing never locks orders; if
+ * payments change afterwards the day can be re-closed, and history keeps
+ * every close.
  */
-import { useId, useRef, useState, type RefObject } from 'react';
-import { getDb, saveDayClose, useDayCloses, useOrders } from '../../data/index.ts';
+import { useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { getDb, saveDayClose, useBusinesses, useDayCloses, useFlowOrders, useProducts } from '../../data/index.ts';
 import {
   BILL_DENOMINATIONS,
   COINS_KEY,
@@ -21,12 +23,17 @@ import {
   manilaDateKey,
   manilaDateTime,
   parsePesos,
+  unpaidOwed,
+  unpaidOwedText,
   varianceKind,
   varianceLabel,
+  type Business,
   type DayClose,
   type Order,
   type Settings,
 } from '../../domain/index.ts';
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
+import { BusinessTag } from '../components/BusinessTag.tsx';
 import { errorMessage, formatManilaDate } from '../format.ts';
 import { ROUTES, href } from '../router.ts';
 
@@ -83,6 +90,7 @@ function DenominationCounter({ onTotal }: { onTotal: (total: number | null, d: R
 }
 
 function CloseForm(props: {
+  businessId: string;
   date: string;
   orders: readonly Order[];
   closes: readonly DayClose[];
@@ -90,11 +98,11 @@ function CloseForm(props: {
   current: DayClose | undefined;
   countRef: RefObject<HTMLInputElement | null>;
 }) {
-  const { date, orders, closes, settings, current, countRef } = props;
+  const { businessId, date, orders, closes, settings, current, countRef } = props;
   const id = useId();
-  const expected = expectedSalesFor(orders, settings.deviceId, date);
+  const expected = expectedSalesFor(orders, settings.deviceId, date, businessId);
   const [starting, setStarting] = useState(() =>
-    centavosToPlain(current?.startingCashCentavos ?? lastStartingCash(closes, settings.deviceId)),
+    centavosToPlain(current?.startingCashCentavos ?? lastStartingCash(closes, settings.deviceId, businessId)),
   );
   const [useCounter, setUseCounter] = useState(false);
   const [counted, setCounted] = useState('');
@@ -117,6 +125,7 @@ function CloseForm(props: {
     setBusy(true);
     try {
       const close = await saveDayClose(getDb(), {
+        businessId,
         businessDate: date,
         startingCashCentavos: startingCentavos,
         countedCashCentavos: countedCentavos,
@@ -137,14 +146,14 @@ function CloseForm(props: {
   return (
     <section className="card stack" aria-label={current ? 'Re-close this day' : 'Close this day'}>
       <h2 className="section-title">{current ? 'Re-close this day' : 'Count the cash'}</h2>
-      <p className="muted small">All sales are counted as cash.</p>
+      <p className="muted small">Every payment is counted as cash. Pay-later orders count on the day they’re paid.</p>
       <div className="field">
         <label htmlFor={`${id}-start`}>Starting cash (₱)</label>
         <input id={`${id}-start`} value={starting} inputMode="decimal" autoComplete="off"
           onChange={(e) => setStarting(e.target.value)} />
       </div>
       <dl className="totals">
-        <dt>Expected sales <span className="muted small">({countText(expected.orderCount)} on this phone)</span></dt>
+        <dt>Collected <span className="muted small">({countText(expected.orderCount)} paid on this phone)</span></dt>
         <dd data-testid="expected-sales">{centavosToDisplay(expected.salesCentavos)}</dd>
         <dt>Expected cash</dt>
         <dd data-testid="expected-cash">{expectedCash === null ? '—' : centavosToDisplay(expectedCash)}</dd>
@@ -193,7 +202,7 @@ function denominationText(d: Readonly<Record<string, number>>): string {
   return [...bills, ...coins].join(', ') || 'none';
 }
 
-function HistoryList({ closes, today }: { closes: readonly DayClose[]; today: string }) {
+function HistoryList({ closes, today, businesses }: { closes: readonly DayClose[]; today: string; businesses: Business[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const rows = closeHistory(closes);
   if (rows.length === 0) return null;
@@ -206,7 +215,7 @@ function HistoryList({ closes, today }: { closes: readonly DayClose[]; today: st
             <button type="button" className="row-button" aria-expanded={open === c.id}
               onClick={() => setOpen(open === c.id ? null : c.id)}>
               <span>
-                {dateLabel(c.businessDate, today)} · {c.staffName}
+                <BusinessTag business={businesses.find((b) => b.id === c.businessId)} /> {dateLabel(c.businessDate, today)} · {c.staffName}
                 {superseded && <span className="tag">Re-closed</span>}
                 <span className="block small muted">
                   Expected {centavosToDisplay(c.expectedCashCentavos)} · Counted {centavosToDisplay(c.countedCashCentavos)}
@@ -217,7 +226,7 @@ function HistoryList({ closes, today }: { closes: readonly DayClose[]; today: st
             {open === c.id && (
               <dl className="totals close-details">
                 <dt>Starting cash</dt><dd>{centavosToDisplay(c.startingCashCentavos)}</dd>
-                <dt>Expected sales</dt><dd>{centavosToDisplay(c.expectedSalesCentavos)}</dd>
+                <dt>Collected</dt><dd>{centavosToDisplay(c.expectedSalesCentavos)}</dd>
                 <dt>Expected cash</dt><dd>{centavosToDisplay(c.expectedCashCentavos)}</dd>
                 <dt>Counted cash</dt><dd>{centavosToDisplay(c.countedCashCentavos)}</dd>
                 {c.denominations && (
@@ -242,14 +251,22 @@ export function CloseDay({ settings }: { settings: Settings }) {
   const today = manilaDateKey(new Date());
   const [date, setDate] = useState(today);
   const [reclosing, setReclosing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const countRef = useRef<HTMLInputElement>(null);
-  const orders = useOrders({ fromKey: date, toKey: date });
+  const orders = useFlowOrders({ fromKey: date, toKey: date });
   const closes = useDayCloses();
+  const businesses = useBusinesses();
+  const products = useProducts(true);
+  const { business: currentBusiness } = useCurrentBusiness();
 
-  if (!orders || !closes) return <main className="screen" aria-busy="true" />;
-  const current = currentClose(closes, settings.deviceId, date);
+  if (!orders || !closes || !businesses || !products) return <main className="screen" aria-busy="true" />;
+  // Cash boxes: businesses with a menu or orders (F5-04); the one shown first is the business in use.
+  const boxes = businesses.filter((b) => products.some((p) => p.perBusiness?.[b.id]?.available) || orders.some((o) => o.businessId === b.id));
+  const businessId = picked ?? currentBusiness?.id ?? boxes[0]?.id ?? 'stall';
+  const current = currentClose(closes, settings.deviceId, date, businessId);
   const stale = current ? closeIsStale(current, orders) : false;
   const showForm = !current || stale || reclosing;
+  const owed = unpaidOwed(orders, businessId);
 
   return (
     <main className="screen">
@@ -269,6 +286,20 @@ export function CloseDay({ settings }: { settings: Settings }) {
             }
           }} />
       </div>
+
+      {boxes.length > 1 && (
+        <div className="chips" role="group" aria-label="Cash box">
+          {boxes.map((b) => (
+            <button key={b.id} type="button" className="chip" aria-pressed={b.id === businessId}
+              style={{ '--business-color': b.color } as CSSProperties}
+              onClick={() => { setPicked(b.id); setReclosing(false); }}>
+              {b.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {owed.count > 0 && <p className="muted" data-testid="unpaid-owed">{unpaidOwedText(owed)}</p>}
 
       {current && (
         <section className="card stack" aria-label="Current close">
@@ -295,11 +326,11 @@ export function CloseDay({ settings }: { settings: Settings }) {
       )}
 
       {showForm && (
-        <CloseForm key={`${date}-${current?.id ?? 'none'}`} date={date} orders={orders} closes={closes}
+        <CloseForm key={`${businessId}-${date}-${current?.id ?? 'none'}`} businessId={businessId} date={date} orders={orders} closes={closes}
           settings={settings} current={current} countRef={countRef} />
       )}
 
-      <HistoryList closes={closes} today={today} />
+      <HistoryList closes={closes} today={today} businesses={businesses} />
     </main>
   );
 }

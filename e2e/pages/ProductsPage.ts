@@ -1,10 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { BottomNav } from '../components/BottomNav.ts';
 import { ProductForm, type ProductFields } from '../components/ProductForm.ts';
-import { TemplateReview } from '../components/TemplateReview.ts';
 import type { CapturedFile } from '../utils/files.ts';
 
-/** Products tab: list by category, add, templates, CSV import, menu sharing. */
+/** Products tab: list by category, add, edit, menu sharing (CSV import is in Settings → Advanced since specs/v4 F7-03). */
 export class ProductsPage {
   readonly page: Page;
   readonly nav: BottomNav;
@@ -15,14 +14,9 @@ export class ProductsPage {
   readonly addProductButton: Locator;
   readonly cancelButton: Locator;
   readonly productForm: ProductForm;
-  readonly addFromTemplateButton: Locator;
-  readonly templates: TemplateReview;
   readonly editButtons: Locator;
-  readonly csvInput: Locator;
-  readonly csvPreview: Locator;
-  readonly csvPreviewRows: Locator;
-  readonly csvStatus: Locator;
-  readonly updatePriceOption: Locator;
+  /** Gone since specs/v4 F7-02. */
+  readonly addFromTemplateButton: Locator;
   readonly menuFileInput: Locator;
   readonly shareMenuButton: Locator;
   readonly error: Locator;
@@ -36,13 +30,7 @@ export class ProductsPage {
     this.cancelButton = page.getByRole('button', { name: 'Cancel' }).first();
     this.productForm = new ProductForm(page);
     this.addFromTemplateButton = page.getByRole('button', { name: 'Add from template' });
-    this.templates = new TemplateReview(page);
     this.editButtons = page.getByRole('button', { name: /^Edit / });
-    this.csvInput = page.getByTestId('csv-file-input');
-    this.csvPreview = page.getByRole('table', { name: 'CSV preview' });
-    this.csvPreviewRows = this.csvPreview.getByRole('row');
-    this.csvStatus = page.getByRole('region', { name: 'Import from CSV' }).getByRole('status');
-    this.updatePriceOption = page.getByLabel('Update their price');
     this.menuFileInput = page.getByTestId('file-input');
     this.shareMenuButton = page.getByRole('button', { name: 'Share menu' });
     this.error = page.getByRole('alert');
@@ -60,14 +48,6 @@ export class ProductsPage {
   /** A product's row (a button that opens its editor); its text has name, price and badges. */
   productRow(name: string): Locator {
     return this.page.getByRole('button', { name: `Edit ${name}`, exact: true });
-  }
-
-  csvRow(text: string): Locator {
-    return this.csvPreviewRows.filter({ hasText: text });
-  }
-
-  importCsvButton(count: number): Locator {
-    return this.page.getByRole('button', { name: `Import ${count} products` });
   }
 
   /** Any message on the screen, e.g. "Options saved." or "Menu imported: 0 new, 1 updated." */
@@ -91,20 +71,6 @@ export class ProductsPage {
 
   async closeForm(): Promise<void> {
     await this.cancelButton.click();
-  }
-
-  async openTemplate(templateName: string): Promise<void> {
-    await this.addFromTemplateButton.click();
-    await this.templates.open(templateName);
-  }
-
-  async chooseCsv(file: CapturedFile): Promise<void> {
-    await this.csvInput.setInputFiles(file);
-  }
-
-  async importCsv(count: number, { updatePrices = false } = {}): Promise<void> {
-    if (updatePrices) await this.updatePriceOption.check();
-    await this.importCsvButton(count).click();
   }
 
   async importMenu(file: CapturedFile): Promise<void> {

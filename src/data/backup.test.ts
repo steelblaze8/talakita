@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { voidOrder, type CartLine } from '../domain/index.ts';
+import { voidOrder, type CartLine, basePrice } from '../domain/index.ts';
 import { makeDayClose, makeMilktea } from '../domain/testing/fixtures.ts';
 import {
   exportBackup,
@@ -11,13 +11,19 @@ import {
   markBackupDone,
   restoreFromFile,
 } from './backup.ts';
-import { listOrders, recordSale, voidOrderById } from './orders.ts';
-import { addProduct, listProducts, updateProduct } from './products.ts';
+import { listOrders, recordSale, toStoredOrder, voidOrderById } from './orders.ts';
+import { addProduct, listProducts, repriceProduct } from './products.ts';
 import { META_KEYS, getMeta, getSettings } from './settings.ts';
+import { menuOf, seedMenus } from './seed.ts';
 import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
 
 const tea: CartLine = { productName: 'Iced tea', unitPriceCentavos: 3500, qty: 2, discountType: 'none' };
 const pancitSenior: CartLine = { productName: 'Pancit', unitPriceCentavos: 12_000, qty: 1, discountType: 'senior' };
+
+/** A snapshot without the products the seed added (restore seeds both menus, specs/v4 F2-03 v4.2). */
+function withoutSeed<T extends { products: { id: string }[] }>(snap: T): T {
+  return { ...snap, products: snap.products.filter((p) => !p.id.startsWith('seed-')) };
+}
 
 async function snapshot(db: Awaited<ReturnType<typeof onboardedDb>>) {
   const sortById = <T extends { id: string }>(rows: T[]) => rows.sort((a, b) => a.id.localeCompare(b.id));
@@ -26,6 +32,7 @@ async function snapshot(db: Awaited<ReturnType<typeof onboardedDb>>) {
     orders: sortById(await db.orders.toArray()),
     orderItems: sortById(await db.orderItems.toArray()),
     dayCloses: sortById(await db.dayCloses.toArray()),
+    beneficiaries: await db.beneficiaries.orderBy('orderId').toArray(),
   };
 }
 
@@ -176,10 +183,10 @@ describe('import (merge)', () => {
     const p = await addProduct(main, { name: 'Pancit', priceCentavos: 12_000 }, depsMain);
     const other = await onboardedDb(testDeps('2026-04-10T00:00:00.000Z', 'o'), { menuOwner: false });
     await importFile(other, JSON.stringify(await exportMenu(main, depsMain)));
-    await updateProduct(main, p.id, { priceCentavos: 13_000 }, depsMain);
+    await repriceProduct(main, p.id, 13_000, depsMain);
     const r = await importFile(other, JSON.stringify(await exportMenu(main, depsMain)));
     expect(r.ok && r.plan.products).toMatchObject({ updated: 1 });
-    expect((await listProducts(other))[0]?.priceCentavos).toBe(13_000);
+    expect(basePrice((await listProducts(other))[0]!)).toBe(13_000);
   });
 
   it('restoreFromFile on a fresh phone: identical data, adopted settings, own device id', async () => {
@@ -192,7 +199,7 @@ describe('import (merge)', () => {
     const fresh = freshDb();
     const r = await restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'));
     expect(r).toMatchObject({ ok: true, restoredSettings: true });
-    expect(await snapshot(fresh)).toEqual(await snapshot(a));
+    expect(withoutSeed(await snapshot(fresh))).toEqual(await snapshot(a)); // restore also seeds both menus (v4.2)
     const s = await getSettings(fresh);
     expect(s).toMatchObject({ businessName: "Aling Nena's Carinderia", taxRegime: 'eight', taxBase: 'net', onboardingDone: true });
     expect(s?.deviceId).toBe('new-1');
@@ -222,7 +229,7 @@ describe('import (merge)', () => {
       const fresh = freshDb();
       const r = await restoreFromFile(fresh, old, testDeps('2026-05-01T00:00:00.000Z', 'new'));
       expect(r).toMatchObject({ ok: true, plan: { orders: { added: 1 }, orderItems: { added: 2 } } });
-      expect(await snapshot(fresh)).toEqual(await snapshot(a));
+      expect(withoutSeed(await snapshot(fresh))).toEqual(await snapshot(a)); // restore also seeds both menus (v4.2)
     });
 
     it('re-importing an old v2 file into a phone that already has those orders changes nothing', async () => {
@@ -237,6 +244,29 @@ describe('import (merge)', () => {
       });
       expect(await snapshot(a)).toEqual(before);
     });
+  });
+
+  it('Senior/PWD details: a file adds the ones this phone lacks and never removes any', async () => {
+    const depsA = testDeps('2026-04-10T02:00:00.000Z', 'a');
+    const a = await onboardedDb(depsA);
+    const lola = [{ type: 'senior' as const, name: 'Lola', idNumber: 'SC-1' }];
+    await recordSale(a, { lines: [pancitSenior], beneficiaries: lola }, depsA);
+    const file = await exportBackup(a, depsA);
+
+    // Phone B got the sale by sync: the order is there, the details are not.
+    const b = await onboardedDb(testDeps('2026-04-10T02:00:00.000Z', 'b'), { staffName: 'B' });
+    await b.orders.add(toStoredOrder(file.orders[0]!));
+    await b.orderItems.bulkAdd(file.orderItems);
+    expect((await listOrders(b))[0]!.beneficiaries).toEqual([]);
+
+    const r = await importFile(b, JSON.stringify(file));
+    expect(r).toMatchObject({ ok: true, plan: { orders: { added: 0 } } }); // same order, nothing new to merge…
+    expect((await listOrders(b))[0]!.beneficiaries).toEqual(lola); // …but now B has the details too
+
+    // A file whose copy of the order has no details never wipes the ones here.
+    const bare = { ...file, orders: file.orders.map((o) => ({ ...o, beneficiaries: [] })) };
+    await importFile(a, JSON.stringify(bare));
+    expect((await listOrders(a))[0]!.beneficiaries).toEqual(lola);
   });
 
   it('day closes travel in backups and merge newer-wins between phones', async () => {
@@ -266,7 +296,7 @@ describe('import (merge)', () => {
     await recordSale(a, { lines: [tea] }, deps);
     const file = JSON.stringify(await exportBackup(a, deps));
     const fresh = freshDb();
-    fresh.settings.hook('creating', () => {
+    fresh.deviceSettings.hook('creating', () => {
       throw new Error('disk full');
     });
     await expect(restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'))).rejects.toThrow(/disk full/);
@@ -293,7 +323,7 @@ describe('import (merge)', () => {
     const range = { fromKey: '2026-04-01', toKey: '2026-06-30' };
     const sales = await exportCsv(db, 'sales', range, '2026-Q2');
     expect(sales).toMatchObject({ filename: 'talakita-sales-2026-Q2.csv', rows: 3 });
-    expect(sales.content.startsWith('﻿order_id,date,staff,product')).toBe(true);
+    expect(sales.content.startsWith('﻿order_id,date,business,staff,product')).toBe(true);
     expect(await exportCsv(db, 'orders', range)).toMatchObject({ filename: 'talakita-orders-2026-04-01_to_2026-06-30.csv', rows: 2 });
     const log = await exportCsv(db, 'senior-pwd-log', range, '2026-Q2');
     expect(log).toMatchObject({ filename: 'talakita-senior-pwd-log-2026-Q2.csv', rows: 1 });
@@ -328,5 +358,54 @@ describe('import (merge)', () => {
     });
     expect(await snapshot(a)).toEqual(before);
     expect(await getMeta(a, META_KEYS.lastImportAt)).toBeUndefined();
+  });
+});
+
+describe('[F6-04] backups with businesses and payment groups (schema v5)', () => {
+  it('[F6-04] export carries businesses, per-business prices and payment groups; restoring brings them to a new phone', async () => {
+    const deps = testDeps('2026-12-04T02:00:00.000Z');
+    const a = await onboardedDb(deps);
+    await seedMenus(a, deps);
+    await a.paymentGroups.add({ id: 'g1', businessId: 'grumpys', orderIds: [], totalCentavos: 0, paidAt: '2026-12-04T02:00:00.000Z', createdAt: '2026-12-04T02:00:00.000Z', updatedAt: '2026-12-04T02:00:00.000Z' });
+    const file = await exportBackup(a, deps);
+    expect(file.businesses.map((b) => b.id)).toEqual(['grumpys', 'stall']);
+    expect(file.paymentGroups.map((g) => g.id)).toEqual(['g1']);
+    expect(file.products.find((p) => p.templateKey === 'grumpys/beef-tapa')!.perBusiness).toEqual({ grumpys: { available: true, priceCentavos: 10_900 } });
+
+    const b = freshDb();
+    const r = await restoreFromFile(b, JSON.stringify(file), testDeps('2026-12-04T03:00:00.000Z', 'b'));
+    // The new phone already has both businesses (created with its database); the file adds the payment group.
+    expect(r).toMatchObject({ ok: true, plan: { businesses: { added: 0 }, paymentGroups: { added: 1 } } });
+    expect((await b.businesses.toArray()).map((x) => x.label).sort()).toEqual(['Food Stall', "Grumpy's"]);
+    expect(await menuOf(b, 'grumpys')).toHaveLength(37);
+  });
+
+  it('[F6-04] a menu file carries the businesses with the products, never payment groups', async () => {
+    const deps = testDeps('2026-12-04T02:00:00.000Z');
+    const a = await onboardedDb(deps);
+    await seedMenus(a, deps);
+    await a.paymentGroups.add({ id: 'g1', businessId: 'grumpys', orderIds: [], totalCentavos: 0, paidAt: '2026-12-04T02:00:00.000Z', createdAt: '2026-12-04T02:00:00.000Z', updatedAt: '2026-12-04T02:00:00.000Z' });
+    const menu = await exportMenu(a, deps);
+    expect(menu.businesses).toHaveLength(2);
+    expect(menu.paymentGroups).toEqual([]);
+  });
+});
+
+describe('CSV per business and the Unpaid CSV (specs/v4 F5-07, F5-09)', () => {
+  it('[F5-07][F5-09] a business’s files hold only its orders and say so in the name; the Unpaid CSV lists who owes now', async () => {
+    const deps = testDeps('2026-04-10T02:00:00.000Z');
+    const db = await onboardedDb(deps);
+    await recordSale(db, { lines: [tea], businessId: 'grumpys' }, deps);
+    await recordSale(db, { lines: [tea], businessId: 'stall' }, deps);
+    await recordSale(db, { lines: [tea], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, deps);
+    const range = { fromKey: '2026-04-10', toKey: '2026-04-10' };
+    const g = await exportCsv(db, 'orders', range, undefined, 'grumpys');
+    expect(g).toMatchObject({ filename: "talakita-orders-grumpys-2026-04-10.csv", rows: 2 });
+    expect(g.content).toContain("Grumpy's");
+    expect(g.content).not.toContain('Food Stall');
+    expect(await exportCsv(db, 'orders', range)).toMatchObject({ rows: 3 });
+    const unpaid = await exportCsv(db, 'unpaid', range, undefined, undefined, new Date('2026-04-12T02:00:00.000Z'));
+    expect(unpaid).toMatchObject({ filename: 'talakita-unpaid-2026-04-12.csv', rows: 1 });
+    expect(unpaid.content).toContain('Ate Joy');
   });
 });

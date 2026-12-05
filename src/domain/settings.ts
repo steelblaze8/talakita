@@ -1,5 +1,5 @@
 /** Settings rules (HANDOFF §4, §6.1, §6.8). */
-import type { Settings } from './types.ts';
+import type { DeviceSettings, Settings, StoreSettings } from './types.ts';
 
 export class SettingsError extends Error {
   override name = 'SettingsError';
@@ -37,5 +37,34 @@ export function cleanSettings(s: Settings): Settings {
     ...s,
     businessName: cleanText(s.businessName, 'business name', MAX_BUSINESS_NAME),
     staffName: cleanText(s.staffName, 'staff / phone name', MAX_STAFF_NAME),
+  };
+}
+
+/** Splits settings into the store's synced part and this phone's local part (schema v4). */
+export function splitSettings(s: Settings, storeId: string, now: string): { store: StoreSettings; device: DeviceSettings } {
+  return {
+    store: { id: storeId, businessName: s.businessName, taxRegime: s.taxRegime, taxBase: s.taxBase, updatedAt: now },
+    device: {
+      deviceId: s.deviceId,
+      staffName: s.staffName,
+      menuOwner: s.menuOwner,
+      onboardingDone: s.onboardingDone,
+      ...(s.tipsShown ? { tipsShown: [...s.tipsShown] } : {}),
+    },
+  };
+}
+
+/** The settings the app works with, from the two stored parts. */
+export function joinSettings(store: StoreSettings, device: DeviceSettings): Settings {
+  return {
+    businessName: store.businessName,
+    taxRegime: store.taxRegime,
+    taxBase: store.taxBase,
+    deviceId: device.deviceId,
+    staffName: device.staffName,
+    menuOwner: device.menuOwner,
+    onboardingDone: device.onboardingDone,
+    // One-time tips this phone dismissed (specs/v4 F7-06).
+    ...(device.tipsShown ? { tipsShown: [...device.tipsShown] } : {}),
   };
 }

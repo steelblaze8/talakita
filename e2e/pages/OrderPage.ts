@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { BackupBanner } from '../components/BackupBanner.ts';
 import { BottomNav } from '../components/BottomNav.ts';
+import { BusinessSwitcher } from '../components/BusinessSwitcher.ts';
 import { CartBar } from '../components/CartBar.ts';
 import { OptionSheet } from '../components/OptionSheet.ts';
 
@@ -18,10 +19,16 @@ export class OrderPage {
   readonly page: Page;
   readonly nav: BottomNav;
   readonly cart: CartBar;
+  readonly business: BusinessSwitcher;
   /** The business name. */
   readonly heading: Locator;
   readonly today: Locator;
   readonly categoryTabs: Locator;
+  /** Every product tile on the grid (not "+ Custom item"). */
+  readonly productTiles: Locator;
+  /** The menu search field (specs/v4 F2-10). */
+  readonly searchBox: Locator;
+  readonly noSearchResults: Locator;
   readonly customItemButton: Locator;
   readonly noProductsHint: Locator;
   readonly customItemSheet: CustomItemSheet;
@@ -29,20 +36,55 @@ export class OrderPage {
   readonly backupBanner: BackupBanner;
   /** Dots on tiles whose price still needs checking (template products). */
   readonly priceDots: Locator;
+  /** "Saved · Paid · Change ₱62.00" after saving (specs/v4 F3-07). */
+  readonly savedNote: Locator;
+  readonly viewSlipLink: Locator;
+  /** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06). */
+  readonly editBanner: Locator;
+  readonly cancelEditButton: Locator;
+  /** One-time first-launch tips (specs/v4 F7-06). */
+  readonly tips: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.nav = new BottomNav(page);
     this.cart = new CartBar(page);
+    this.business = new BusinessSwitcher(page);
     this.heading = page.getByRole('heading', { level: 1 });
     this.today = page.getByTestId('today');
     this.categoryTabs = page.getByRole('tab');
+    this.productTiles = page.getByTestId('product-tile');
+    this.searchBox = page.getByRole('searchbox', { name: 'Search menu' });
+    this.noSearchResults = page.getByText(/^Nothing on the menu matches/);
     this.customItemButton = page.getByRole('button', { name: '+ Custom item' });
     this.noProductsHint = page.getByText(/No products yet/);
     this.customItemSheet = new CustomItemSheet(page);
     this.optionSheet = new OptionSheet(page);
     this.backupBanner = new BackupBanner(page);
     this.priceDots = page.getByTestId('price-dot');
+    this.savedNote = page.getByRole('status').filter({ hasText: /^Saved · / });
+    this.viewSlipLink = this.savedNote.getByRole('link', { name: 'View slip' });
+    this.editBanner = page.getByRole('region', { name: 'Edit mode' });
+    this.cancelEditButton = this.editBanner.getByRole('button', { name: 'Cancel' });
+    this.tips = page.getByRole('note', { name: 'Tip' });
+  }
+
+  tip(text: string): Locator {
+    return this.tips.filter({ hasText: text });
+  }
+
+  /** "Got it" on a tip. */
+  async dismissTip(text: string): Promise<void> {
+    await this.tip(text).getByRole('button', { name: 'Got it' }).click();
+  }
+
+  async cancelEdit(): Promise<void> {
+    await this.cancelEditButton.click();
+  }
+
+  /** The slip of the order just saved, from the confirmation. */
+  async viewSlip(): Promise<void> {
+    await this.viewSlipLink.click();
   }
 
   categoryTab(name: string): Locator {
@@ -65,6 +107,11 @@ export class OrderPage {
     await this.customItemButton.waitFor();
   }
 
+  /** Types into the menu search (empty clears it). */
+  async search(query: string): Promise<void> {
+    await this.searchBox.fill(query);
+  }
+
   async chooseCategory(name: string): Promise<void> {
     await this.categoryTab(name).click();
   }
@@ -82,7 +129,7 @@ export class OrderPage {
   /** Long-press on a product with options whose usual choice is complete: adds one without a sheet. */
   async longPressToQuickAdd(name: string): Promise<void> {
     const before = await this.cart.summaryText();
-    await this.holdUntil(name, before === null ? this.cart.checkoutButton : this.cart.checkoutButton.filter({ hasNotText: before }));
+    await this.holdUntil(name, before === null ? this.cart.reviewButton : this.cart.reviewButton.filter({ hasNotText: before }));
   }
 
   /** Long-press, then set the quantity in the sheet (0 removes the product from the order). */
@@ -105,11 +152,14 @@ export class OrderPage {
     await this.customItemSheet.submit();
   }
 
-  /** Presses and holds a tile until `done` shows, the way a seller holds a finger on it. */
+  /**
+   * Presses and holds a tile until `done` shows, the way a seller holds a
+   * finger on it. hover() first scrolls the tile clear of anything on top and
+   * checks it gets the pointer (a banner can push tiles under the cart bar on
+   * a short screen, e.g. the 8 PM close reminder).
+   */
   private async holdUntil(name: string, done: Locator): Promise<void> {
-    const box = await this.productTile(name).boundingBox();
-    if (!box) throw new Error(`no product tile for ${name}`);
-    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await this.productTile(name).hover();
     await this.page.mouse.down();
     await done.waitFor();
     await this.page.mouse.up();

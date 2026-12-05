@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
@@ -24,12 +24,23 @@ const base = resolveBase();
  * loads nothing from other origins; blob: is for backup/CSV downloads.
  * E2E runs against the production build, so it exercises this policy.
  */
-const CSP = [
+/**
+ * With cloud sync built in (HANDOFF_E9), the page must also reach the Dexie
+ * Cloud database: its HTTPS API and its WebSocket. Only that one database.
+ */
+function syncOrigins(mode: string): string[] {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const url = env.VITE_DEXIE_CLOUD_URL?.trim() ?? '';
+  if (env.VITE_SYNC_ENABLED !== 'true' || !/^https:\/\/[a-z0-9.-]+$/i.test(url)) return [];
+  return [url, url.replace(/^https:/, 'wss:')];
+}
+
+const csp = (mode: string) => [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
-  "connect-src 'self'",
+  [`connect-src 'self'`, ...syncOrigins(mode)].join(' '),
   "font-src 'self'",
   "manifest-src 'self'",
   "worker-src 'self'",
@@ -38,12 +49,12 @@ const CSP = [
   "form-action 'self'",
 ].join('; ');
 
-function contentSecurityPolicy(): Plugin {
+function contentSecurityPolicy(mode: string): Plugin {
   return {
     name: 'talakita-csp',
     apply: 'build',
     transformIndexHtml: () => [
-      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp(mode) }, injectTo: 'head-prepend' },
     ],
   };
 }
@@ -70,15 +81,17 @@ function brandMeta(): Plugin {
 /** Manila date of this build (shown in Settings → About). */
 const buildDate = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base,
+  // The E9 spike preview reaches phones through a temporary Cloudflare tunnel (npm run spike:serve).
+  preview: { allowedHosts: ['.trycloudflare.com'] },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_DATE__: JSON.stringify(buildDate),
   },
   plugins: [
     react(),
-    contentSecurityPolicy(),
+    contentSecurityPolicy(mode),
     brandMeta(),
     VitePWA({
       registerType: 'prompt',
@@ -109,4 +122,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));

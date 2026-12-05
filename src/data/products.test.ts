@@ -1,19 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ProductError, parseMenuCsv, planMenuCsv, productsFromTemplate } from '../domain/index.ts';
-import { SEED_MENU } from '../templates/index.ts';
+import { ProductError, parseMenuCsv, planMenuCsv, basePrice } from '../domain/index.ts';
 import { makeMilktea } from '../domain/testing/fixtures.ts';
 import {
   addProduct,
   addProducts,
-  addProductsIfEmpty,
   applyMenuCsv,
   confirmPrice,
   getProduct,
   listProducts,
   reorder,
   setProductActive,
-  updateProduct,
-} from './products.ts';
+  updateProduct, repriceProduct } from './products.ts';
 import { freshDb, testDeps } from './testing/setup.ts';
 
 async function menu() {
@@ -43,10 +40,10 @@ describe('products repository', () => {
 
   it('edits bump updatedAt; a no-op edit writes nothing', async () => {
     const { db, deps, pancit } = await menu();
-    const edited = await updateProduct(db, pancit.id, { priceCentavos: 13_000 }, deps);
-    expect(edited.priceCentavos).toBe(13_000);
+    const edited = await repriceProduct(db, pancit.id, 13_000, deps);
+    expect(basePrice(edited)).toBe(13_000);
     expect(edited.updatedAt > pancit.updatedAt).toBe(true);
-    const same = await updateProduct(db, pancit.id, { priceCentavos: 13_000 }, deps);
+    const same = await repriceProduct(db, pancit.id, 13_000, deps);
     expect(same.updatedAt).toBe(edited.updatedAt);
     expect(await getProduct(db, pancit.id)).toEqual(edited);
   });
@@ -109,7 +106,7 @@ describe('starter menus and CSV import (HANDOFF_v2 §3)', () => {
       deps,
     );
     expect((await confirmPrice(db, a!.id, deps)).needsPriceReview).toBe(false);
-    expect((await updateProduct(db, b!.id, { priceCentavos: 150 }, deps)).needsPriceReview).toBe(false);
+    expect((await repriceProduct(db, b!.id, 150, deps)).needsPriceReview).toBe(false);
   });
 
   it('applyMenuCsv adds new rows and updates duplicates in one transaction', async () => {
@@ -118,44 +115,10 @@ describe('starter menus and CSV import (HANDOFF_v2 §3)', () => {
     if (!r.ok) throw new Error(r.error);
     const existing = await listProducts(db, { includeHidden: true });
     expect(await applyMenuCsv(db, planMenuCsv(r.rows, existing, 'update'), deps)).toEqual({ added: 1, updated: 1 });
-    expect((await getProduct(db, pancit.id))?.priceCentavos).toBe(12_500);
+    expect(basePrice((await getProduct(db, pancit.id))!)).toBe(12_500);
     expect((await listProducts(db)).map((p) => p.name)).toContain('Sisig');
     // Same file again with Skip: nothing changes.
     const again = planMenuCsv(r.rows, await listProducts(db, { includeHidden: true }), 'skip');
     expect(await applyMenuCsv(db, again, deps)).toEqual({ added: 0, updated: 0 });
-  });
-});
-
-describe('first-run seed menu (DECISIONS D41)', () => {
-  const seedInputs = () => {
-    let n = 0;
-    return productsFromTemplate(SEED_MENU!, {}, [], () => `g-${++n}`);
-  };
-
-  it('a fresh install gets the 5 seed products; a second launch adds nothing', async () => {
-    const db = freshDb();
-    const deps = testDeps();
-    const added = await addProductsIfEmpty(db, seedInputs(), deps);
-    expect(added.map((p) => p.priceCentavos)).toEqual([13_000, 10_000, 8000, 15_000, 12_000]);
-    expect(added.every((p) => !p.needsPriceReview)).toBe(true);
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(5);
-  });
-
-  it('never overwrites an edited price or re-adds a hidden product', async () => {
-    const db = freshDb();
-    const deps = testDeps();
-    const [pina] = await addProductsIfEmpty(db, seedInputs(), deps);
-    await updateProduct(db, pina!.id, { priceCentavos: 14_000 }, deps);
-    await setProductActive(db, pina!.id, false, deps);
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await getProduct(db, pina!.id)).toMatchObject({ priceCentavos: 14_000, active: false });
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(5);
-  });
-
-  it('a phone that already has any product (even one the seller made) is left alone', async () => {
-    const { db, deps } = await menu();
-    expect(await addProductsIfEmpty(db, seedInputs(), deps)).toEqual([]);
-    expect(await listProducts(db, { includeHidden: true })).toHaveLength(3);
   });
 });

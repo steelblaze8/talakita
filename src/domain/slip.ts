@@ -8,7 +8,7 @@ import { SLIP_FOOTER, SLIP_NAME } from '../copy.ts';
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { centavosToDisplay } from './money.ts';
 import { manilaDateTime } from './time.ts';
-import type { Beneficiary, DiscountType, Order, OrderItem } from './types.ts';
+import type { Beneficiary, DiscountType, Order, OrderItem, PaymentGroup } from './types.ts';
 
 /** Copy rule (§1): every slip carries the footer from src/copy.ts. */
 export const SLIP_FOOTER_TEXT = SLIP_FOOTER;
@@ -36,6 +36,12 @@ export interface SlipModel {
   cashCentavos?: number;
   changeCentavos?: number;
   beneficiaries: Beneficiary[];
+  /** "Ate Joy" (specs/v4 F3-09), when the order has one. */
+  customer?: string;
+  /** PAID or UNPAID (F3-09). */
+  status: 'PAID' | 'UNPAID';
+  /** "Paid together with 2 other orders" (F4-05). */
+  paidTogether?: string;
   voided: boolean;
   voidReason?: string;
   /** "Powered by <app> · <developer>" from src/config/brand.ts (HANDOFF_v3 §3.2), shown just above the footer. */
@@ -54,7 +60,26 @@ export function orderRef(id: string): string {
   return id.replace(/-/g, '').slice(-6).toUpperCase();
 }
 
-export function buildSlip(order: Order, items: readonly OrderItem[], businessName: string): SlipModel {
+/** "Paid together with 2 other orders"; undefined when the group is this order alone. */
+function paidTogetherText(group: PaymentGroup | undefined): string | undefined {
+  const others = (group?.orderIds.length ?? 1) - 1;
+  return others > 0 ? `Paid together with ${others} other ${others === 1 ? 'order' : 'orders'}` : undefined;
+}
+
+/** Cash and change: the group's when the order was paid together (F4-05), else the order's own. */
+function cashOf(order: Order, group: PaymentGroup | undefined): { cashCentavos: number; changeCentavos: number } | undefined {
+  if (group) {
+    return group.cashReceivedCentavos !== undefined
+      ? { cashCentavos: group.cashReceivedCentavos, changeCentavos: group.changeCentavos ?? group.cashReceivedCentavos - group.totalCentavos }
+      : undefined;
+  }
+  return order.cashReceivedCentavos !== undefined
+    ? { cashCentavos: order.cashReceivedCentavos, changeCentavos: order.changeCentavos ?? order.cashReceivedCentavos - order.netCentavos }
+    : undefined;
+}
+
+export function buildSlip(order: Order, items: readonly OrderItem[], businessName: string, group?: PaymentGroup): SlipModel {
+  const together = paidTogetherText(group);
   return {
     title: SLIP_TITLE,
     businessName,
@@ -76,10 +101,11 @@ export function buildSlip(order: Order, items: readonly OrderItem[], businessNam
     grossCentavos: order.grossCentavos,
     discountCentavos: order.discountCentavos,
     netCentavos: order.netCentavos,
-    ...(order.cashReceivedCentavos !== undefined
-      ? { cashCentavos: order.cashReceivedCentavos, changeCentavos: order.cashReceivedCentavos - order.netCentavos }
-      : {}),
+    ...cashOf(order, group),
+    ...(together ? { paidTogether: together } : {}),
     beneficiaries: order.beneficiaries,
+    ...(order.customerLabel ? { customer: order.customerLabel } : {}),
+    status: order.paymentStatus === 'unpaid' ? 'UNPAID' : 'PAID',
     voided: order.voided,
     ...(order.voidReason !== undefined ? { voidReason: order.voidReason } : {}),
     poweredBy: POWERED_BY,
@@ -129,6 +155,7 @@ export function slipToText(slip: SlipModel, width = 32): string {
     rule,
     ...leftRight(slip.dateTime, `#${slip.orderRef}`, width),
     ...wrap(slip.staffName, width),
+    ...(slip.customer ? wrap(`Customer: ${slip.customer}`, width) : []),
     rule,
   ];
   if (slip.voided) out.push(...center(`*** VOIDED ***`, width), ...wrap(slip.voidReason ?? '', width), rule);
@@ -147,6 +174,8 @@ export function slipToText(slip: SlipModel, width = 32): string {
     out.push(...leftRight('Cash', centavosToDisplay(slip.cashCentavos), width));
     out.push(...leftRight('Change', centavosToDisplay(slip.changeCentavos), width));
   }
+  out.push(...center(slip.status, width));
+  if (slip.paidTogether) out.push(...center(slip.paidTogether, width));
   out.push(rule, ...wrap(slip.poweredBy, width), ...wrap(slip.footer, width));
   return out.join('\n');
 }

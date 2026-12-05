@@ -7,6 +7,7 @@
 import { useId, useState } from 'react';
 import { getDb, updateProduct } from '../../data/index.ts';
 import {
+  basePrice,
   MAX_GROUP_NAME,
   MAX_OPTION_NAME,
   centavosToDisplay,
@@ -15,8 +16,7 @@ import {
   priceRange,
   sortedGroups,
   type OptionGroup,
-  type Product,
-} from '../../domain/index.ts';
+  type Product,} from '../../domain/index.ts';
 import { errorMessage } from '../format.ts';
 
 interface DraftOption {
@@ -88,7 +88,7 @@ export function OptionGroupsEditor({ product }: { product: Product }) {
   const [busy, setBusy] = useState(false);
 
   const draft = fromDraft(groups);
-  const range = typeof draft === 'string' ? null : priceRange({ priceCentavos: product.priceCentavos, optionGroups: draft });
+  const range = typeof draft === 'string' ? null : priceRange({ priceCentavos: basePrice(product), optionGroups: draft });
 
   const setGroup = (gi: number, patch: Partial<DraftGroup>) =>
     setGroups((gs) => gs.map((g, i) => (i === gi ? { ...g, ...patch } : g)));

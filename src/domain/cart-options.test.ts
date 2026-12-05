@@ -249,6 +249,19 @@ describe('Sales by option (§2.7) and the Sales CSV options column', () => {
     ]);
   });
 
+  it('[F5-07] split per business when asked: each row says whose sales they are', () => {
+    const atGrumpys = { ...o2, businessId: 'grumpys' };
+    const rows = salesByOption([o1, atGrumpys], items, day, { byBusiness: true });
+    expect(rows.filter((r) => r.optionName === 'Okinawa').map((r) => [r.businessId, r.qty])).toEqual([
+      ['grumpys', 1],
+      ['stall', 2],
+    ]);
+  });
+
+  it('[F5-07] Senior/PWD log rows carry the business', () => {
+    expect(seniorPwdLog([{ ...o2, businessId: 'grumpys' }], items, day).map((r) => r.businessId)).toEqual(['grumpys']);
+  });
+
   it('is empty when nothing with options sold', () => {
     expect(salesByOption([o1], [makeItem({ orderId: 'o1' })], day)).toEqual([]);
   });

@@ -8,11 +8,15 @@ import {
   salesCsv,
   seniorPwdLogCsv,
   toCsv,
+  unpaidCsv,
 } from './csv.ts';
+import { createOrder } from './order.ts';
+import { applyEdit, payGroup } from './payment.ts';
 import { quarterSlug } from './time.ts';
 import { makeItem, makeOrder } from './testing/fixtures.ts';
 
 const range = { fromKey: '2026-04-01', toKey: '2026-04-30' };
+const LABELS = { grumpys: "Grumpy's", stall: 'Food Stall' };
 
 /** Minimal RFC 4180 parser so tests check what Excel will actually see. */
 function parseCsv(text: string): string[][] {
@@ -130,19 +134,19 @@ describe('export files', () => {
   ];
 
   it('sales: one row per item, order columns repeated, pesos with 2 decimals, Manila dates', () => {
-    expect(body(salesCsv([o1, o2, outside], items, range))).toEqual([
-      ['order_id', 'date', 'staff', 'product', 'options', 'unit_price', 'qty', 'line_total', 'discount_type', 'discount', 'voided', 'void_reason'],
-      ['o2', '2026-04-10 07:00', "Ana's phone", 'Lomi', '', '10.03', '1', '10.03', 'none', '0.00', 'yes', 'Wrong, re-entered'],
-      ['o1', '2026-04-10 12:05', "Ana's phone", 'Pancit', '', '120.00', '1', '120.00', 'senior', '24.00', 'no', ''],
-      ['o1', '2026-04-10 12:05', "Ana's phone", 'Iced tea, large', '', '35.00', '2', '70.00', 'none', '0.00', 'no', ''],
+    expect(body(salesCsv([o1, o2, outside], items, range, LABELS))).toEqual([
+      ['order_id', 'date', 'business', 'staff', 'product', 'options', 'unit_price', 'qty', 'line_total', 'discount_type', 'discount', 'voided', 'void_reason'],
+      ['o2', '2026-04-10 07:00', 'Food Stall', "Ana's phone", 'Lomi', '', '10.03', '1', '10.03', 'none', '0.00', 'yes', 'Wrong, re-entered'],
+      ['o1', '2026-04-10 12:05', 'Food Stall', "Ana's phone", 'Pancit', '', '120.00', '1', '120.00', 'senior', '24.00', 'no', ''],
+      ['o1', '2026-04-10 12:05', 'Food Stall', "Ana's phone", 'Iced tea, large', '', '35.00', '2', '70.00', 'none', '0.00', 'no', ''],
     ]);
   });
 
   it('orders: one row per order', () => {
     expect(body(ordersCsv([o1, o2, outside], range))).toEqual([
-      ['order_id', 'date', 'staff', 'gross', 'discount', 'net', 'voided', 'void_reason'],
-      ['o2', '2026-04-10 07:00', "Ana's phone", '100.00', '0.00', '100.00', 'yes', 'Wrong, re-entered'],
-      ['o1', '2026-04-10 12:05', "Ana's phone", '190.00', '24.00', '166.00', 'no', ''],
+      ['order_id', 'date', 'business', 'staff', 'gross', 'discount', 'net', 'voided', 'void_reason', 'customer', 'payment_status', 'paid_at', 'payment_group_id'],
+      ['o2', '2026-04-10 07:00', 'stall', "Ana's phone", '100.00', '0.00', '100.00', 'yes', 'Wrong, re-entered', '', 'paid', '2026-04-10 07:00', ''],
+      ['o1', '2026-04-10 12:05', 'stall', "Ana's phone", '190.00', '24.00', '166.00', 'no', '', '', 'paid', '2026-04-10 12:05', ''],
     ]);
   });
 
@@ -150,6 +154,7 @@ describe('export files', () => {
     const csv = seniorPwdLogCsv([
       {
         orderId: 'o1',
+        businessId: 'grumpys',
         createdAt: '2026-04-10T04:05:00.000Z',
         types: ['pwd', 'senior'],
         names: ['Lola Nena', 'Juan'],
@@ -159,14 +164,77 @@ describe('export files', () => {
         discountCentavos: 3600,
         netCentavos: 14_400,
       },
-    ]);
+    ], LABELS);
     expect(body(csv)).toEqual([
-      ['date', 'type', 'name', 'id_number', 'discounted_items', 'discounted_gross', 'discount', 'net'],
-      ['2026-04-10 12:05', 'pwd; senior', 'Lola Nena; Juan', 'SC-1', 'Meal A ×1; Meal B ×1', '180.00', '36.00', '144.00'],
+      ['date', 'business', 'type', 'name', 'id_number', 'discounted_items', 'discounted_gross', 'discount', 'net'],
+      ['2026-04-10 12:05', "Grumpy's", 'pwd; senior', 'Lola Nena; Juan', 'SC-1', 'Meal A ×1; Meal B ×1', '180.00', '36.00', '144.00'],
     ]);
+  });
+
+  it('log CSV: details kept on another phone say so in the name column', () => {
+    const csv = seniorPwdLogCsv([
+      {
+        orderId: 'o2',
+        businessId: 'stall',
+        createdAt: '2026-04-10T04:05:00.000Z',
+        types: ['senior'],
+        names: [],
+        idNumbers: [],
+        recordedOn: "Recorded on Ben's phone",
+        items: ['Meal A ×1'],
+        discountedGrossCentavos: 9500,
+        discountCentavos: 1900,
+        netCentavos: 7600,
+      },
+    ]);
+    expect(body(csv)[1]).toEqual(['2026-04-10 12:05', 'stall', 'senior', "Recorded on Ben's phone", '', 'Meal A ×1', '95.00', '19.00', '76.00']);
   });
 
   it('orders without items produce no sales rows', () => {
     expect(body(salesCsv([o1], [], range))).toHaveLength(1);
+  });
+});
+
+describe('business, customer and payment columns (specs/v4 F5-07..09)', () => {
+  const now = '2026-04-10T04:00:00.000Z'; // 12:00 Manila
+  let n = 0;
+  const newId = () => `id-${++n}`;
+  const line = (productName: string, unitPriceCentavos: number) => ({ productName, unitPriceCentavos, qty: 1, discountType: 'none' as const });
+  const owe = (customerLabel: string, businessId: string, at: string, ...lines: ReturnType<typeof line>[]) =>
+    createOrder({ deviceId: 'd', staffName: 'A', businessId, lines, payLater: true, customerLabel }, { now: at, newId });
+
+  it('[F5-08] orders CSV: business, customer, payment status, paid_at and payment group', () => {
+    const a = owe('Ate Joy', 'grumpys', '2026-04-10T01:00:00.000Z', line('Okinawa', 6900));
+    const b = owe('Ate Joy', 'grumpys', '2026-04-10T02:00:00.000Z', line('Beef Tapa', 10_900));
+    const c = owe('Kuya Ben', 'stall', '2026-04-10T03:00:00.000Z', line('Hibiscus', 10_000));
+    const paid = payGroup([a.order, b.order], { now, newId: () => 'grp-1' }).orders;
+    const rows = body(ordersCsv([...paid, c.order], range, LABELS));
+    expect(rows[0]!.slice(-4)).toEqual(['customer', 'payment_status', 'paid_at', 'payment_group_id']);
+    expect(rows.slice(1).map((r) => [r[2], ...r.slice(-4)])).toEqual([
+      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', 'grp-1'],
+      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', 'grp-1'],
+      ['Food Stall', 'Kuya Ben', 'unpaid', '', ''],
+    ]);
+  });
+
+  it('[F5-08] sales CSV: the business on every line; lines removed from an unpaid order are left out', () => {
+    const o = owe('Ate Joy', 'grumpys', '2026-04-10T01:00:00.000Z', line('Okinawa', 6900), line('Beef Tapa', 10_900));
+    const edit = applyEdit(o.order, o.items, [{ ...line('Okinawa', 6900), itemId: o.items[0]!.id }], { now, newId });
+    const rows = body(salesCsv([edit.order], edit.items, range, LABELS));
+    expect(rows.slice(1).map((r) => [r[2], r[4]])).toEqual([["Grumpy's", 'Okinawa']]);
+  });
+
+  it('[F5-09] Unpaid CSV: customer, business, created_at, items, amount; oldest first; only unpaid, not voided', () => {
+    const a = owe('Ate Joy', 'grumpys', '2026-04-10T02:00:00.000Z', line('Okinawa', 6900), line('Beef Tapa', 10_900));
+    const b = owe('Kuya Ben', 'stall', '2026-04-09T03:00:00.000Z', line('Hibiscus', 10_000));
+    const paidOrder = makeOrder({ id: 'paid' });
+    const voided = { ...owe('Zed', 'stall', '2026-04-10T03:00:00.000Z', line('Lomi', 9000)).order, voided: true };
+    const rows = body(unpaidCsv([a.order, b.order, paidOrder, voided], [...a.items, ...b.items], LABELS));
+    expect(rows).toEqual([
+      ['order_id', 'customer', 'business', 'created_at', 'items', 'amount'],
+      [b.order.id, 'Kuya Ben', 'Food Stall', '2026-04-09 11:00', 'Hibiscus ×1', '100.00'],
+      [a.order.id, 'Ate Joy', "Grumpy's", '2026-04-10 10:00', 'Okinawa ×1; Beef Tapa ×1', '178.00'],
+    ]);
+    expect(csvFilename('unpaid', '2026-04-10')).toBe('talakita-unpaid-2026-04-10.csv');
   });
 });

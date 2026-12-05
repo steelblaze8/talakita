@@ -22,7 +22,7 @@ const NO_RAW_LOCATORS = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist', 'dev-dist', 'coverage', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-spike', 'dev-dist', 'coverage', 'playwright-report', 'test-results'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -46,20 +46,40 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       'no-restricted-imports': [
         'error',
-        { patterns: ['react', 'react-*', 'react/*', 'dexie', 'dexie-*', '../data/*', '../ui/*'] },
+        { patterns: ['react', 'react-*', 'react/*', 'dexie', 'dexie-*', '../data/*', '../ui/*', '../sync/*'] },
       ],
     },
   },
   {
-    // Dexie only through the repository layer in src/data.
+    // Dexie only through the repository layer in src/data; the cloud provider only
+    // through the sync adapter in src/sync (HANDOFF_E9 §3: portability guardrail).
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/data/**', 'src/domain/**'],
+    ignores: ['src/data/**', 'src/domain/**', 'src/sync/**'],
     rules: {
-      'no-restricted-imports': ['error', { paths: ['dexie'] }],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            'dexie',
+            { name: 'dexie-cloud-addon', message: 'Use the sync adapter (src/sync) instead of Dexie Cloud directly.' },
+          ],
+        },
+      ],
     },
   },
   {
-    files: ['*.config.{js,ts}', 'e2e/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs'],
+    // Inside the data layer, only the database setup file may wire in Dexie Cloud.
+    files: ['src/data/**/*.ts'],
+    ignores: ['src/data/db.ts', 'src/data/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: 'dexie-cloud-addon', message: 'Only src/data/db.ts and src/sync may import dexie-cloud-addon.' }] },
+      ],
+    },
+  },
+  {
+    files: ['*.config.{js,ts}', 'e2e/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', 'scripts/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   // ── E2E architecture (HANDOFF_v3 §1.3, CLAUDE.md "E2E tests") ──────────────

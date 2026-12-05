@@ -26,7 +26,7 @@ export class ProductEditorPage {
     this.productName = productName;
     this.form = page.getByRole('listitem', { name: `Editing ${productName}` });
     this.name = this.form.getByLabel('Product name');
-    this.price = this.form.getByLabel('Price (₱)', { exact: true });
+    this.price = this.form.getByLabel(/^Price at .+ \(₱\)$/).first();
     this.saveButton = page.getByRole('button', { name: 'Save', exact: true });
     this.cancelButton = page.getByRole('button', { name: 'Cancel' }).first();
     this.hideButton = page.getByRole('button', { name: 'Hide from order screen' });
@@ -55,6 +55,15 @@ export class ProductEditorPage {
 
   async rename(name: string): Promise<void> {
     await this.name.fill(name);
+  }
+
+  /** "Sold at Food Stall?" in this product's editor (specs/v4 F2-08, F2-11). */
+  soldAt(label: string): Locator {
+    return this.form.getByRole('checkbox', { name: `Sold at ${label}?` });
+  }
+
+  priceAt(label: string): Locator {
+    return this.form.getByLabel(`Price at ${label} (₱)`, { exact: true });
   }
 
   async setPrice(pesos: string): Promise<void> {

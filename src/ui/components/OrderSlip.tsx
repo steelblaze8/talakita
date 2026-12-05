@@ -1,17 +1,20 @@
-import { centavosToDisplay, type SlipModel } from '../../domain/index.ts';
+import { centavosToDisplay, type Business, type SlipModel } from '../../domain/index.ts';
+import { BusinessTag } from './BusinessTag.tsx';
 
 /** On-screen renderer of the slip model (Phase 2 adds text/image renderers). */
-export function OrderSlip({ slip }: { slip: SlipModel }) {
+export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick<Business, 'label' | 'color'> | undefined }) {
   return (
     <article className={`slip ${slip.voided ? 'is-voided' : ''}`} aria-label={slip.title}>
       <header className="slip-head">
         <h2 className="slip-business">{slip.businessName}</h2>
+        <BusinessTag business={business} />
         <p className="slip-title">{slip.title}</p>
         <p className="slip-meta">
           <span>{slip.dateTime}</span>
           <span>#{slip.orderRef}</span>
         </p>
         <p className="slip-meta">{slip.staffName}</p>
+        {slip.customer && <p className="slip-meta slip-customer" data-testid="slip-customer">Customer: {slip.customer}</p>}
       </header>
 
       {slip.voided && (
@@ -58,6 +61,9 @@ export function OrderSlip({ slip }: { slip: SlipModel }) {
           </>
         )}
       </dl>
+
+      <p className={`slip-status ${slip.status === 'UNPAID' ? 'is-unpaid' : 'is-paid'}`} data-testid="slip-status">{slip.status}</p>
+      {slip.paidTogether && <p className="slip-together" data-testid="slip-paid-together">{slip.paidTogether}</p>}
 
       <p className="slip-powered-by" data-testid="slip-powered-by">{slip.poweredBy}</p>
       <footer className="slip-footer" data-testid="slip-footer">{slip.footer}</footer>

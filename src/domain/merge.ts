@@ -6,7 +6,7 @@
  */
 import type { BackupFile } from './backup.ts';
 import { isAllowedItemChange, isAllowedOrderChange } from './order.ts';
-import type { DayClose, Order, OrderItem, Product } from './types.ts';
+import type { Business, DayClose, Order, OrderItem, PaymentGroup, Product } from './types.ts';
 
 export interface Versioned {
   id: string;
@@ -58,6 +58,8 @@ export interface LocalData {
   orders: readonly Order[];
   orderItems: readonly OrderItem[];
   dayCloses: readonly DayClose[];
+  businesses?: readonly Business[];
+  paymentGroups?: readonly PaymentGroup[];
 }
 
 export interface ImportPlan {
@@ -66,20 +68,29 @@ export interface ImportPlan {
   orderItems: MergePlan<OrderItem>;
   /** Same newer-wins rule (HANDOFF_v2 §1); a re-close is a new record, not an edit. */
   dayCloses: MergePlan<DayClose>;
+  /** Schema v5 (F6-04): newer wins. */
+  businesses: MergePlan<Business>;
+  paymentGroups: MergePlan<PaymentGroup>;
 }
 
 export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
+  // Items of an order that is unpaid here may be edited (F4-07); others never change.
+  const open = new Set(local.orders.filter((o) => o.paymentStatus === 'unpaid' && !o.voided).map((o) => o.id));
   return {
     products: mergeRecords(local.products, backup.products),
     orders: mergeRecords(local.orders, backup.orders, isAllowedOrderChange),
-    orderItems: mergeRecords(local.orderItems, backup.orderItems, isAllowedItemChange),
+    orderItems: mergeRecords(local.orderItems, backup.orderItems, (a, b) => isAllowedItemChange(a, b, open.has(a.orderId))),
     dayCloses: mergeRecords(local.dayCloses, backup.dayCloses),
+    businesses: mergeRecords(local.businesses ?? [], backup.businesses),
+    paymentGroups: mergeRecords(local.paymentGroups ?? [], backup.paymentGroups),
   };
 }
 
 export function importChangesAnything(plan: ImportPlan): boolean {
   return (
-    plan.products.toPut.length + plan.orders.toPut.length + plan.orderItems.toPut.length + plan.dayCloses.toPut.length > 0
+    plan.products.toPut.length + plan.orders.toPut.length + plan.orderItems.toPut.length + plan.dayCloses.toPut.length +
+      plan.businesses.toPut.length + plan.paymentGroups.toPut.length >
+    0
   );
 }
 

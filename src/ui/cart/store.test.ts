@@ -92,6 +92,27 @@ describe('cartReducer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('[F3-07] saving empties the cart and shows the note until the next order starts', () => {
+    let s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
+    s = cartReducer(s, { type: 'setCustomer', customerInput: 'Ate Joy' });
+    expect(s.customerInput).toBe('Ate Joy');
+    s = cartReducer(s, { type: 'saved', note: { orderId: 'o1', message: 'Saved · Paid · ₱120.00' } });
+    expect(s).toEqual({ ...EMPTY_STATE, saved: { orderId: 'o1', message: 'Saved · Paid · ₱120.00' } });
+    expect(cartReducer(s, { type: 'setCash', cashInput: '1' }).saved).toBeDefined();
+    expect(cartReducer(s, { type: 'add', product: pancit }).saved).toBeUndefined();
+    expect(cartReducer(s, { type: 'increaseLast' }).saved).toBeDefined(); // nothing to repeat: unchanged
+    expect(cartReducer(s, { type: 'dismissSaved' }).saved).toBeUndefined();
+  });
+
+  it('[F4-06] edit mode replaces the cart with the order’s lines; clear leaves it', () => {
+    const cart = cartReducer(EMPTY_STATE, { type: 'add', product: pancit }).cart;
+    const editing = { orderId: 'o1', customer: 'Ate Joy', businessId: 'stall', itemIds: ['i1'] };
+    let s = cartReducer({ ...EMPTY_STATE, customerInput: 'x', saved: { orderId: 'o0', message: 'm' } }, { type: 'startEdit', editing, cart, beneficiaries: [] });
+    expect(s).toEqual({ ...EMPTY_STATE, cart, editing });
+    s = cartReducer(s, { type: 'clear' });
+    expect(s.editing).toBeUndefined();
+  });
+
   it('adds a custom item', () => {
     const s = cartReducer(EMPTY_STATE, { type: 'addCustom', input: { name: 'Extra rice', priceCentavos: 1500, qty: 1 } });
     expect(s.cart.entries).toMatchObject([{ productName: 'Extra rice', unitPriceCentavos: 1500 }]);
@@ -103,9 +124,17 @@ describe('cart persistence (sessionStorage)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('round-trips a cart in progress', () => {
-    const s: CartState = { ...cartReducer(EMPTY_STATE, { type: 'add', product: pancit }), cashInput: '200' };
-    saveCartState(s);
+    const s: CartState = { ...cartReducer(EMPTY_STATE, { type: 'add', product: pancit }), cashInput: '200', customerInput: 'Ate Joy' };
+    saveCartState({ ...s, saved: { orderId: 'o1', message: 'x' } });
     expect(loadCartState()).toEqual(s);
+  });
+
+  it('[F4-06] keeps edit mode over a reload, even with every line removed', () => {
+    const editing = { orderId: 'o1', customer: 'Ate Joy', businessId: 'stall', itemIds: ['i1'] };
+    saveCartState({ ...EMPTY_STATE, editing });
+    expect(loadCartState()).toEqual({ ...EMPTY_STATE, editing });
+    sessionStorage.setItem('talakita.cart', JSON.stringify({ cart: EMPTY_STATE.cart, editing: { orderId: 1 } }));
+    expect(loadCartState().editing).toBeUndefined();
   });
 
   it('removes the entry when the cart is empty', () => {
@@ -126,7 +155,7 @@ describe('cart persistence (sessionStorage)', () => {
   it('fills in missing optional fields', () => {
     const { cart } = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
     sessionStorage.setItem('talakita.cart', JSON.stringify({ cart, beneficiaries: 'x', cashInput: 5 }));
-    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '' });
+    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '', customerInput: '' });
   });
 
   it('keeps working when storage throws (full or blocked)', () => {

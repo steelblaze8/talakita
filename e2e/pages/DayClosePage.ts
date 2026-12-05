@@ -26,6 +26,8 @@ export class DayClosePage {
   readonly historyRows: Locator;
   readonly reminder: Locator;
   readonly reminderCloseLink: Locator;
+  /** "1 unpaid order · ₱89.00 still owed" for the business (specs/v4 F5-05). */
+  readonly unpaidOwed: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -48,6 +50,7 @@ export class DayClosePage {
     this.historyRows = this.history.getByRole('listitem');
     this.reminder = page.getByRole('region', { name: 'Close day reminder' });
     this.reminderCloseLink = this.reminder.getByRole('link', { name: 'Close day' });
+    this.unpaidOwed = page.getByTestId('unpaid-owed');
   }
 
   /** "₱500 bills". */
@@ -87,6 +90,15 @@ export class DayClosePage {
     await this.save();
     await this.form.waitFor({ state: 'hidden' });
     await this.currentClose.waitFor();
+  }
+
+  /** The cash box being closed: Grumpy's | Food Stall (F5-04). */
+  cashBox(label: string): Locator {
+    return this.page.getByRole('group', { name: 'Cash box' }).getByRole('button', { name: label, exact: true });
+  }
+
+  async chooseCashBox(label: string): Promise<void> {
+    await this.cashBox(label).click();
   }
 
   async reClose(): Promise<void> {

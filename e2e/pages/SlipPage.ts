@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { PaymentSheet } from '../components/PaymentSheet.ts';
 import { VoidSheet } from '../components/VoidSheet.ts';
 
 /** The order slip shown after Save (and from History). */
@@ -17,6 +18,22 @@ export class SlipPage {
   readonly voidButton: Locator;
   readonly backToHistoryLink: Locator;
   readonly voidSheet: VoidSheet;
+  /** The business label on the slip, in its colour (specs/v4 F1-06). */
+  readonly businessTag: Locator;
+  /** The business's full name at the top (specs/v4 F3-09). */
+  readonly businessName: Locator;
+  /** PAID or UNPAID (F3-09). */
+  readonly status: Locator;
+  readonly customer: Locator;
+  /** "Paid together with 2 other orders" (F4-05). */
+  readonly paidTogether: Locator;
+  readonly markPaidButton: Locator;
+  readonly editButton: Locator;
+  readonly changeCustomerButton: Locator;
+  readonly backToUnpaidLink: Locator;
+  readonly paymentSheet: PaymentSheet;
+  readonly customerSheet: Locator;
+  readonly customerField: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -30,6 +47,18 @@ export class SlipPage {
     this.voidButton = page.getByRole('button', { name: 'Void order…' });
     this.backToHistoryLink = page.getByRole('link', { name: '‹ Back to history' });
     this.voidSheet = new VoidSheet(page);
+    this.businessTag = this.slip.getByTestId('business-tag');
+    this.businessName = this.slip.getByRole('heading', { level: 2 });
+    this.status = this.slip.getByTestId('slip-status');
+    this.customer = this.slip.getByTestId('slip-customer');
+    this.paidTogether = this.slip.getByTestId('slip-paid-together');
+    this.markPaidButton = page.getByRole('button', { name: 'Mark paid' });
+    this.editButton = page.getByRole('button', { name: 'Edit order' });
+    this.changeCustomerButton = page.getByRole('button', { name: 'Change customer' });
+    this.backToUnpaidLink = page.getByRole('link', { name: '‹ Back to unpaid' });
+    this.paymentSheet = new PaymentSheet(page);
+    this.customerSheet = page.getByRole('dialog', { name: 'Change customer' });
+    this.customerField = this.customerSheet.getByLabel('Customer', { exact: true });
   }
 
   async startNewOrder(): Promise<void> {
@@ -46,6 +75,29 @@ export class SlipPage {
     await this.voidSheet.reason.fill(reason);
     await this.voidSheet.confirm();
     await this.slip.filter({ hasText: 'VOIDED' }).waitFor();
+  }
+
+  /** Mark paid → (cash) → Done (F4-04). */
+  async markPaid(cash?: string): Promise<void> {
+    await this.markPaidButton.click();
+    if (cash !== undefined) await this.paymentSheet.choose(cash);
+    await this.paymentSheet.done();
+  }
+
+  async edit(): Promise<void> {
+    await this.editButton.click();
+  }
+
+  /** Change customer → type → Save (F4-10). */
+  async changeCustomer(name: string): Promise<void> {
+    await this.changeCustomerButton.click();
+    await this.customerField.fill(name);
+    await this.customerSheet.getByRole('button', { name: 'Save' }).click();
+    await this.customerSheet.waitFor({ state: 'hidden' });
+  }
+
+  async backToUnpaid(): Promise<void> {
+    await this.backToUnpaidLink.click();
   }
 
   async backToHistory(): Promise<void> {

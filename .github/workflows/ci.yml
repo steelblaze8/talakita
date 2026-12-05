@@ -1,4 +1,4 @@
-# TalaKita pipeline: lint → unit → e2e → build → deploy (GitHub Pages)
+# TalaKita pipeline: lint (+ spec traceability) → unit → e2e → build → deploy (GitHub Pages)
 # Pull requests run lint, unit, the @smoke E2E set and build. Deploy runs only on pushes to
 # main, and only after every other job has passed.
 name: CI
@@ -29,6 +29,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
+      # specs/v4 (SPEC_v4 §0.4): every MUST has a test whose title starts with its ID,
+      # and the committed traceability table matches the code.
+      - run: npm run trace -- --write
+      - run: git diff --exit-code specs/v4/traceability.md
 
   unit:
     runs-on: ubuntu-latest

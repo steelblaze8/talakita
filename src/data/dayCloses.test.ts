@@ -53,6 +53,19 @@ describe('day closes repository', () => {
     const file = await exportCsv(db, 'day-closes', { fromKey: '2026-04-01', toKey: '2026-04-30' });
     expect(file.filename).toBe('talakita-day-closes-2026-04-01_to_2026-04-30.csv');
     expect(file.rows).toBe(1);
-    expect(file.content).toContain('date,staff,device,starting_cash');
+    expect(file.content).toContain('date,business,staff,device,starting_cash');
+  });
+});
+
+describe('a close per business (specs/v4 F5-04)', () => {
+  it('[F5-04] closing Grumpy’s counts what Grumpy’s collected today on this phone, not the stall or unpaid orders', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const tea = { productName: 'Tea', unitPriceCentavos: 10_000, qty: 1, discountType: 'none' as const };
+    await recordSale(db, { lines: [tea], businessId: 'grumpys' }, deps);
+    await recordSale(db, { lines: [tea], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, deps);
+    await recordSale(db, { lines: [{ ...tea, unitPriceCentavos: 13_000 }], businessId: 'stall' }, deps);
+    const close = await saveDayClose(db, { businessId: 'grumpys', businessDate: '2026-04-10', startingCashCentavos: 50_000, countedCashCentavos: 60_000 }, deps);
+    expect(close).toMatchObject({ businessId: 'grumpys', expectedSalesCentavos: 10_000, expectedCashCentavos: 60_000, varianceCentavos: 0 });
   });
 });

@@ -5,6 +5,7 @@ import {
   listItemsForOrders,
   listOrders,
   listOrdersWithItems,
+  recentCustomers,
   recordSale,
   setOrderPrintStatus,
   voidOrderById,
@@ -32,6 +33,37 @@ describe('recordSale', () => {
     });
     expect(await getOrderWithItems(db, order.id)).toEqual({ order, items });
     expect(items.map((i) => i.productName)).toEqual(['Pancit', 'Iced tea']);
+  });
+
+  it('keeps Senior/PWD details out of the order row, in the local table; voiding keeps them', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const lola = [{ type: 'senior' as const, name: 'Lola', idNumber: 'SC-1' }];
+    const { order } = await recordSale(db, { lines: [pancitSenior], beneficiaries: lola }, deps);
+    expect(order.beneficiaries).toEqual(lola);
+    expect(await db.orders.get(order.id)).not.toHaveProperty('beneficiaries');
+    expect(await db.beneficiaries.get(order.id)).toEqual({ orderId: order.id, beneficiaries: lola });
+
+    const plain = await recordSale(db, { lines: [teaTwo] }, deps);
+    expect(await db.beneficiaries.get(plain.order.id)).toBeUndefined();
+
+    const voided = await voidOrderById(db, order.id, 'wrong item', deps);
+    expect(voided.beneficiaries).toEqual(lola);
+    expect(await db.orders.get(order.id)).not.toHaveProperty('beneficiaries');
+    expect((await getOrderWithItems(db, order.id))?.order).toEqual(voided);
+  });
+
+  it('a void changes only the void fields of the stored row (update, not a whole-row put)', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const { order } = await recordSale(db, { lines: [teaTwo] }, deps);
+    const seen: object[] = [];
+    db.orders.hook('updating', (mods) => {
+      seen.push(mods);
+    });
+    await voidOrderById(db, order.id, 'test', deps);
+    expect(seen).toHaveLength(1);
+    expect(Object.keys(seen[0]!).sort()).toEqual(['updatedAt', 'voidReason', 'voided', 'voidedAt']);
   });
 
   it('items come back in the order they were rung up, whatever their ids', async () => {
@@ -141,5 +173,35 @@ describe('listing', () => {
 
   it('unknown order id gives undefined', async () => {
     expect(await getOrderWithItems(freshDb(), 'nope')).toBeUndefined();
+  });
+});
+
+describe('pay later and customers (specs/v4 F3)', () => {
+  it('[F3-06] a pay-later sale is stored unpaid for its customer; [F3-03] suggestions come from recent orders', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const { order } = await recordSale(db, { lines: [teaTwo], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, deps);
+    expect(await db.orders.get(order.id)).toMatchObject({ paymentStatus: 'unpaid', customerLabel: 'Ate Joy', businessId: 'grumpys' });
+    await recordSale(db, { lines: [teaTwo], customerLabel: 'Table 2' }, deps);
+    expect(await recentCustomers(db, new Date('2026-04-10T05:00:00.000Z'), 'a')).toEqual(['Table 2', 'Ate Joy']);
+    await expect(recordSale(db, { lines: [teaTwo], payLater: true }, deps)).rejects.toThrow('Who will pay later?');
+  });
+});
+
+describe('orders for Sold / Collected / Unpaid (specs/v4 F5)', () => {
+  it('[F5-01] created in the period, paid in it, or still unpaid; nothing else', async () => {
+    const { listFlowOrders } = await import('./orders.ts');
+    const { markOrderPaid } = await import('./payments.ts');
+    const deps = testDeps('2026-04-09T02:00:00.000Z'); // Apr 9, 10 AM Manila
+    const db = await onboardedDb(deps);
+    const old = await recordSale(db, { lines: [teaTwo] }, deps); // paid Apr 9: not in Apr 10
+    const owedOld = await recordSale(db, { lines: [teaTwo], payLater: true, customerLabel: 'Ate Joy' }, deps);
+    const paidLater = await recordSale(db, { lines: [teaTwo], payLater: true, customerLabel: 'Kuya Ben' }, deps);
+    deps.advance(86_400_000); // Apr 10
+    await markOrderPaid(db, paidLater.order.id, undefined, deps);
+    const today = await recordSale(db, { lines: [teaTwo] }, deps);
+    const ids = (await listFlowOrders(db, { fromKey: '2026-04-10', toKey: '2026-04-10' })).map((o) => o.id).sort();
+    expect(ids).toEqual([owedOld.order.id, paidLater.order.id, today.order.id].sort());
+    expect(ids).not.toContain(old.order.id);
   });
 });

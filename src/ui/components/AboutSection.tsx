@@ -41,7 +41,9 @@ export function AboutSection() {
         <h3 className="section-title">Your data</h3>
         <p className="small">
           Your sales are stored on this phone only. Senior/PWD names and ID numbers stay on this phone. Backups are
-          files you control: you choose where they go and who gets them.
+          files you control: you choose where they go and who gets them. Customer names you type for pay-later
+          orders (like “Ate Joy”) are stored with the order, and with cloud sync on they are shared with your
+          store’s phones.
         </p>
       </div>
       <div className="stack" role="note" aria-label="What TalaKita is">

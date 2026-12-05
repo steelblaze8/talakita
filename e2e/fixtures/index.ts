@@ -1,10 +1,12 @@
 /**
  * The one `test` / `expect` every spec imports (HANDOFF_v3 §1.3).
  *
- * Page objects:   app (every screen), orderPage, checkoutPage, slipPage, productsPage
+ * Page objects:   app (every screen), orderPage, reviewPage, slipPage, unpaidPage, productsPage
  * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
  *                 withOrders(n), seedApp({...}), manilaClock(date),
- *                 phoneA / phoneB (two separate phones; seed them with seedPhone)
+ *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
+ *                 fakeSync(phone?) (Cloud sync screens without a server; every phone
+ *                 of a test shares one fakeCloud, so two phones can sync)
  * Options:        test.use({ appSettings: aSettings({...}) }); other menus: seedApp({ menu: [...] })
  *                 (not a menu option: Playwright reads an array passed to test.use as [value, options])
  *
@@ -16,15 +18,20 @@ import { SLIP_FOOTER } from '../../src/copy.ts';
 import type { DayClose, Product, Settings } from '../../src/domain/index.ts';
 import { aMenu, aSettings, anOrder, MENU, ordersSeed, type OrderSpec, type ProductSpec } from '../data/builders.ts';
 import { App } from '../pages/App.ts';
-import type { CheckoutPage } from '../pages/CheckoutPage.ts';
+import type { ReviewPage } from '../pages/ReviewPage.ts';
 import type { OrderPage } from '../pages/OrderPage.ts';
 import type { ProductsPage } from '../pages/ProductsPage.ts';
 import type { SlipPage } from '../pages/SlipPage.ts';
+import type { UnpaidPage } from '../pages/UnpaidPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
 import { seedDatabase } from '../utils/idb.ts';
+import { businessesFor } from '../data/businesses.ts';
+import { FakeCloud } from '../../src/sync/fake.ts';
+import { FAKE_CLOUD_BINDING, FAKE_SYNC_FLAG } from '../../src/sync/flags.ts';
 
-export const TAGS = ['@smoke', '@regression'] as const;
+/** @sync-live: the real Dexie Cloud service (playwright.live.config.ts), never in CI. */
+export const TAGS = ['@smoke', '@regression', '@sync-live'] as const;
 
 /** Looks up a seeded product by name (throws if it isn't on the menu). */
 export type ProductByName = (name: string) => Product;
@@ -40,6 +47,8 @@ export interface SeedSpec {
   orders?: (product: ProductByName) => OrderSpec[];
   dayCloses?: DayClose[];
   meta?: Record<string, string>;
+  /** The business the app opens on (specs/v4 F1-04); default: the first with a menu (the Food Stall for test menus). */
+  business?: string;
 }
 
 /** Writes `spec` into a phone's database and opens the order screen. */
@@ -59,6 +68,8 @@ export async function seedPhone(app: App, spec: SeedSpec, defaults: { settings: 
   await seedDatabase(app.page, {
     settings,
     products,
+    businesses: businessesFor(products),
+    ...(spec.business ? { lastBusinessId: spec.business } : {}),
     ...ordersSeed(built),
     ...(spec.dayCloses ? { dayCloses: spec.dayCloses } : {}),
     ...(spec.meta ? { meta: spec.meta } : {}),
@@ -74,8 +85,9 @@ interface Options {
 interface Fixtures {
   app: App;
   orderPage: OrderPage;
-  checkoutPage: CheckoutPage;
+  reviewPage: ReviewPage;
   slipPage: SlipPage;
+  unpaidPage: UnpaidPage;
   productsPage: ProductsPage;
   /** Setup finished, no products, on the order screen. */
   onboardedApp: OrderPage;
@@ -92,12 +104,17 @@ interface Fixtures {
   phoneB: App;
   /** seedPhone with this test's defaults, for phoneA/phoneB. */
   seedOn: (phone: App, spec?: SeedSpec) => Promise<OrderPage>;
+  /** Cloud sync screens backed by the in-memory FakeAdapter (code '123456'). Call before anything loads the app. */
+  /** The test's pretend cloud, shared by every phone that called fakeSync. */
+  fakeCloud: FakeCloud;
+  /** Cloud sync backed by fakeCloud (code '123456') on `phone` (default: this test's page). Call before anything loads the app. */
+  fakeSync: (phone?: App) => Promise<void>;
   _requireTag: void;
 }
 
-async function newPhone(browser: Browser, projectName: string, browserName: string) {
+async function newPhone(browser: Browser, projectName: string, browserName: string, baseURL = BASE_URL) {
   const device = isPhoneName(projectName) ? PHONES[projectName] : {};
-  const context = await browser.newContext({ ...device, baseURL: BASE_URL, serviceWorkers: 'allow' });
+  const context = await browser.newContext({ ...device, baseURL, serviceWorkers: 'allow' });
   const page = await context.newPage();
   await prepareFileSharing(page, browserName);
   return { context, app: new App(page, browserName) };
@@ -120,8 +137,9 @@ export const test = base.extend<Options & Fixtures>({
     await use(new App(page, browserName));
   },
   orderPage: async ({ app }, use) => use(app.order),
-  checkoutPage: async ({ app }, use) => use(app.checkout),
+  reviewPage: async ({ app }, use) => use(app.review),
   slipPage: async ({ app }, use) => use(app.slip),
+  unpaidPage: async ({ app }, use) => use(app.unpaid),
   productsPage: async ({ app }, use) => use(app.products),
 
   seedApp: async ({ app, appSettings }, use) => {
@@ -137,17 +155,34 @@ export const test = base.extend<Options & Fixtures>({
     });
   },
 
+  fakeCloud: async ({}, use) => {
+    await use(new FakeCloud());
+  },
+  fakeSync: async ({ page, fakeCloud }, use) => {
+    await use(async (phone) => {
+      const target = phone?.page ?? page;
+      await target.addInitScript((flag) => {
+        (globalThis as Record<string, unknown>)[flag] = true;
+      }, FAKE_SYNC_FLAG);
+      await target.exposeFunction(FAKE_CLOUD_BINDING, (method: string, args: unknown[]) => {
+        const fn = (fakeCloud as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
+        if (typeof fn !== 'function') throw new Error(`unknown fake cloud call ${method}`);
+        return fn.apply(fakeCloud, args);
+      });
+    });
+  },
+
   manilaClock: async ({ page }, use) => {
     await use((at) => page.clock.setFixedTime(at));
   },
 
   phoneA: async ({ browser, browserName }, use, testInfo) => {
-    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    const phone = await newPhone(browser, testInfo.project.name, browserName, testInfo.project.use.baseURL);
     await use(phone.app);
     await phone.context.close();
   },
   phoneB: async ({ browser, browserName }, use, testInfo) => {
-    const phone = await newPhone(browser, testInfo.project.name, browserName);
+    const phone = await newPhone(browser, testInfo.project.name, browserName, testInfo.project.use.baseURL);
     await use(phone.app);
     await phone.context.close();
   },

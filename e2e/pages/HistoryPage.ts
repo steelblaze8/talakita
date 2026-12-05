@@ -30,6 +30,16 @@ export class HistoryPage {
     return this.latestDay.getByRole('link', { name });
   }
 
+  /** An order's link on any day shown, by its amount. */
+  orderLinkOnAnyDay(name: RegExp): Locator {
+    return this.page.getByRole('main').getByRole('link', { name });
+  }
+
+  /** The business label on an order row (specs/v4 F1-06). */
+  businessOf(order: Locator): Locator {
+    return order.getByTestId('business-tag');
+  }
+
   /** The amount shown on an order row (struck through when voided). */
   amountOf(order: Locator): Locator {
     return order.getByTestId('order-amount');
@@ -47,6 +57,10 @@ export class HistoryPage {
   /** Opens the slip of the order at `index` in the newest day (0 = newest). */
   async openOrderAt(index: number): Promise<void> {
     await this.latestOrders.nth(index).getByRole('link').click();
+  }
+
+  async openOrderOnAnyDay(name: RegExp): Promise<void> {
+    await this.orderLinkOnAnyDay(name).first().click();
   }
 
   async openOrder(name: RegExp): Promise<void> {

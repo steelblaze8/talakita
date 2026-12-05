@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test';
 import { BottomNav } from '../components/BottomNav.ts';
+import { SyncChip } from '../components/SyncChip.ts';
 import { Toast } from '../components/Toast.ts';
 import { AppShellPage } from './AppShellPage.ts';
-import { CheckoutPage } from './CheckoutPage.ts';
+import { ReviewPage } from './ReviewPage.ts';
 import { DayClosePage } from './DayClosePage.ts';
 import { HistoryPage } from './HistoryPage.ts';
-import { OnboardingPage } from './OnboardingPage.ts';
 import { OrderPage } from './OrderPage.ts';
 import { ProductEditorPage } from './ProductEditorPage.ts';
 import { ProductsPage } from './ProductsPage.ts';
 import { ReportsPage } from './ReportsPage.ts';
 import { SettingsPage } from './SettingsPage.ts';
 import { SlipPage } from './SlipPage.ts';
+import { UnpaidPage } from './UnpaidPage.ts';
 
 /** A product to tap: its name, or name + the category tab it's on. */
 export type SaleItem = string | { name: string; category: string };
@@ -23,15 +24,16 @@ export class App {
   readonly shell: AppShellPage;
   readonly nav: BottomNav;
   readonly toast: Toast;
-  readonly onboarding: OnboardingPage;
   readonly order: OrderPage;
-  readonly checkout: CheckoutPage;
+  readonly review: ReviewPage;
   readonly slip: SlipPage;
+  readonly unpaid: UnpaidPage;
   readonly history: HistoryPage;
   readonly reports: ReportsPage;
   readonly dayClose: DayClosePage;
   readonly products: ProductsPage;
   readonly settings: SettingsPage;
+  readonly syncChip: SyncChip;
 
   constructor(page: Page, browserName: string) {
     this.page = page;
@@ -39,15 +41,16 @@ export class App {
     this.shell = new AppShellPage(page);
     this.nav = new BottomNav(page);
     this.toast = new Toast(page);
-    this.onboarding = new OnboardingPage(page);
     this.order = new OrderPage(page);
-    this.checkout = new CheckoutPage(page);
+    this.review = new ReviewPage(page);
     this.slip = new SlipPage(page);
+    this.unpaid = new UnpaidPage(page);
     this.history = new HistoryPage(page);
     this.reports = new ReportsPage(page);
     this.dayClose = new DayClosePage(page);
     this.products = new ProductsPage(page);
     this.settings = new SettingsPage(page);
+    this.syncChip = new SyncChip(page);
   }
 
   /** The editor of one product (open it with products.edit(name)). */
@@ -55,17 +58,25 @@ export class App {
     return new ProductEditorPage(this.page, productName);
   }
 
-  /** Order tab → tap each item → Checkout → Save; then New order unless `stayOnSlip`. */
+  /** Turns this phone's connection off or on (airplane mode). */
+  async setOnline(online: boolean): Promise<void> {
+    await this.page.context().setOffline(!online);
+  }
+
+  /** Order tab → tap each item → Review → Paid → Done; with `stayOnSlip`, then View slip. */
   async recordSale(items: SaleItem[], { stayOnSlip = false } = {}): Promise<void> {
     await this.order.open();
     for (const item of items) {
       if (typeof item !== 'string') await this.order.chooseCategory(item.category);
       await this.order.tapProduct(typeof item === 'string' ? item : item.name);
     }
-    await this.order.cart.checkout();
-    await this.checkout.save();
-    await this.slip.slip.waitFor();
-    if (!stayOnSlip) await this.slip.startNewOrder();
+    await this.order.cart.review();
+    await this.review.save();
+    await this.order.savedNote.waitFor();
+    if (stayOnSlip) {
+      await this.order.viewSlip();
+      await this.slip.slip.waitFor();
+    }
   }
 
   /** History → open the order at `index` of the newest day → void it with `reason`. */

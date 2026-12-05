@@ -7,7 +7,14 @@ export class ReportsPage {
   readonly nav: BottomNav;
   /** The Today / chosen day / quarter summary card. */
   readonly summary: Locator;
+  /** Sold: net of orders created in the period, paid or not (specs/v4 F5). */
   readonly netSales: Locator;
+  /** Collected: paid in the period (F5-01). */
+  readonly collected: Locator;
+  /** Unpaid now, any date (F5-01). */
+  readonly unpaidNow: Locator;
+  /** Sold / Collected / Unpaid per business plus All (F5-01). */
+  readonly byBusiness: Locator;
   /** "1 (₱10.03)". */
   readonly voided: Locator;
   readonly date: Locator;
@@ -22,12 +29,18 @@ export class ReportsPage {
   readonly closeDayLink: Locator;
   readonly dayCloseStatus: Locator;
   readonly combinedClose: Locator;
+  /** "All phones synced" / "Phone B last synced …" (cloud sync only). */
+  readonly syncCoverage: Locator;
 
   constructor(page: Page) {
+    this.syncCoverage = page.getByTestId('sync-coverage');
     this.page = page;
     this.nav = new BottomNav(page);
     this.summary = page.getByRole('region', { name: /Today|Q\d \d{4}/ }).first();
     this.netSales = page.getByTestId('net-sales');
+    this.collected = page.getByTestId('collected');
+    this.unpaidNow = page.getByTestId('unpaid-now');
+    this.byBusiness = page.getByRole('table', { name: 'By business' });
     this.voided = page.getByTestId('voided');
     this.date = page.getByLabel('Date');
     this.seniorPwdLog = page.getByRole('region', { name: 'Senior/PWD log' });
@@ -41,6 +54,20 @@ export class ReportsPage {
     this.closeDayLink = page.getByRole('link', { name: 'Close day' });
     this.dayCloseStatus = page.getByRole('region', { name: 'Day close' });
     this.combinedClose = page.getByTestId('combined-close');
+  }
+
+  /** All | Grumpy's | Food Stall (F5-02). */
+  businessFilter(label: string): Locator {
+    return this.page.getByRole('group', { name: 'Business filter' }).getByRole('button', { name: label, exact: true });
+  }
+
+  async filterBy(label: string): Promise<void> {
+    await this.businessFilter(label).click();
+  }
+
+  /** A row of the By business table: "Grumpy's", "Food Stall" or "All". */
+  businessRow(label: string): Locator {
+    return this.byBusiness.getByRole('row', { name: new RegExp(`^${label} `) });
   }
 
   /** Row n of the Senior/PWD log (0 = header). */

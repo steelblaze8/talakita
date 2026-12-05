@@ -1,6 +1,6 @@
 /** Settings → Your data: backup, restore/merge, CSV export (HANDOFF §6.8, §7). */
 import { useId, useState } from 'react';
-import { exportCsv, getDb, importFile, useLastBackupAt } from '../../data/index.ts';
+import { exportCsv, getDb, importFile, useBusinesses, useLastBackupAt, useProducts } from '../../data/index.ts';
 import {
   manilaDateKey,
   quarterDayRange,
@@ -72,6 +72,11 @@ const CUSTOM = 'custom';
 
 function CsvExport() {
   const id = useId();
+  const businesses = useBusinesses();
+  const products = useProducts(true);
+  const [businessId, setBusinessId] = useState('');
+  // Businesses with a menu (specs/v4 F5-07): no choice to make on a one-business phone.
+  const active = (businesses ?? []).filter((b) => (products ?? []).some((p) => p.perBusiness?.[b.id]?.available));
   const today = manilaDateKey(new Date());
   const quarters = recentQuarters(new Date(), 8);
   const [choice, setChoice] = useState('0');
@@ -85,7 +90,7 @@ function CsvExport() {
 
   async function run(kind: CsvKind) {
     try {
-      const file = await exportCsv(getDb(), kind, range, label);
+      const file = await exportCsv(getDb(), kind, range, label, businessId || undefined);
       const outcome = await shareOrDownload(file.filename, file.content, 'text/csv');
       setStatus({ ok: outcome !== 'cancelled', text: `${file.filename} (${file.rows} rows): ${shareOutcomeText[outcome]}` });
     } catch (e) {
@@ -102,6 +107,15 @@ function CsvExport() {
           <option value={CUSTOM}>Custom dates…</option>
         </select>
       </div>
+      {active.length > 1 && (
+        <div className="field">
+          <label htmlFor={`${id}-business`}>Business</label>
+          <select id={`${id}-business`} value={businessId} onChange={(e) => setBusinessId(e.target.value)}>
+            <option value="">All businesses</option>
+            {active.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+          </select>
+        </div>
+      )}
       {choice === CUSTOM && (
         <div className="row">
           <div className="field grow">
@@ -119,6 +133,7 @@ function CsvExport() {
         <button type="button" className="secondary grow" onClick={() => void run('orders')}>Orders CSV</button>
       </div>
       <button type="button" className="secondary" onClick={() => void run('day-closes')}>Day closes CSV</button>
+      <button type="button" className="secondary" onClick={() => void run('unpaid')}>Unpaid CSV (who owes now)</button>
       <button type="button" className="secondary" onClick={() => void run('senior-pwd-log')}>Senior/PWD log CSV</button>
       <p className="muted small">The Senior/PWD log has names and ID numbers. Only share it with your bookkeeper.</p>
       <StatusLine status={status} />

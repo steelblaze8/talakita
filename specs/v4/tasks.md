@@ -1,0 +1,38 @@
+# v4 — Tasks (in order)
+
+For each task:
+1. Write or extend the tests for its requirement IDs (unit for domain, E2E for UI) and see them fail.
+2. Implement until they pass.
+3. Tick the task here and run `npm run trace -- --write` to refresh `traceability.md`.
+
+| # | Done | Task | Covers |
+|---|---|---|---|
+| T0 | ☑ | Create the spec files and the `npm run trace` script. **Gate 1: owner review.** | — |
+| T1 | ☑ | Schema v4 (v5 on E9, Q7) + migrations + backup import of older versions + seed loader from `seed-menu-v4.json` (idempotent) | F6-01..04, F2-03, F2-04, F7-05 |
+| T2 | ☑ | Domain: catalog, pricing, display name, menu per business | F2-01, 02, 05, 07, 11 |
+| T3 | ☑ | Business switcher, last-used business, cart guard, colours | F1-01..06 |
+| T4 | ☑ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
+| T5 | ☑ | Product editor with per-business availability/price | F2-08, 09, F1-07 |
+| T6 | ☑ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
+| T7 | ☑ | Review screen, Paid sheet, Pay later + customer prompt, confirmation, slip status | F3-01..09 |
+| T8 | ☑ | Unpaid tab: list, filters, mark paid, pay all, edit mode, void, change customer | F4-01..10, (F4-11) |
+| T9 | ☑ | **Gate 2: owner real-phone check** of T7–T8 | — |
+| T10 | ☑ | Domain + UI: Sold/Collected/Unpaid reports, combined tax, per-business close | F5-01..06 |
+| T11 | ☑ | CSV changes + Unpaid CSV | F5-07..09 |
+| T12 | ☑ | Sync: new tables/fields through the adapter, FakeAdapter two-context tests | F6-05..07 |
+| T13 | ☑ | Simplification: remove templates/onboarding, hide multi-device UI, first-launch tips | F7-01..06 |
+| T14 | ◐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS. **Done except the merge and deploy, which wait for the owner (D70).** | all |
+
+## Notes (Claude Code)
+- **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
+- **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
+- **Sequencing so every task ends green** (v4.1):
+  - **T1** adds the per-business prices, and keeps the old single `priceCentavos` as a temporary mirror (the price at the product's first available business), so today's editor, cart and order screen keep working. **T5** removes the mirror once the editor is per-business.
+  - **Seeding:** T1 runs the seed in the upgrade of existing phones and ships `seedMenus()`, tested at data level for F2-03 and F2-04. On a fresh install, **T3** seeds the two businesses and **T13** seeds the products at first launch, together with removing onboarding; running it earlier would clash with onboarding's starter-menu step. The first-launch E2E test for F2-03 lands in T13.
+  - **v4.2 (owner request before Gate 2):** first-launch product seeding moves forward from T13. A fresh phone gets both menus **when setup finishes, and right after "Restore from a backup"**, with no download or import. It doesn't seed when the database is created: a restored older backup's stall products have other ids, and the seed loader only avoids duplicates by `templateKey`. Setup's starter-menu/products step is removed now, since the menus are already there. The rest of F7-01 (no setup screens at all) and F7-02 stay in T13. The F2-03 first-launch E2E test lands with this change.
+
+---
+*Changelog:*
+- v4.0 (2026-12-04): from SPEC_v4 §4. T0 ticked when the specs and trace script landed; T14 also adds trace to CI.
+- v4.1 (2026-12-04): sequencing note (temporary price mirror until T5; first-launch seeding in T3/T13).
+- v4.2 (2026-12-05): first-launch product seeding moved forward (owner request); Gate 2 on the normal build.

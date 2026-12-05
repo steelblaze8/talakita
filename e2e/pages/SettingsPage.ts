@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
+import { MenuCsvImport } from '../components/MenuCsvImport.ts';
 import { BottomNav } from '../components/BottomNav.ts';
+import { CloudSync } from '../components/CloudSync.ts';
 import { captureFile, type CapturedFile } from '../utils/files.ts';
 
 export interface SettingsChange {
@@ -44,6 +46,9 @@ export class AboutSection {
 }
 
 /** Settings tab: business + tax, backup, restore/merge, CSV exports, app version, install. */
+/** The CSV buttons on Settings → Export (specs/v4 F5-09 adds the Unpaid CSV). */
+export type ExportButton = 'Sales CSV' | 'Orders CSV' | 'Senior/PWD log CSV' | 'Day closes CSV' | 'Unpaid CSV (who owes now)';
+
 export class SettingsPage {
   readonly page: Page;
   readonly nav: BottomNav;
@@ -57,12 +62,16 @@ export class SettingsPage {
   readonly backupStatus: Locator;
   readonly lastBackup: Locator;
   readonly restore: Locator;
+  /** Settings → Advanced → Import from CSV (specs/v4 F7-03). */
+  readonly csvImport: MenuCsvImport;
   readonly restoreInput: Locator;
   /** The latest restore/merge outcome (status or alert). */
   readonly restoreMessage: Locator;
   readonly exportCsv: Locator;
   readonly exportStatus: Locator;
   readonly exportPeriod: Locator;
+  /** All / Grumpy's / Food Stall for the CSV files (specs/v4 F5-07). */
+  readonly exportBusiness: Locator;
   readonly exportFrom: Locator;
   readonly appVersion: Locator;
   readonly checkForUpdateButton: Locator;
@@ -70,6 +79,8 @@ export class SettingsPage {
   readonly install: Locator;
   readonly storageState: Locator;
   readonly about: AboutSection;
+  readonly cloudSync: CloudSync;
+  readonly businesses: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -84,11 +95,13 @@ export class SettingsPage {
     this.backupStatus = this.backup.getByRole('status');
     this.lastBackup = page.getByTestId('last-backup');
     this.restore = page.getByRole('region', { name: 'Restore or merge' });
+    this.csvImport = new MenuCsvImport(page);
     this.restoreInput = this.restore.getByTestId('file-input');
     this.restoreMessage = this.restore.getByRole('status').or(this.restore.getByRole('alert'));
     this.exportCsv = page.getByRole('region', { name: 'Export CSV' });
     this.exportStatus = this.exportCsv.getByRole('status');
     this.exportPeriod = this.exportCsv.getByLabel('Period');
+    this.exportBusiness = this.exportCsv.getByLabel('Business');
     this.exportFrom = this.exportCsv.getByLabel('From');
     this.appVersion = page.getByTestId('app-version');
     this.checkForUpdateButton = page.getByRole('button', { name: 'Check for update' });
@@ -96,6 +109,21 @@ export class SettingsPage {
     this.install = page.getByRole('region', { name: 'Install' });
     this.storageState = page.getByTestId('storage-state');
     this.about = new AboutSection(page);
+    this.cloudSync = new CloudSync(page);
+    this.businesses = page.getByRole('region', { name: 'Businesses' });
+  }
+
+  /** One business's form in Settings → Businesses (specs/v4 F1-07). */
+  businessForm(label: string): Locator {
+    return this.businesses.getByRole('form', { name: `Business: ${label}` });
+  }
+
+  /** Changes a business's label (and colour, as #rrggbb) and saves. */
+  async renameBusiness(label: string, next: { label?: string; color?: string }): Promise<void> {
+    const form = this.businessForm(label);
+    if (next.color) await form.getByLabel('Colour').fill(next.color);
+    if (next.label) await form.getByLabel('Label', { exact: true }).fill(next.label);
+    await form.getByRole('button', { name: `Save ${label}` }).click();
   }
 
   /** A tax radio, e.g. /8% option/ or /^Net/. */
@@ -103,7 +131,7 @@ export class SettingsPage {
     return this.page.getByRole('radio', { name });
   }
 
-  exportButton(name: 'Sales CSV' | 'Orders CSV' | 'Senior/PWD log CSV' | 'Day closes CSV'): Locator {
+  exportButton(name: ExportButton): Locator {
     return this.exportCsv.getByRole('button', { name });
   }
 
@@ -141,6 +169,10 @@ export class SettingsPage {
 
   async exportFile(name: Parameters<SettingsPage['exportButton']>[0], browserName: string): Promise<CapturedFile> {
     return captureFile(this.page, browserName, () => this.exportButton(name).click());
+  }
+
+  async chooseExportBusiness(label: string): Promise<void> {
+    await this.exportBusiness.selectOption({ label });
   }
 
   async chooseExportPeriod(value: 'custom' | string): Promise<void> {

@@ -4,19 +4,34 @@
  */
 import { assertCentavos } from './money.ts';
 import { cleanOptionGroups } from './options.ts';
-import type { Product } from './types.ts';
+import type { BusinessOffer, Product } from './types.ts';
 
 export class ProductError extends Error {
   override name = 'ProductError';
 }
 
 export const DEFAULT_CATEGORY = 'Other';
+
+/** The business a fresh install opens on, and where a product goes when none is given (F7-01). */
+export const DEFAULT_BUSINESS_ID = 'grumpys';
+/** Where pre-v4 data belongs: the stall was the only business before (F6-02, F6-03). */
+export const LEGACY_BUSINESS_ID = 'stall';
+
+
 export const MAX_PRODUCT_NAME = 60;
 export const MAX_CATEGORY_NAME = 30;
 
 export interface ProductInput {
   name: string;
-  priceCentavos: number;
+  /** Where it is sold and at what price, per business (F2-08). At least one must be available. */
+  offers?: Record<string, BusinessOffer>;
+  /**
+   * Shorthand for one business (templates, CSV import, custom items): sold at
+   * businessId (default DEFAULT_BUSINESS_ID) for priceCentavos. Ignored when offers is given.
+   */
+  priceCentavos?: number;
+  businessId?: string;
+  icon?: string;
   category?: string;
   /** Validated with cleanOptionGroups. Default [] (simple product). */
   optionGroups?: Product['optionGroups'];
@@ -46,6 +61,23 @@ function cleanPrice(priceCentavos: number): number {
   return priceCentavos;
 }
 
+/** Valid prices, and sold at one business at least (F2-08). */
+export function cleanOffers(offers: Readonly<Record<string, BusinessOffer>>): Record<string, BusinessOffer> {
+  const clean = Object.fromEntries(
+    Object.entries(offers).map(([b, o]) => [b, { available: o.available, priceCentavos: cleanPrice(o.priceCentavos) }]),
+  );
+  if (!Object.values(clean).some((o) => o.available)) throw new ProductError('Tick at least one business that sells it.');
+  return clean;
+}
+
+function offersOf(input: ProductInput): Record<string, BusinessOffer> {
+  if (input.offers) return cleanOffers(input.offers);
+  if (input.priceCentavos === undefined) throw new ProductError('Tick at least one business that sells it.');
+  return { [input.businessId ?? DEFAULT_BUSINESS_ID]: { available: true, priceCentavos: cleanPrice(input.priceCentavos) } };
+}
+
+const cleanIcon = (icon: string | undefined) => icon?.trim().slice(0, 8) ?? '';
+
 /** Next sortOrder: one after the current maximum (0 for an empty menu). */
 export function nextSortOrder(products: readonly Pick<Product, 'sortOrder'>[]): number {
   return products.reduce((max, p) => Math.max(max, p.sortOrder + 1), 0);
@@ -55,10 +87,12 @@ export function createProduct(
   input: ProductInput,
   ctx: { now: string; newId: () => string; sortOrder: number },
 ): Product {
+  const icon = cleanIcon(input.icon);
   return {
     id: ctx.newId(),
     name: cleanName(input.name),
-    priceCentavos: cleanPrice(input.priceCentavos),
+    perBusiness: offersOf(input),
+    ...(icon ? { icon } : {}),
     category: cleanCategory(input.category),
     sortOrder: ctx.sortOrder,
     active: input.active ?? true,
@@ -71,20 +105,25 @@ export function createProduct(
 }
 
 export type ProductPatch = Partial<
-  Pick<Product, 'name' | 'priceCentavos' | 'category' | 'active' | 'sortOrder' | 'optionGroups' | 'needsPriceReview'>
+  Pick<Product, 'name' | 'perBusiness' | 'icon' | 'category' | 'active' | 'sortOrder' | 'optionGroups' | 'needsPriceReview'>
 >;
 
 /**
  * Returns the edited product, or the same object when nothing changed.
- * Editing the price also confirms it (clears needsPriceReview, HANDOFF_v2 §3.3).
+ * Editing a price confirms it (clears needsPriceReview, HANDOFF_v2 §3.3).
  * Option groups are validated with cleanOptionGroups (throws OptionError).
+ * An empty icon removes it.
  */
 export function editProduct(product: Product, patch: ProductPatch, now: string): Product {
-  const priceEdited = patch.priceCentavos !== undefined && cleanPrice(patch.priceCentavos) !== product.priceCentavos;
+  const perBusiness = patch.perBusiness !== undefined ? cleanOffers(patch.perBusiness) : product.perBusiness;
+  const priceEdited = Object.entries(perBusiness).some(([b, o]) => product.perBusiness[b] && product.perBusiness[b].priceCentavos !== o.priceCentavos);
+  const icon = patch.icon !== undefined ? cleanIcon(patch.icon) : product.icon;
+  const { icon: _oldIcon, ...rest } = product;
   const next: Product = {
-    ...product,
+    ...rest,
+    ...(icon ? { icon } : {}),
+    perBusiness,
     ...(patch.name !== undefined ? { name: cleanName(patch.name) } : {}),
-    ...(patch.priceCentavos !== undefined ? { priceCentavos: cleanPrice(patch.priceCentavos) } : {}),
     ...(patch.category !== undefined ? { category: cleanCategory(patch.category) } : {}),
     ...(patch.active !== undefined ? { active: patch.active } : {}),
     ...(patch.sortOrder !== undefined ? { sortOrder: patch.sortOrder } : {}),
@@ -92,9 +131,11 @@ export function editProduct(product: Product, patch: ProductPatch, now: string):
     ...(patch.needsPriceReview !== undefined ? { needsPriceReview: patch.needsPriceReview } : {}),
     ...(priceEdited ? { needsPriceReview: false } : {}),
   };
-  const keys: (keyof Product)[] = ['name', 'priceCentavos', 'category', 'active', 'sortOrder', 'needsPriceReview'];
+  const keys: (keyof Product)[] = ['name', 'icon', 'category', 'active', 'sortOrder', 'needsPriceReview'];
   const changed =
-    keys.some((k) => next[k] !== product[k]) || JSON.stringify(next.optionGroups) !== JSON.stringify(product.optionGroups);
+    keys.some((k) => next[k] !== product[k]) ||
+    JSON.stringify(next.optionGroups) !== JSON.stringify(product.optionGroups) ||
+    JSON.stringify(next.perBusiness) !== JSON.stringify(product.perBusiness);
   return changed ? { ...next, updatedAt: now } : product;
 }
 

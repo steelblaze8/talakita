@@ -18,10 +18,15 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
+    "spike:build": "tsc -b && vite build --mode spike --outDir dist-spike",
+    "spike:serve": "vite preview --mode spike --outDir dist-spike --port 4174 --strictPort",
+    "trace": "node scripts/trace.ts",
+    "e2e:live": "playwright test --config playwright.live.config.ts",
     "e2e:install": "playwright install --with-deps chromium webkit"
   },
   "dependencies": {
     "dexie": "^4.4.7",
+    "dexie-cloud-addon": "^4.4.16",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

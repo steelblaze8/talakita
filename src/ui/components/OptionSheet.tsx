@@ -16,7 +16,7 @@ import {
   unitPriceFor,
   type OptionGroup,
   type OptionSelection,
-  type Product,
+  type PricedProduct,
 } from '../../domain/index.ts';
 import { useCart } from '../cart/store.ts';
 import { QtyStepper } from './QtyStepper.tsx';
@@ -37,7 +37,7 @@ function toggle(sel: OptionSelection, g: OptionGroup, optionId: string): OptionS
   return { ...sel, [g.id]: next };
 }
 
-export function OptionSheet({ product, onClose }: { product: Product; onClose: () => void }) {
+export function OptionSheet({ product, onClose }: { product: PricedProduct; onClose: () => void }) {
   const { dispatch } = useCart();
   const [sel, setSel] = useState<OptionSelection>(() => defaultSelection(product));
   const [qty, setQty] = useState(1);

@@ -1,9 +1,12 @@
 /**
  * End-of-day close (HANDOFF_v2 §4): count the cash and compare it with what
- * this phone recorded for one Manila business date.
+ * this phone collected for one Manila business date. Since v4 each business
+ * has its own cash box and close (specs/v4 F5-04), and the expected cash
+ * counts what was **collected** (paid) that day, not what was sold: a
+ * pay-later sale brings no cash until it's paid, maybe another day.
  *
- * Payment types aren't tracked yet, so every sale counts as cash (DECISIONS
- * D40). When payment types arrive, expectedSales must sum cash sales only.
+ * Payment types aren't tracked yet, so every payment counts as cash (DECISIONS
+ * D40). When payment types arrive, expectedSales must sum cash payments only.
  *
  * Closing never locks orders. A close is a snapshot; when this phone's sales
  * or voids for the date change afterwards it is "stale", and re-closing adds
@@ -11,6 +14,7 @@
  */
 import { centavosToDisplay, sumCentavos } from './money.ts';
 import { isInRange, manilaDateKey, manilaParts, type DayRange } from './time.ts';
+import { LEGACY_BUSINESS_ID } from './product.ts';
 import type { DayClose, Order } from './types.ts';
 
 export class DayCloseError extends Error {
@@ -31,15 +35,49 @@ export interface ExpectedSales {
   orderCount: number;
 }
 
-/** This device's non-voided net sales on a Manila business date. Other phones' orders never count. */
+type CloseOrder = Pick<Order, 'deviceId' | 'createdAt' | 'voided' | 'netCentavos'> &
+  Partial<Pick<Order, 'businessId' | 'paymentStatus' | 'paidAt' | 'voidedAt'>>;
+
+const businessOf = (o: Pick<CloseOrder, 'businessId'>) => o.businessId ?? LEGACY_BUSINESS_ID;
+
+/** When it was paid: paidAt (orders before v5 were paid when created); undefined while unpaid. */
+function paidTime(o: CloseOrder): string | undefined {
+  if (o.paymentStatus === 'unpaid') return undefined;
+  return o.paidAt ?? o.createdAt;
+}
+
+/**
+ * What this device collected for a business on a Manila business date: the
+ * non-voided orders it recorded that were paid that day (F5-04). Other phones'
+ * orders never count (D36). A pay-later order counts on the day it's paid.
+ */
 export function expectedSalesFor(
-  orders: readonly Pick<Order, 'deviceId' | 'createdAt' | 'voided' | 'netCentavos'>[],
+  orders: readonly CloseOrder[],
   deviceId: string,
   businessDate: string,
+  businessId: string = LEGACY_BUSINESS_ID,
 ): ExpectedSales {
-  const mine = orders.filter((o) => o.deviceId === deviceId && !o.voided && manilaDateKey(o.createdAt) === businessDate);
+  const mine = orders.filter((o) => {
+    const paid = paidTime(o);
+    return o.deviceId === deviceId && businessOf(o) === businessId && !o.voided && paid !== undefined && manilaDateKey(paid) === businessDate;
+  });
   return { salesCentavos: sumCentavos(mine.map((o) => o.netCentavos)), orderCount: mine.length };
 }
+
+export interface UnpaidOwed {
+  count: number;
+  totalCentavos: number;
+}
+
+/** Unpaid, non-voided orders of a business, any date (F5-05): shown on the close, never as a shortfall. */
+export function unpaidOwed(orders: readonly CloseOrder[], businessId: string): UnpaidOwed {
+  const open = orders.filter((o) => o.paymentStatus === 'unpaid' && !o.voided && businessOf(o) === businessId);
+  return { count: open.length, totalCentavos: sumCentavos(open.map((o) => o.netCentavos)) };
+}
+
+/** "2 unpaid orders · ₱238.00 still owed". */
+export const unpaidOwedText = (u: UnpaidOwed): string =>
+  `${u.count} unpaid ${u.count === 1 ? 'order' : 'orders'} · ${centavosToDisplay(u.totalCentavos)} still owed`;
 
 /**
  * Bills × value plus the coins amount. Bill counts are whole numbers ≥ 0;
@@ -68,6 +106,8 @@ export function varianceLabel(varianceCentavos: number): string {
 }
 
 export interface DayCloseInput {
+  /** Each business has its own cash box (F5-04). Default LEGACY_BUSINESS_ID. */
+  businessId?: string;
   deviceId: string;
   staffName: string;
   businessDate: string;
@@ -85,7 +125,7 @@ export interface DayCloseInput {
  */
 export function createDayClose(
   input: DayCloseInput,
-  orders: readonly Order[],
+  orders: readonly Omit<Order, 'beneficiaries'>[],
   ctx: { now: string; newId: () => string; today: string },
 ): DayClose {
   if (!DATE_KEY.test(input.businessDate) || Number.isNaN(Date.parse(input.businessDate))) {
@@ -104,10 +144,12 @@ export function createDayClose(
   const note = input.note?.trim();
   if (note && note.length > MAX_CLOSE_NOTE) throw new DayCloseError(`note is longer than ${MAX_CLOSE_NOTE} characters`);
 
-  const { salesCentavos } = expectedSalesFor(orders, input.deviceId, input.businessDate);
+  const businessId = input.businessId ?? LEGACY_BUSINESS_ID;
+  const { salesCentavos } = expectedSalesFor(orders, input.deviceId, input.businessDate, businessId);
   const expectedCashCentavos = input.startingCashCentavos + salesCentavos;
   return {
     id: ctx.newId(),
+    businessId,
     deviceId: input.deviceId,
     staffName: input.staffName,
     businessDate: input.businessDate,
@@ -132,34 +174,44 @@ export function supersededIds(closes: readonly Pick<DayClose, 'supersedesId'>[])
 const newestFirst = (a: DayClose, b: DayClose) =>
   b.businessDate.localeCompare(a.businessDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
-/** The close in force for a device and date: the newest one nothing supersedes. */
-export function currentClose(closes: readonly DayClose[], deviceId: string, businessDate: string): DayClose | undefined {
+/** The close in force for a device, business and date: the newest one nothing supersedes. */
+export function currentClose(
+  closes: readonly DayClose[],
+  deviceId: string,
+  businessDate: string,
+  businessId: string = LEGACY_BUSINESS_ID,
+): DayClose | undefined {
   const gone = supersededIds(closes);
   return closes
-    .filter((c) => c.deviceId === deviceId && c.businessDate === businessDate && !gone.has(c.id))
+    .filter((c) => c.deviceId === deviceId && c.businessDate === businessDate && c.businessId === businessId && !gone.has(c.id))
     .sort(newestFirst)[0];
 }
 
 /**
- * "Sales changed since this day was closed": this device's expected sales
- * differ from the snapshot, or an order for the date was created or voided
- * after the close (catches a void plus an equal new sale).
+ * "Sales changed since this day was closed": what this device collected for
+ * the business differs from the snapshot, or an order paid that day was paid
+ * or voided after the close (catches a void plus an equal new payment). A
+ * pay-later sale brings no cash, so it doesn't make a close stale.
  */
-export function closeIsStale(close: DayClose, orders: readonly Order[]): boolean {
-  const { salesCentavos } = expectedSalesFor(orders, close.deviceId, close.businessDate);
+export function closeIsStale(close: DayClose, orders: readonly CloseOrder[]): boolean {
+  const { salesCentavos } = expectedSalesFor(orders, close.deviceId, close.businessDate, close.businessId);
   if (salesCentavos !== close.expectedSalesCentavos) return true;
   const closedAt = Date.parse(close.createdAt);
-  return orders.some(
-    (o) =>
+  return orders.some((o) => {
+    const paid = paidTime(o);
+    return (
       o.deviceId === close.deviceId &&
-      manilaDateKey(o.createdAt) === close.businessDate &&
-      (Date.parse(o.createdAt) > closedAt || (o.voidedAt !== undefined && Date.parse(o.voidedAt) > closedAt)),
-  );
+      businessOf(o) === close.businessId &&
+      paid !== undefined &&
+      manilaDateKey(paid) === close.businessDate &&
+      (Date.parse(paid) > closedAt || (o.voidedAt !== undefined && Date.parse(o.voidedAt) > closedAt))
+    );
+  });
 }
 
-/** Starting cash to prefill: this device's most recent close, else ₱0. */
-export function lastStartingCash(closes: readonly DayClose[], deviceId: string): number {
-  return closes.filter((c) => c.deviceId === deviceId).sort(newestFirst)[0]?.startingCashCentavos ?? 0;
+/** Starting cash to prefill: this device's most recent close of the business, else ₱0. */
+export function lastStartingCash(closes: readonly DayClose[], deviceId: string, businessId: string = LEGACY_BUSINESS_ID): number {
+  return closes.filter((c) => c.deviceId === deviceId && c.businessId === businessId).sort(newestFirst)[0]?.startingCashCentavos ?? 0;
 }
 
 export interface CloseHistoryRow {
@@ -184,15 +236,19 @@ export interface DateCloseSummary {
   combined: { expectedCashCentavos: number; countedCashCentavos: number; varianceCentavos: number };
 }
 
-/** Daily summary: each phone's current close for the date plus a combined line (HANDOFF_v2 §4.2). */
-export function closesForDate(closes: readonly DayClose[], businessDate: string): DateCloseSummary {
-  const devices = [...new Set(closes.filter((c) => c.businessDate === businessDate).map((c) => c.deviceId))];
-  const current = devices
-    .flatMap((d) => {
-      const c = currentClose(closes, d, businessDate);
+/**
+ * Daily summary: each phone's current close for the date plus a combined line
+ * (HANDOFF_v2 §4.2), for one business, or every business when none is given.
+ */
+export function closesForDate(closes: readonly DayClose[], businessDate: string, businessId?: string): DateCloseSummary {
+  const onDate = closes.filter((c) => c.businessDate === businessDate && (businessId === undefined || c.businessId === businessId));
+  const keys = [...new Map(onDate.map((c) => [`${c.deviceId} ${c.businessId}`, c])).values()];
+  const current = keys
+    .flatMap((k) => {
+      const c = currentClose(closes, k.deviceId, businessDate, k.businessId);
       return c ? [c] : [];
     })
-    .sort((a, b) => a.staffName.localeCompare(b.staffName));
+    .sort((a, b) => a.staffName.localeCompare(b.staffName) || a.businessId.localeCompare(b.businessId));
   return {
     closes: current,
     combined: {
@@ -207,7 +263,7 @@ export function closesForDate(closes: readonly DayClose[], businessDate: string)
 export const closeStatusText = (c: Pick<DayClose, 'staffName' | 'varianceCentavos'>): string =>
   `Closed by ${c.staffName} · ${varianceLabel(c.varianceCentavos)}`;
 
-/** Reminder banner: after 8 PM Manila when this phone hasn't closed today. */
-export function closeReminderDue(now: string | Date, closes: readonly DayClose[], deviceId: string): boolean {
-  return manilaParts(now).hour >= CLOSE_REMINDER_HOUR && !currentClose(closes, deviceId, manilaDateKey(now));
+/** Reminder banner: after 8 PM Manila when this phone hasn't closed today's business. */
+export function closeReminderDue(now: string | Date, closes: readonly DayClose[], deviceId: string, businessId: string = LEGACY_BUSINESS_ID): boolean {
+  return manilaParts(now).hour >= CLOSE_REMINDER_HOUR && !currentClose(closes, deviceId, manilaDateKey(now), businessId);
 }

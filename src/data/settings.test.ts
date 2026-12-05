@@ -1,8 +1,9 @@
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { SettingsError } from '../domain/index.ts';
-import { makeItem, makeProduct } from '../domain/testing/fixtures.ts';
-import { DB_NAME, TalaKitaDB, getDb, openDatabase, openDb } from './db.ts';
+import { makeItem, makeOrder, makeProduct } from '../domain/testing/fixtures.ts';
+import { DB_NAME, DEVICE_KEY, LOCAL_ONLY_TABLES, SYNCED_TABLES, TalaKitaDB, getDb, openDatabase, openDb } from './db.ts';
+import { getOrderWithItems } from './orders.ts';
 import {
   META_KEYS,
   getMeta,
@@ -16,24 +17,101 @@ import {
 import { SETUP, freshDb, testDeps } from './testing/setup.ts';
 
 describe('schema', () => {
-  it('opens at v3 with the expected tables and indexes', async () => {
+  it('opens at v5 with the expected tables and indexes', async () => {
     const db = freshDb();
     await db.open();
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(5);
     const schema = Object.fromEntries(
       db.tables.map((t) => [t.name, [t.schema.primKey.keyPath ?? '(outbound)', ...t.schema.indexes.map((i) => i.name)]]),
     );
     expect(schema).toEqual({
-      products: ['id', 'sortOrder', 'category'],
-      orders: ['id', 'createdAt', 'deviceId', 'updatedAt'],
+      products: ['id', 'sortOrder', 'category', 'templateKey'],
+      orders: ['id', 'createdAt', 'deviceId', 'updatedAt', 'businessId', 'paymentStatus', 'paidAt'],
       orderItems: ['id', 'orderId', '[orderId+lineNo]'],
-      settings: ['(outbound)'],
       meta: ['key'],
-      dayCloses: ['id', 'businessDate', 'deviceId', 'updatedAt'],
+      dayCloses: ['id', 'businessDate', 'deviceId', 'updatedAt', 'businessId'],
+      storeSettings: ['id'],
+      deviceSettings: ['(outbound)'],
+      beneficiaries: ['orderId'],
+      phoneSyncs: ['deviceId'],
+      businesses: ['id'],
+      paymentGroups: ['id', 'businessId', 'paidAt'],
     });
   });
 
-  it('upgrades a v2 database to v3: simple products, displayName = productName, empty dayCloses', async () => {
+  it('every table is either synced or local-only, never both (HANDOFF_E9 §4)', async () => {
+    const db = freshDb();
+    await db.open();
+    const synced = new Set<string>(SYNCED_TABLES);
+    const local = new Set<string>(LOCAL_ONLY_TABLES);
+    expect([...synced].filter((t) => local.has(t))).toEqual([]);
+    expect(db.tables.map((t) => t.name).sort()).toEqual([...synced, ...local].sort());
+    expect(local).toContain('beneficiaries');
+    expect(local).toContain('deviceSettings');
+  });
+
+  it('upgrades a v3 database to v4: settings split, Senior/PWD details moved out of orders', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v3 = new Dexie(name);
+    v3.version(1).stores({
+      products: 'id, sortOrder, category',
+      orders: 'id, createdAt, deviceId, updatedAt',
+      orderItems: 'id, orderId',
+      settings: '',
+      meta: 'key',
+    });
+    v3.version(2).stores({ orderItems: 'id, orderId, [orderId+lineNo]' });
+    v3.version(3).stores({ dayCloses: 'id, businessDate, deviceId, updatedAt' });
+    const senior = makeOrder({ id: 'o-senior', beneficiaries: [{ type: 'senior', name: 'Lola', idNumber: 'SC-1' }] });
+    const plain = makeOrder({ id: 'o-plain' });
+    await v3.table('orders').bulkAdd([senior, plain]);
+    await v3.table('settings').put({ ...SETUP, deviceId: 'dev-old' }, 'settings');
+    await v3.table('meta').add({ key: 'deviceId', value: 'dev-old' });
+    v3.close();
+
+    const db = new TalaKitaDB(name);
+    await db.open();
+    expect(db.verno).toBe(5);
+    expect(db.tables.map((t) => t.name)).not.toContain('settings');
+    expect(await getSettings(db)).toEqual({ ...SETUP, deviceId: 'dev-old' });
+    expect(await db.storeSettings.toArray()).toEqual([
+      {
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        businessName: SETUP.businessName,
+        taxRegime: SETUP.taxRegime,
+        taxBase: SETUP.taxBase,
+        updatedAt: expect.any(String),
+      },
+    ]);
+    // The synced orders table no longer holds names or IDs…
+    for (const o of await db.orders.toArray()) expect(o).not.toHaveProperty('beneficiaries');
+    // …they are in the local table, and orders read through the repository carry them again.
+    expect(await db.beneficiaries.toArray()).toEqual([{ orderId: 'o-senior', beneficiaries: senior.beneficiaries }]);
+    expect((await getOrderWithItems(db, 'o-senior'))?.order).toEqual(senior);
+    expect((await getOrderWithItems(db, 'o-plain'))?.order).toEqual(plain);
+    await db.delete();
+  });
+
+  it('upgrades a v3 database that never finished setup (no settings row)', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v3 = new Dexie(name);
+    v3.version(3).stores({
+      products: 'id, sortOrder, category',
+      orders: 'id, createdAt, deviceId, updatedAt',
+      orderItems: 'id, orderId, [orderId+lineNo]',
+      settings: '',
+      meta: 'key',
+      dayCloses: 'id, businessDate, deviceId, updatedAt',
+    });
+    await v3.open();
+    v3.close();
+    const db = new TalaKitaDB(name);
+    expect(await getSettings(db)).toBeNull();
+    expect(await db.storeSettings.count()).toBe(0);
+    await db.delete();
+  });
+
+  it('upgrades a v2 database to v4: simple products, displayName = productName, empty dayCloses', async () => {
     const name = `test-upgrade-${crypto.randomUUID()}`;
     const v2 = new Dexie(name);
     v2.version(1).stores({
@@ -52,8 +130,9 @@ describe('schema', () => {
 
     const db = new TalaKitaDB(name);
     await db.open();
-    expect(db.verno).toBe(3);
-    expect(await db.products.get('p1')).toEqual({ ...oldProduct, optionGroups: [], needsPriceReview: false });
+    expect(db.verno).toBe(5);
+    const { priceCentavos: _p, ...withoutOldPrice } = oldProduct; // v5 drops the old single price
+    expect(await db.products.get('p1')).toEqual({ ...withoutOldPrice, optionGroups: [], needsPriceReview: false });
     expect(await db.orderItems.get('i1')).toEqual({ ...oldItem, selectedOptions: [], displayName: 'Iced tea' });
     expect(await db.dayCloses.count()).toBe(0);
     await db.delete();
@@ -84,7 +163,7 @@ describe('schema', () => {
       ['b', 'o1', 1, 'Pancit', []],
       ['c', 'o2', 0, 'Pancit', []],
     ]);
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(5);
     expect(await getOrCreateDeviceId(db)).toBe('dev-old');
     await db.delete();
   });
@@ -180,6 +259,28 @@ describe('settings', () => {
     const patch = { taxRegime: 'eight', deviceId: 'hacked' } as Parameters<typeof updateSettings>[1];
     const next = await updateSettings(db, patch);
     expect(next).toMatchObject({ taxRegime: 'eight', deviceId: saved.deviceId });
+  });
+
+  it('stores the store part and the phone part apart; a phone-only change leaves the store row alone', async () => {
+    const db = freshDb();
+    const deps = testDeps();
+    await saveSettings(db, SETUP, deps);
+    const [before] = await db.storeSettings.toArray();
+    expect(await db.deviceSettings.get(DEVICE_KEY)).toEqual({
+      deviceId: 'id-1',
+      staffName: SETUP.staffName,
+      menuOwner: SETUP.menuOwner,
+      onboardingDone: true,
+    });
+
+    await updateSettings(db, { staffName: 'Counter 2' }, deps);
+    expect(await db.storeSettings.toArray()).toEqual([before]); // not rewritten (same updatedAt)
+
+    await updateSettings(db, { taxBase: 'net' }, deps);
+    const [after] = await db.storeSettings.toArray();
+    expect(after).toMatchObject({ id: before!.id, taxBase: 'net' });
+    expect(after!.updatedAt > before!.updatedAt).toBe(true);
+    expect(await getSettings(db)).toMatchObject({ staffName: 'Counter 2', taxBase: 'net' });
   });
 
   it('cannot update before onboarding', async () => {

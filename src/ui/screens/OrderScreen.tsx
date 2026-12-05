@@ -2,53 +2,59 @@
  * Order screen (HANDOFF §6.2). Typical sale: tap item(s) → tap the total bar
  * → tap Save on checkout. Tap = +1, long-press = set quantity.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { addProduct, getDb, useDayCloses, useProducts } from '../../data/index.ts';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
+import { addProduct, dismissTip, getDb, useDayCloses, useProducts } from '../../data/index.ts';
 import {
   MAX_CATEGORY_NAME,
   MAX_PRODUCT_NAME,
   cartGross,
   cartUnits,
+  cartTotals,
   centavosToDisplay,
   closeReminderDue,
   hasOptions,
   lastAddedEntry,
-  listCategories,
+  menuCategories,
   parsePesos,
-  priceRange,
+  pricedMenu,
   quickAddSelection,
+  searchMenu,
+  tilePrice,
   stepperName,
   unmarkedQtyOf,
+  type Business,
   type CartEntry,
+  type PricedProduct,
   type Product,
   type RemovedLine,
   type Settings,
 } from '../../domain/index.ts';
-import { useCart } from '../cart/store.ts';
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
+import { useCart, type EditTarget, type SavedNote } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
 import { OptionSheet } from '../components/OptionSheet.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage, formatManilaDate } from '../format.ts';
-import { ROUTES, href, navigate } from '../router.ts';
+import { ROUTES, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
-  product: Product;
+  product: PricedProduct;
   inCart: number;
   onTap: () => void;
   onLongPress: () => void;
 }) {
   const press = usePress(onTap, onLongPress);
   const withOptions = hasOptions(product);
-  const { min, max } = priceRange(product);
-  const price = min !== max ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
+  const price = tilePrice(product); // "from ₱69.00" for a product with options (F2-06)
   return (
-    <button type="button" className="product-tile" {...press}
+    <button type="button" className="product-tile" data-testid="product-tile" {...press}
       aria-label={`${product.name}, ${price}${inCart ? `, ${inCart} in order` : ''}`}
       aria-description={withOptions
         ? 'Tap to choose options. Long-press to add one with the usual options.'
         : 'Tap to add one. Long-press to set quantity.'}>
+      {product.icon && <span className="product-tile-icon" aria-hidden="true">{product.icon}</span>}
       <span className="product-tile-name">{product.name}</span>
       <span className="product-tile-price">{price}</span>
       {product.needsPriceReview && <span className="price-dot" title="Check price in Products" aria-hidden="true" data-testid="price-dot" />}
@@ -57,7 +63,7 @@ function ProductButton({ product, inCart, onTap, onLongPress }: {
   );
 }
 
-function SetQtySheet({ product, initial, onClose }: { product: Product; initial: number; onClose: () => void }) {
+function SetQtySheet({ product, initial, onClose }: { product: PricedProduct; initial: number; onClose: () => void }) {
   const { dispatch } = useCart();
   const [qty, setQty] = useState(initial || 1);
   return (
@@ -77,7 +83,7 @@ function SetQtySheet({ product, initial, onClose }: { product: Product; initial:
   );
 }
 
-function CustomItemSheet({ categories, onClose }: { categories: string[]; onClose: () => void }) {
+function CustomItemSheet({ categories, businessId, onClose }: { categories: string[]; businessId: string | undefined; onClose: () => void }) {
   const id = useId();
   const { dispatch } = useCart();
   const [price, setPrice] = useState('');
@@ -94,8 +100,8 @@ function CustomItemSheet({ categories, onClose }: { categories: string[]; onClos
     if (save && !name.trim()) return setError('Enter a name to save it to products.');
     try {
       if (save) {
-        const product = await addProduct(getDb(), { name, priceCentavos, category });
-        dispatch({ type: 'add', product, qty });
+        const product = await addProduct(getDb(), { name, priceCentavos, category, ...(businessId ? { businessId } : {}) });
+        dispatch({ type: 'add', product: { ...product, priceCentavos }, qty });
       } else {
         dispatch({ type: 'addCustom', input: { name, priceCentavos, qty } });
       }
@@ -141,11 +147,11 @@ function CustomItemSheet({ categories, onClose }: { categories: string[]; onClos
   );
 }
 
-/** HANDOFF_v2 §4.2: after 8 PM Manila, until this phone closes today. "Later" hides it until the next visit. */
-function CloseReminder({ deviceId }: { deviceId: string }) {
+/** HANDOFF_v2 §4.2: after 8 PM Manila, until this phone closes today's business (specs/v4 F5-04). "Later" hides it until the next visit. */
+function CloseReminder({ deviceId, businessId }: { deviceId: string; businessId: string | undefined }) {
   const closes = useDayCloses();
   const [later, setLater] = useState(false);
-  if (!closes || later || !closeReminderDue(new Date(), closes, deviceId)) return null;
+  if (!closes || later || !closeReminderDue(new Date(), closes, deviceId, businessId)) return null;
   return (
     <div className="reminder" role="region" aria-label="Close day reminder">
       <p>Today isn’t closed yet. Count the cash before you go.</p>
@@ -199,49 +205,157 @@ function UndoToast({ removed }: { removed: RemovedLine }) {
   );
 }
 
+/**
+ * "Saved · Unpaid · Ate Joy · ₱238.00" after saving (specs/v4 F3-07), with the
+ * slip one tap away. Stays until the next order starts or it is closed.
+ */
+function SavedToast({ note }: { note: SavedNote }) {
+  const { dispatch } = useCart();
+  return (
+    <div className="undo-toast saved-toast" role="status">
+      <span>{note.message}</span>
+      <a className="undo-toast-button" href={href(slipRoute(note.orderId))} onClick={() => dispatch({ type: 'dismissSaved' })}>View slip</a>
+      <button type="button" className="undo-toast-close" aria-label="Close" onClick={() => dispatch({ type: 'dismissSaved' })}>✕</button>
+    </div>
+  );
+}
+
+/** Grumpy's | Food Stall at the top of the order screen (specs/v4 F1-02). */
+function BusinessSwitcher({ businesses, current, onPick, locked }: {
+  businesses: Business[];
+  current: Business;
+  onPick: (b: Business) => void;
+  /** Edit mode: an order never moves business (specs/v4 F4-06). */
+  locked: boolean;
+}) {
+  return (
+    <div className="business-switcher" role="group" aria-label="Business">
+      {businesses.map((b) => (
+        <button key={b.id} type="button" className="business-option" aria-pressed={b.id === current.id}
+          disabled={locked && b.id !== current.id}
+          style={{ '--business-color': b.color } as CSSProperties} onClick={() => onPick(b)}>
+          {b.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06): the live total of the edited order. */
+function EditBanner({ editing, netCentavos }: { editing: EditTarget; netCentavos: number }) {
+  const { dispatch } = useCart();
+  return (
+    <section className="edit-banner" aria-label="Edit mode">
+      <span>Editing {editing.customer}'s order · <strong>{centavosToDisplay(netCentavos)}</strong></span>
+      <button type="button" className="secondary" onClick={() => {
+        dispatch({ type: 'clear' });
+        navigate(unpaidOrderRoute(editing.orderId), { replace: true });
+      }}>
+        Cancel
+      </button>
+    </section>
+  );
+}
+
+/** One-time tips on first launch (specs/v4 F7-06); "Got it" remembers it on this phone. */
+function Tip({ id, text, shown }: { id: string; text: string; shown: readonly string[] | undefined }) {
+  if ((shown ?? []).includes(id)) return null;
+  return (
+    <div className="tip" role="note" aria-label="Tip">
+      <span>{text}</span>
+      <button type="button" className="secondary small-button" onClick={() => void dismissTip(getDb(), id)}>Got it</button>
+    </div>
+  );
+}
+
 const SWIPE_MIN_PX = 60;
+/** The first tab: every product of the business (F2-05). */
+const ALL = 'All';
 
 export function OrderScreen({ settings }: { settings: Settings }) {
   const products = useProducts();
+  const { business, businesses, loading: businessLoading, switchTo } = useCurrentBusiness();
   const { state, dispatch } = useCart();
+  const [switchFor, setSwitchFor] = useState<Business | null>(null);
+  const [query, setQuery] = useState('');
+  const searchId = useId();
   const [category, setCategory] = useState<string | null>(null);
-  const [qtyFor, setQtyFor] = useState<Product | null>(null);
-  const [optionsFor, setOptionsFor] = useState<Product | null>(null);
+  const [qtyFor, setQtyFor] = useState<PricedProduct | null>(null);
+  const [optionsFor, setOptionsFor] = useState<PricedProduct | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const editing = state.editing;
 
-  const list = products ?? [];
-  const categories = listCategories(list);
-  const current = category && categories.includes(category) ? category : (categories[0] ?? null);
-  const visible = categories.length > 1 ? list.filter((p) => p.category === current) : list;
+  // Edit mode stays on the order's business, also after a reload (F4-06).
+  useEffect(() => {
+    if (editing && business && business.id !== editing.businessId) void switchTo(editing.businessId);
+  }, [editing, business, switchTo]);
+
+  // Until the business is known, show no products: showing every product first and then the
+  // business's menu moved tiles under the seller's finger (caught by a flaky E2E run, T4).
+  const all = products === undefined || businessLoading ? [] : products;
+  // The current business's menu, priced and named for it (F1-03). Every product belongs to a business (v4 T5).
+  const list = business ? pricedMenu(all, business.id, business.categories) : [];
+  const categories = business ? menuCategories(list, business.categories) : [];
+  // Tabs: All first, then the business's categories that have products (F2-05). One category needs no tabs.
+  const tabs = categories.length > 1 ? [ALL, ...categories] : [];
+  const current = category && tabs.includes(category) ? category : ALL;
+  const searching = query.trim() !== '';
+  const visible = searching
+    ? searchMenu(list, query) // the whole menu of this business, any category (F2-10)
+    : current === ALL
+      ? list
+      : list.filter((p) => p.category === current);
   const units = cartUnits(state.cart);
   const last = lastAddedEntry(state.cart);
-  const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
+  const inCart = (p: Pick<Product, 'id'>) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
+
+  const pickBusiness = (b: Business) => {
+    if (b.id === business?.id) return;
+    // A cart never mixes businesses (F1-05).
+    if (units > 0) return setSwitchFor(b);
+    setCategory(null);
+    setQuery('');
+    void switchTo(b.id);
+  };
 
   const onSwipeEnd = (e: PointerEvent) => {
     const s = swipe.current;
     swipe.current = null;
-    if (!s || categories.length < 2 || current === null) return;
+    if (!s || tabs.length < 2 || searching) return;
     const dx = e.clientX - s.x;
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(e.clientY - s.y) > Math.abs(dx) / 2) return;
-    const i = categories.indexOf(current) + (dx < 0 ? 1 : -1);
-    const next = categories[Math.min(categories.length - 1, Math.max(0, i))];
+    const i = tabs.indexOf(current) + (dx < 0 ? 1 : -1);
+    const next = tabs[Math.min(tabs.length - 1, Math.max(0, i))];
     if (next) setCategory(next);
   };
 
   return (
     <main className="screen order-screen">
+      {business && businesses.length > 1 && (
+        <BusinessSwitcher businesses={businesses} current={business} onPick={pickBusiness} locked={editing !== undefined} />
+      )}
+      {business && businesses.length > 1 && !editing && <Tip id="switcher" text="↑ Switch businesses here." shown={settings.tipsShown} />}
+      {editing && <EditBanner editing={editing} netCentavos={cartTotals(state.cart).netCentavos} />}
       <header className="screen-header">
         <h1>{settings.businessName}</h1>
         <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
       </header>
 
       <BackupReminder />
-      <CloseReminder deviceId={settings.deviceId} />
+      <CloseReminder deviceId={settings.deviceId} businessId={business?.id} />
 
-      {categories.length > 1 && (
+      {list.length > 0 && (
+        <div className="menu-search">
+          <label htmlFor={searchId} className="visually-hidden">Search menu</label>
+          <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search" autoComplete="off" enterKeyHint="search" />
+        </div>
+      )}
+
+      {tabs.length > 0 && !searching && (
         <div className="tabs" role="tablist" aria-label="Categories">
-          {categories.map((c) => (
+          {tabs.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={c === current} className="tab"
               onClick={() => setCategory(c)}>
               {c}
@@ -250,8 +364,8 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         </div>
       )}
 
-      <div className="product-grid" role={categories.length > 1 ? 'tabpanel' : undefined}
-        aria-label={current ?? 'Products'}
+      <div className="product-grid" role={tabs.length > 0 && !searching ? 'tabpanel' : undefined}
+        aria-label={searching ? 'Search results' : current}
         onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={onSwipeEnd}>
         {visible.map((p) => (
@@ -268,17 +382,22 @@ export function OrderScreen({ settings }: { settings: Settings }) {
           + Custom item
         </button>
       </div>
-      {list.length === 0 && (
+      {searching && visible.length === 0 && (
+        <p className="muted center">Nothing on the menu matches “{query.trim()}”.</p>
+      )}
+      {list.length === 0 && !businessLoading && products !== undefined && (
         <p className="muted center">No products yet. Use “+ Custom item”, or add products in the Products tab.</p>
       )}
 
       <div className="cart-bar">
+        {!editing && <Tip id="unpaid" text="Pay later orders appear in Unpaid ↓" shown={settings.tipsShown} />}
+        {state.saved && !state.undo && !editing && <SavedToast note={state.saved} />}
         {state.undo && <UndoToast removed={state.undo} />}
         {last && <RepeatLastStepper entry={last} />}
         {units > 0 ? (
-          <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.checkout)}>
+          <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.review)}>
             <span>{units} {units === 1 ? 'item' : 'items'} · <strong>{centavosToDisplay(cartGross(state.cart))}</strong></span>
-            <span>Checkout ›</span>
+            <span>Review ›</span>
           </button>
         ) : (
           <p className="cart-bar-empty">Tap a product to start an order</p>
@@ -287,7 +406,24 @@ export function OrderScreen({ settings }: { settings: Settings }) {
 
       {optionsFor && <OptionSheet product={optionsFor} onClose={() => setOptionsFor(null)} />}
       {qtyFor && <SetQtySheet product={qtyFor} initial={unmarkedQtyOf(state.cart, qtyFor.id)} onClose={() => setQtyFor(null)} />}
-      {customOpen && <CustomItemSheet categories={categories} onClose={() => setCustomOpen(false)} />}
+      {customOpen && <CustomItemSheet categories={categories} businessId={business?.id} onClose={() => setCustomOpen(false)} />}
+      {switchFor && (
+        <Sheet title={`Clear cart and switch to ${switchFor.label}?`} onClose={() => setSwitchFor(null)}>
+          <p>The cart has {units} {units === 1 ? 'item' : 'items'} for {business?.label}. A cart is for one business only.</p>
+          <div className="row">
+            <button type="button" className="secondary grow" onClick={() => setSwitchFor(null)}>Keep cart</button>
+            <button type="button" className="grow" onClick={() => {
+              dispatch({ type: 'clear' });
+              setCategory(null);
+              setQuery('');
+              void switchTo(switchFor.id);
+              setSwitchFor(null);
+            }}>
+              Clear &amp; switch
+            </button>
+          </div>
+        </Sheet>
+      )}
     </main>
   );
 }

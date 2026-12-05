@@ -1,15 +1,18 @@
 import type { Locator, Page } from '@playwright/test';
 
-export type Tab = 'Order' | 'History' | 'Reports' | 'Products' | 'Settings';
+export type Tab = 'Order' | 'Unpaid' | 'History' | 'Reports' | 'Products' | 'Settings';
 
 /** The bottom navigation bar shown on every screen after setup. */
 export class BottomNav {
   readonly page: Page;
   readonly root: Locator;
+  /** The number of unpaid orders on the Unpaid tab (specs/v4 F4-01); hidden at 0. */
+  readonly unpaidBadge: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.root = page.getByRole('navigation', { name: 'Main' });
+    this.unpaidBadge = this.root.getByTestId('unpaid-badge');
   }
 
   tab(name: Tab): Locator {
