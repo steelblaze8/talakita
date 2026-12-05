@@ -62,7 +62,7 @@ function toRows(seed: Seed) {
 export async function seedDatabase(page: Page, seed: Seed): Promise<void> {
   await page.goto('./');
   // The setup screen only renders after the app has opened (and created) its database.
-  await page.getByText('Step 1 of 6').waitFor();
+  await page.getByText('Step 1 of 5').waitFor();
   await page.waitForFunction(
     async ({ name, version }) => (await indexedDB.databases()).some((d) => d.name === name && (d.version ?? 0) >= version),
     { name: DB_NAME, version: DEXIE_VERSION },
@@ -159,4 +159,9 @@ export async function readDatabase(page: Page): Promise<Record<'products' | 'ord
       }),
     DB_NAME,
   );
+}
+
+/** A readDatabase() result without the products the menu seed added (setup and restore seed both menus, specs/v4 F2-03 v4.2). */
+export function withoutSeededMenu<T extends { products: unknown[] }>(data: T): T {
+  return { ...data, products: data.products.filter((p) => !String((p as { id?: unknown }).id).startsWith('seed-')) };
 }

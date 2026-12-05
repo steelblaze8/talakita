@@ -13,6 +13,7 @@ import {
   type StoreSettings,
 } from '../domain/index.ts';
 import { DEVICE_KEY, systemDeps, type Deps, type TalaKitaDB } from './db.ts';
+import { seedMenus } from './seed.ts';
 
 export const META_KEYS = {
   deviceId: 'deviceId',
@@ -100,6 +101,19 @@ export async function saveSettings(db: TalaKitaDB, input: EditableSettings, deps
     const deviceId = await getOrCreateDeviceId(db, deps);
     const settings = cleanSettings({ ...input, deviceId });
     await writeSettings(db, settings, deps);
+    return settings;
+  });
+}
+
+/**
+ * Finishes setup: saves the settings and seeds both menus (specs/v4 F2-03,
+ * v4.2), so the order screen opens with them and nothing has to be imported.
+ * One transaction: a phone is never set up without its menus.
+ */
+export async function completeSetup(db: TalaKitaDB, input: EditableSettings, deps: Deps = systemDeps): Promise<Settings> {
+  return db.transaction('rw', [db.meta, db.storeSettings, db.deviceSettings, db.products, db.businesses], async () => {
+    const settings = await saveSettings(db, input, deps);
+    await seedMenus(db, deps);
     return settings;
   });
 }

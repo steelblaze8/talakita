@@ -22,6 +22,7 @@ import {
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 import { listDayCloses } from './dayCloses.ts';
 import { allOrders, listOrdersWithItems, toBeneficiaryRow, toStoredOrder } from './orders.ts';
+import { seedMenus } from './seed.ts';
 import { META_KEYS, getMeta, getOrCreateDeviceId, getSettings, saveSettings, setMeta } from './settings.ts';
 
 const settingsTables = (db: TalaKitaDB) => [db.storeSettings, db.deviceSettings, db.meta];
@@ -125,6 +126,7 @@ async function applyImport(db: TalaKitaDB, backup: BackupFile, deps: Deps): Prom
 /**
  * Restore on a new or reset phone (from setup): merges everything and, when
  * this phone has no settings yet, takes the backup's business/tax settings.
+ * Then adds whatever of the two menus the backup lacked (specs/v4 F2-03).
  * This install keeps its own device id, so it never pretends to be the old phone.
  */
 export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps = systemDeps): Promise<ImportResult & { restoredSettings?: boolean }> {
@@ -139,6 +141,8 @@ export async function restoreFromFile(db: TalaKitaDB, text: string, deps: Deps =
   // does (no restored-but-not-set-up phone if the settings write fails).
   return db.transaction('rw', [db.products, db.orders, db.orderItems, db.dayCloses, db.beneficiaries, db.businesses, db.paymentGroups, ...settingsTables(db)], async () => {
     const result = await applyImport(db, backup, deps);
+    // Then both menus (F2-03, v4.2): matched by templateKey, so the backup's own stall products aren't duplicated.
+    await seedMenus(db, deps);
     if (await getSettings(db)) return result;
     const { businessName, staffName, taxRegime, taxBase, menuOwner } = restored;
     await saveSettings(db, { businessName, staffName, taxRegime, taxBase, menuOwner, onboardingDone: true }, deps);

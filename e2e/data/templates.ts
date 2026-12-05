@@ -14,3 +14,6 @@ export const MILKTEA_SHOP = template('milktea');
 
 /** What the "Milktea template" setup leaves on the phone: 4 products, Fries' price edited. */
 export const MILKTEA_SETUP = { untick: ['Yakult Fruit Tea', 'Siomai (4 pcs)'], prices: { Fries: 65 } };
+
+/** The interim stall menu (DECISIONS D41), as an older phone saved it: stall products under their own ids. */
+export const STALL_SEED = template('seed-menu');

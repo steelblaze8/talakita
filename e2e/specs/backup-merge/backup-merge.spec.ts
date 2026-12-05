@@ -3,7 +3,7 @@ import { expect, test } from '../../fixtures/index.ts';
 import { DEVICE_B } from '../../data/builders.ts';
 import { FROM_NEWER_VERSION, NOT_A_BACKUP } from '../../data/files.ts';
 import { captureFile, csvLines } from '../../utils/files.ts';
-import { readDatabase, setMeta } from '../../utils/idb.ts';
+import { readDatabase, setMeta, withoutSeededMenu } from '../../utils/idb.ts';
 
 test('backup → restore on a fresh phone gives identical data', { tag: '@smoke' }, async ({ phoneA: oldPhone, phoneB: newPhone, seedOn }) => {
   await seedOn(oldPhone, {
@@ -22,7 +22,8 @@ test('backup → restore on a fresh phone gives identical data', { tag: '@smoke'
   await newPhone.onboarding.restoreFrom(file);
   // Settings came back with the data, so setup is skipped.
   await expect(newPhone.order.heading).toHaveText("Aling Nena's Carinderia");
-  expect(await readDatabase(newPhone.page)).toEqual(before);
+  // The same data, plus both menus, which restore seeds where the backup lacks them (specs/v4 F2-03, v4.2).
+  expect(withoutSeededMenu(await readDatabase(newPhone.page))).toEqual(before);
 
   await newPhone.settings.open();
   await expect(newPhone.settings.option(/8% option/)).toBeChecked();

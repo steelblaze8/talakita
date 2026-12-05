@@ -24,13 +24,15 @@ For each task:
 | T14 | ☐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS | all |
 
 ## Notes (Claude Code)
-- **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (`npm run spike:build` + tunnel), so it never touches the live site.
+- **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
 - **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
 - **Sequencing so every task ends green** (v4.1):
   - **T1** adds the per-business prices, and keeps the old single `priceCentavos` as a temporary mirror (the price at the product's first available business), so today's editor, cart and order screen keep working. **T5** removes the mirror once the editor is per-business.
   - **Seeding:** T1 runs the seed in the upgrade of existing phones and ships `seedMenus()`, tested at data level for F2-03 and F2-04. On a fresh install, **T3** seeds the two businesses and **T13** seeds the products at first launch, together with removing onboarding; running it earlier would clash with onboarding's starter-menu step. The first-launch E2E test for F2-03 lands in T13.
+  - **v4.2 (owner request before Gate 2):** first-launch product seeding moves forward from T13. A fresh phone gets both menus **when setup finishes, and right after "Restore from a backup"**, with no download or import. It doesn't seed when the database is created: a restored older backup's stall products have other ids, and the seed loader only avoids duplicates by `templateKey`. Setup's starter-menu/products step is removed now, since the menus are already there. The rest of F7-01 (no setup screens at all) and F7-02 stay in T13. The F2-03 first-launch E2E test lands with this change.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §4. T0 ticked when the specs and trace script landed; T14 also adds trace to CI.
 - v4.1 (2026-12-04): sequencing note (temporary price mirror until T5; first-launch seeding in T3/T13).
+- v4.2 (2026-12-05): first-launch product seeding moved forward (owner request); Gate 2 on the normal build.

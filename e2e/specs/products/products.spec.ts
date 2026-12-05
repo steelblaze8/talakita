@@ -81,11 +81,11 @@ test('the menu moves from the main phone to a second phone during setup, then a 
   await second.onboarding.answerUntilMenuQuestion({ staff: "Ben's phone", mainPhone: false });
   await second.onboarding.importMenu(menuFile);
   await expect(second.onboarding.notice('Menu imported: 3 new, 0 updated.')).toBeVisible();
-  await second.onboarding.next();
-  await expect(second.onboarding.productsAddedItems).toHaveCount(3);
   await second.onboarding.finish();
-  // v4 (F2-05): the Food Stall lists its seed categories first (Drinks), then others in menu order (Meals).
-  await expect(second.order.categoryTabs).toHaveText(['All', 'Drinks', 'Meals']);
+  // Setup opens on Grumpy's, seeded with its menu (v4.2); the imported menu is the Food Stall's.
+  await second.order.business.switchTo('Food Stall');
+  // v4 (F2-05): the Food Stall lists its seed categories first (Drinks, Food), then others in menu order (Meals).
+  await expect(second.order.categoryTabs).toHaveText(['All', 'Drinks', 'Food', 'Meals']);
 
   // The main phone changes a price and shares again; the second phone picks it up.
   await main.products.edit('Pancit');

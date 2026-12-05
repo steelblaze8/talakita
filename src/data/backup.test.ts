@@ -20,6 +20,11 @@ import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
 const tea: CartLine = { productName: 'Iced tea', unitPriceCentavos: 3500, qty: 2, discountType: 'none' };
 const pancitSenior: CartLine = { productName: 'Pancit', unitPriceCentavos: 12_000, qty: 1, discountType: 'senior' };
 
+/** A snapshot without the products the seed added (restore seeds both menus, specs/v4 F2-03 v4.2). */
+function withoutSeed<T extends { products: { id: string }[] }>(snap: T): T {
+  return { ...snap, products: snap.products.filter((p) => !p.id.startsWith('seed-')) };
+}
+
 async function snapshot(db: Awaited<ReturnType<typeof onboardedDb>>) {
   const sortById = <T extends { id: string }>(rows: T[]) => rows.sort((a, b) => a.id.localeCompare(b.id));
   return {
@@ -194,7 +199,7 @@ describe('import (merge)', () => {
     const fresh = freshDb();
     const r = await restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'));
     expect(r).toMatchObject({ ok: true, restoredSettings: true });
-    expect(await snapshot(fresh)).toEqual(await snapshot(a));
+    expect(withoutSeed(await snapshot(fresh))).toEqual(await snapshot(a)); // restore also seeds both menus (v4.2)
     const s = await getSettings(fresh);
     expect(s).toMatchObject({ businessName: "Aling Nena's Carinderia", taxRegime: 'eight', taxBase: 'net', onboardingDone: true });
     expect(s?.deviceId).toBe('new-1');
@@ -224,7 +229,7 @@ describe('import (merge)', () => {
       const fresh = freshDb();
       const r = await restoreFromFile(fresh, old, testDeps('2026-05-01T00:00:00.000Z', 'new'));
       expect(r).toMatchObject({ ok: true, plan: { orders: { added: 1 }, orderItems: { added: 2 } } });
-      expect(await snapshot(fresh)).toEqual(await snapshot(a));
+      expect(withoutSeed(await snapshot(fresh))).toEqual(await snapshot(a)); // restore also seeds both menus (v4.2)
     });
 
     it('re-importing an old v2 file into a phone that already has those orders changes nothing', async () => {

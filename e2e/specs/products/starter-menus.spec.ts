@@ -7,24 +7,11 @@ import { MILKTEA_SETUP, MILKTEA_SHOP } from '../../data/templates.ts';
 import { captureFile } from '../../utils/files.ts';
 
 test.describe('starter menus', () => {
-  test('a template saves only the ticked items, an edited price has no badge, and "Price is correct" clears one', { tag: '@regression' }, async ({ app, page }) => {
-    const setup = app.onboarding;
-    await setup.answerUntilProducts({ business: 'Tea Corner' });
-    await expect(setup.heading('Choose a starter menu')).toBeVisible();
-    await expect(page).toHaveNoBannedWords();
-    await setup.templates.open('Milktea shop');
-    await expect(setup.templates.row('Classic Milktea')).toContainText('Flavor: Okinawa, Wintermelon');
-    await setup.templates.untick(...MILKTEA_SETUP.untick);
-    await setup.templates.setPrice('Fries', '65');
-    await setup.templates.submit('Use this menu', 4);
-
-    await expect(setup.productsAddedItems).toHaveCount(4);
-    await expect(setup.productsAdded).not.toContainText('Yakult');
-    await expect(setup.productsAdded).not.toContainText('Siomai');
-    await expect(CheckPriceBadge.in(setup.addedItem('Fries'))).toHaveCount(0);
-    await expect(CheckPriceBadge.in(setup.addedItem('Classic Milktea'))).toBeVisible();
-    await setup.finish();
+  // Setup no longer offers templates (specs/v4 v4.2): the template's products are seeded as "Use this menu" saved them.
+  test('template products: an edited price has no badge, unconfirmed ones show a dot, and "Price is correct" clears one', { tag: '@regression' }, async ({ seedApp, app, page }) => {
+    await seedApp({ settings: { businessName: 'Tea Corner' }, products: fromTemplate(MILKTEA_SHOP, MILKTEA_SETUP) });
     await expect(app.order.heading).toHaveText('Tea Corner');
+    await expect(page).toHaveNoBannedWords();
 
     // Order grid: unconfirmed prices get a subtle dot.
     await expect(app.order.categoryTabs).toHaveText(['All', 'Milktea', 'Fruit Tea', 'Snacks']);
@@ -68,17 +55,6 @@ test.describe('starter menus', () => {
     await expect(products.productRow('Classic Milktea')).toHaveCount(1);
     await expect(products.editButtons).toHaveCount(6);
   });
-
-  test('Start blank still works, and Carinderia is offered', { tag: '@regression' }, async ({ app }) => {
-    await app.onboarding.answerUntilProducts();
-    await expect(app.onboarding.templates.card('Carinderia')).toBeVisible();
-    await app.onboarding.startBlank();
-    await app.onboarding.addProduct({ name: 'Lugaw', price: '30', category: 'Meals' });
-    await app.onboarding.finish();
-    await app.products.open();
-    await expect(app.products.productRow('Lugaw')).not.toContainText(CheckPriceBadge.TEXT);
-    await expect(app.products.pricesToCheck).toHaveCount(0);
-  });
 });
 
 test.describe('CSV menu import', () => {
@@ -115,15 +91,15 @@ test('a menu prepared on the owner’s phone imports on a new phone with no badg
   await owner.products.open();
   const file = await captureFile(owner.page, owner.browserName, () => owner.products.shareMenu());
 
-  await seller.onboarding.answerUntilProducts({ business: 'Sari Tea' });
+  await seller.onboarding.answerUntilMenuQuestion({ business: 'Sari Tea', mainPhone: false });
   await seller.onboarding.importMenu(file);
   await expect(seller.onboarding.notice('Menu imported: 4 new, 0 updated.')).toBeVisible();
-  await expect(seller.onboarding.productsAdded).not.toContainText(CheckPriceBadge.TEXT);
   await seller.onboarding.finish();
   await seller.products.open();
   await expect(seller.products.pricesToCheck).toHaveCount(0);
   // Option groups came along.
   await seller.order.open();
+  await seller.order.business.switchTo('Food Stall'); // setup opens on Grumpy's, seeded with its menu (v4.2)
   await seller.order.tapProduct('Classic Milktea');
   await expect(seller.order.optionSheet.option('Okinawa')).toBeVisible();
 });

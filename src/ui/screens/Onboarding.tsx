@@ -1,32 +1,20 @@
 /**
- * First-run setup (HANDOFF §6.1), target < 2 minutes. Settings are saved only
- * at the end; products are saved as they're added (and survive a reload).
+ * First-run setup (HANDOFF §6.1), target < 2 minutes. Settings are saved at
+ * the end, together with both menus (specs/v4 F2-03, v4.2): there's no
+ * products step, nothing to download or import.
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { addProduct, getDb, getOrCreateDeviceId, restoreFromFile, saveSettings, useProducts } from '../../data/index.ts';
+import { completeSetup, getDb, getOrCreateDeviceId, restoreFromFile } from '../../data/index.ts';
 import { BRAND } from '../../config/brand.ts';
 import { FilePickButton } from '../components/FilePickButton.tsx';
 import { Wordmark } from '../components/Wordmark.tsx';
-import {
-  basePrice,
-  MAX_BUSINESS_NAME,
-  MAX_STAFF_NAME,
-  centavosToDisplay,
-  listCategories,
-  type Product,
-  type StarterTemplate,
-  type TaxRegime,
-} from '../../domain/index.ts';
-import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
-import { SEED_MENU } from '../../templates/index.ts';
+import { MAX_BUSINESS_NAME, MAX_STAFF_NAME, type TaxRegime } from '../../domain/index.ts';
 import { ImportMenuButton } from '../components/MenuTransfer.tsx';
-import { ProductForm } from '../components/ProductForm.tsx';
-import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { errorMessage } from '../format.ts';
 import { requestPersistentStorage } from '../pwa/install.ts';
 import { InstallHelp } from '../components/InstallHelp.tsx';
 
-const STEPS = ['business', 'staff', 'tax', 'menu', 'products', 'install'] as const;
+const STEPS = ['business', 'staff', 'tax', 'menu', 'install'] as const;
 type Step = (typeof STEPS)[number];
 
 interface Draft {
@@ -195,98 +183,11 @@ function RestoreFromBackup() {
   );
 }
 
-/**
- * HANDOFF_v2 §3.2: "Choose a starter menu" (template cards, Start blank,
- * Import a menu file) → review checklist → the usual product list and form.
- * Once the phone has products the list is shown, so a reload never loses them.
- */
-function ProductsStep({ products, onBack, onNext }: { products: Product[]; onBack: () => void; onNext: () => void }) {
-  const { business, businesses } = useCurrentBusiness();
-  const [mode, setMode] = useState<'choose' | 'review' | 'blank'>('choose');
-  const [template, setTemplate] = useState<StarterTemplate | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const showList = mode === 'blank' || (mode === 'choose' && products.length > 0);
-
-  if (mode === 'review' && template) {
-    return (
-      <StepFrame step="products" title={`Review: ${template.name}`}>
-        <TemplateReview template={template} existing={products} submitLabel="Use this menu"
-          onSaved={(n) => {
-            setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from ${template.name}.`);
-            setMode('blank');
-          }}
-          onCancel={() => setMode('choose')} />
-      </StepFrame>
-    );
-  }
-
-  if (!showList) {
-    return (
-      <StepFrame step="products" title="Choose a starter menu" onBack={onBack} onNext={onNext} nextLabel="Skip for now">
-        {SEED_MENU && products.length === 0 && (
-          // DECISIONS D41: interim seller-specific seed, preselected; untick or edit, or pick another option below.
-          <div className="card stack seed-menu">
-            <h3>{SEED_MENU.name}</h3>
-            <TemplateReview template={SEED_MENU} existing={products} submitLabel="Use this menu" firstRunOnly
-              onSaved={(n) => {
-                setNotice(`${n} ${n === 1 ? 'product' : 'products'} added from your menu.`);
-                setMode('blank');
-              }} />
-          </div>
-        )}
-        <p className="muted small">
-          {SEED_MENU ? 'Or start differently:' : 'Start from a sample menu and fix the prices, or add your own products.'}
-        </p>
-        <TemplateCards onPick={(t) => {
-          setTemplate(t);
-          setMode('review');
-        }} />
-        <button type="button" className="secondary" onClick={() => setMode('blank')}>Start blank</button>
-        <ImportMenuButton label="Import a menu file" className="secondary" onImported={setNotice} />
-      </StepFrame>
-    );
-  }
-
-  return (
-    <StepFrame step="products" title="Add your products" onBack={onBack} onNext={onNext}
-      nextLabel={products.length > 0 ? 'Next' : 'Skip for now'}>
-      <p className="muted small">You can skip this and use custom items, or add more later.</p>
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {products.length > 0 && (
-        <ul className="list" aria-label="Products added">
-          {products.map((p) => (
-            <li key={p.id} className="list-row">
-              <span>
-                {p.name} <span className="muted small">· {p.category}</span>
-                {p.needsPriceReview && <span className="tag tag-warn">Check price</span>}
-              </span>
-              <span className="amount">{centavosToDisplay(basePrice(p))}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ProductForm
-        categories={listCategories(products)}
-        businesses={businesses}
-        defaultBusinessId={business?.id}
-        submitLabel="Add product"
-        onSubmit={({ offers, ...fields }) => addProduct(getDb(), { ...fields, offers })}
-      />
-      {mode === 'blank' && products.length === 0 && (
-        <button type="button" className="link-button" onClick={() => setMode('choose')}>
-          ‹ Back to starter menus
-        </button>
-      )}
-    </StepFrame>
-  );
-}
-
 export function Onboarding() {
   const [step, setStep] = useState<Step>('business');
   const [draft, setDraft] = useState<Draft>({ businessName: '', staffName: '', taxRegime: 'unset', menuOwner: true });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const products = useProducts();
 
   const go = (s: Step) => () => setStep(s);
   const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -299,7 +200,7 @@ export function Onboarding() {
   async function finish() {
     setSaving(true);
     try {
-      await saveSettings(getDb(), { ...draft, taxBase: 'gross', onboardingDone: true });
+      await completeSetup(getDb(), { ...draft, taxBase: 'gross', onboardingDone: true });
       await requestPersistentStorage();
       // App switches to the main screens via the live settings query.
     } catch (e) {
@@ -355,22 +256,20 @@ export function Onboarding() {
       );
     case 'menu':
       return (
-        <StepFrame step={step} title="Is this the main phone that manages the menu?" onBack={go('tax')} onNext={go('products')}>
+        <StepFrame step={step} title="Is this the main phone that manages the menu?" onBack={go('tax')} onNext={go('install')}>
           <fieldset className="stack">
             <legend className="visually-hidden">Main phone</legend>
             <Choice name="owner" value={true} current={draft.menuOwner} onPick={set('menuOwner')}
-              label="Yes, this is the main phone" detail="You'll add the products here." />
+              label="Yes, this is the main phone" detail="Grumpy's and Food Stall menus are ready on it; edit them in Products." />
             <Choice name="owner" value={false} current={draft.menuOwner} onPick={set('menuOwner')}
               label="No, another phone has the menu" detail="Import the menu file from the main phone." />
           </fieldset>
           {!draft.menuOwner && <ImportMenuButton label="Import menu from main phone" className="secondary" />}
         </StepFrame>
       );
-    case 'products':
-      return <ProductsStep products={products ?? []} onBack={go('menu')} onNext={go('install')} />;
     case 'install':
       return (
-        <StepFrame step={step} title="Put TalaKita on your home screen" onBack={go('products')} onNext={() => void finish()}
+        <StepFrame step={step} title="Put TalaKita on your home screen" onBack={go('menu')} onNext={() => void finish()}
           nextLabel="Start selling" nextDisabled={saving}>
           <InstallHelp />
           {error && (

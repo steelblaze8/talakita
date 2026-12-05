@@ -41,9 +41,11 @@ Scenario: [F2-08] manually add a product sold at both businesses
 ## Notes (Claude Code)
 - **Seed keys match today's phones.** The Quesadilla is `seed/quesadilla` in both the old stall seed and `seed-menu-v4.json` (changed at Gate 1, overview Q8), so upgrading never duplicates it.
 - **"Edited" (F2-04)** means the user changed it after it was seeded (`updatedAt > createdAt`) or hid it. Such products keep their values when the seed runs again; only missing products are added.
+- **When a fresh phone is seeded (F2-03, v4.2):** when setup finishes, and right after "Restore from a backup". Not when the database is created: a restored older backup may hold the stall products under other ids, and only `templateKey` matching avoids duplicates.
 - **A new category typed in the form (F2-08)** is added at the end of each business's category list where the product is sold.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F2 and §5 examples 1–2.
 - v4.1 (2026-12-04): seed-key note updated after Q8.
+- v4.2 (2026-12-05): when a fresh phone is seeded (owner request: menus ready with no download or import).

@@ -853,3 +853,23 @@ New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No sc
 - E2E (`e2e/specs/unpaid/unpaid.spec.ts`, real menus, clock fixed at noon Manila): badge and groups; filters; mark paid; pay all across businesses and paid together; the F4-06 example (Okinawa + Beef Tapa = ₱178.00); Senior/PWD and removal, then emptying offers Void with the new picks; Cancel; paid orders locked; void with "Customer didn't pay"; change customer regroups; Copy summary; no badge at 0.
 
 **Gates:** lint, typecheck, 969 unit tests, 228 E2E on both phones (2 expected skips). Checked in the preview at phone size: list, slip actions, edit banner. That check fixed two layout problems: the group header, and the row amounts.
+
+## D64 — v4.2: both menus on a fresh phone with no download or import (owner request before Gate 2)
+
+**Change:** first-launch product seeding moved forward from T13 (tasks.md v4.2; F2 spec note).
+- **`completeSetup`** saves the settings and runs `seedMenus` in one transaction, so a phone is never set up without its menus. Setup calls it on **Start selling**.
+- **`restoreFromFile`** also runs `seedMenus` after merging the backup, adding whatever of the two menus the backup lacked.
+- **Setup lost its products step.** The starter-menu picker, Start blank and the product form are gone, leaving 5 steps instead of 6. The main-phone question says the menus are ready and still offers "Import menu from main phone" on a second phone.
+
+**[Claude Code: choose] Why not seed when the database is created:** a restored older backup holds the stall products under its own ids. The seed loader avoids duplicates by `templateKey`, but merging the backup matches by id, so seeding first would have duplicated them. Seeding after setup or restore always goes through `templateKey` matching.
+
+**Still in T13:** the rest of F7-01 (no setup screens at all, with defaults), F7-02 (removing the template files and "Add from template"), and the F7-06 tips.
+
+**Gate 2 preview:** now uses the normal build (sync off, no whitelisting of the tunnel address), and needs no setup page.
+
+**Tests:**
+- Data: setup seeds both menus with confirmed prices; restoring an older backup adds Grumpy's and keeps each stall product once.
+- E2E (`seed-menu.spec.ts` rewritten): after setup both menus are there, with no Check price, after a reload too; a restore during setup keeps each stall product once.
+- Updated: the setup page object (5 steps) and setup spec. The template test now seeds the template's products directly. The second-phone menu imports happen on the main-phone question, then switch to the Food Stall. Restore comparisons leave out the seeded products.
+
+**Gates:** lint, typecheck, 971 unit tests, 220 E2E on both phones (2 expected skips).

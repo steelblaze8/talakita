@@ -8,8 +8,9 @@ import { makeDayClose, makeItem, makeOrder, makeProduct } from '../domain/testin
 import type { Product } from '../domain/index.ts';
 import { DEVICE_KEY, TalaKitaDB } from './db.ts';
 import { getOrderWithItems } from './orders.ts';
+import { exportBackup, restoreFromFile } from './backup.ts';
 import { listBusinesses, menuOf, seedMenus } from './seed.ts';
-import { getSettings } from './settings.ts';
+import { completeSetup, getSettings } from './settings.ts';
 import { SETUP, freshDb, testDeps } from './testing/setup.ts';
 
 /** A phone's database as E9 left it (Dexie v4), with stall sales from before v4. */
@@ -146,5 +147,34 @@ describe('seedMenus', () => {
     await seedMenus(db, deps);
     expect((await menuOf(db, 'grumpys')).some((p) => p.name === 'Beef Tapa')).toBe(false);
     expect(await db.products.where('templateKey').equals('grumpys/beef-tapa').count()).toBe(1);
+  });
+});
+
+describe('a fresh phone gets both menus with no import (v4.2)', () => {
+  it('[F2-03][F7-05] finishing setup saves the settings and seeds both menus, prices confirmed', async () => {
+    const deps = testDeps();
+    const db = freshDb();
+    expect(await db.products.count()).toBe(0); // nothing is seeded when the database is created
+    await completeSetup(db, SETUP, deps);
+    expect(await getSettings(db)).toMatchObject({ businessName: SETUP.businessName, onboardingDone: true });
+    expect((await menuOf(db, 'grumpys')).length).toBe(37);
+    expect((await menuOf(db, 'stall')).map((p) => p.name)).toContain('Piña Colada');
+    expect((await db.products.toArray()).some((p) => p.needsPriceReview)).toBe(false);
+  });
+
+  it('[F2-03] restoring an older backup adds the Grumpy’s menu without duplicating the stall products it already has', async () => {
+    const deps = testDeps();
+    const old = freshDb();
+    await completeSetup(old, SETUP, deps);
+    // An older phone's stall product, under its own id (not the seed's).
+    await old.products.clear();
+    await old.products.add(makeProduct({ id: 'uuid-pina', name: 'Piña Colada', templateKey: 'seed/pina-colada', priceCentavos: 13_000, category: 'Drinks' }));
+    const file = JSON.stringify(await exportBackup(old, deps));
+
+    const fresh = freshDb();
+    expect(await restoreFromFile(fresh, file, testDeps('2026-05-01T00:00:00.000Z', 'new'))).toMatchObject({ ok: true, restoredSettings: true });
+    const products = await fresh.products.toArray();
+    expect(products.filter((p) => p.templateKey === 'seed/pina-colada').map((p) => p.id)).toEqual(['uuid-pina']);
+    expect((await menuOf(fresh, 'grumpys')).length).toBe(37);
   });
 });
