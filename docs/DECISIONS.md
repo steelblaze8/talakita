@@ -1008,3 +1008,26 @@ The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temp
 **Tests:** data (`firstLaunch.test.ts`): defaults and menus, idempotence, an already set-up phone, restore on defaults vs after a change, tips. E2E: first launch, tips, what's gone and what moved, one phone vs two.
 
 **Gates:** lint, typecheck, 940 unit tests (template tests removed with the templates), 228 E2E on both phones (2 expected skips). Tips checked at phone size in the preview.
+
+## D70 — v4 T14: final regression and traceability in CI; merge waits for the owner
+
+**CI:** the lint job now runs `npm run trace -- --write`, then `git diff --exit-code specs/v4/traceability.md`. A pull request fails when a specs/v4 MUST has no test whose title starts with its ID, a test names an unknown requirement, an ID is defined twice, or the committed traceability table is out of date. The generated table has no timestamps, so the check is stable. CLAUDE.md lists `npm run trace`.
+
+**Final regression (2026-12-05, branch `v4/grumpys`):**
+
+| Check | Result |
+|---|---|
+| Lint, typecheck | clean |
+| `npm run trace` | 56 / 56 MUSTs tested |
+| Unit (`test:coverage`) | 42 files, 940 tests, 98.5% lines |
+| E2E, Pixel 7 + iPhone 14 | 228 passed, 2 skipped (live Dexie Cloud, never in CI) |
+| `@smoke` (the pull-request set) | 40 passed |
+| `npm run build` / `npm run spike:build` | both build |
+
+**Not done (owner):**
+- **Merge `v4/grumpys` into `main` and deploy.** This brings E9 too (sync off in the normal build), so it needs the owner's explicit approval (tasks.md note, overview Q7). T14 stays half-ticked until then.
+- **Live checks:**
+  - `npm run e2e:live` wasn't run for T12; it updates the live test store's staff permissions.
+  - The E9 two-phone test (`docs/E9_manual_test.md`) is still open.
+
+**v4 summary:** T0–T13 done, Gate 1 and Gate 2 passed. Decisions D57–D70.

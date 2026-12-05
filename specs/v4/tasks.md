@@ -21,7 +21,7 @@ For each task:
 | T11 | ☑ | CSV changes + Unpaid CSV | F5-07..09 |
 | T12 | ☑ | Sync: new tables/fields through the adapter, FakeAdapter two-context tests | F6-05..07 |
 | T13 | ☑ | Simplification: remove templates/onboarding, hide multi-device UI, first-launch tips | F7-01..06 |
-| T14 | ☐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS | all |
+| T14 | ◐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS. **Done except the merge and deploy, which wait for the owner (D70).** | all |
 
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
