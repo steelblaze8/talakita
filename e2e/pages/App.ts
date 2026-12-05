@@ -13,6 +13,7 @@ import { ProductsPage } from './ProductsPage.ts';
 import { ReportsPage } from './ReportsPage.ts';
 import { SettingsPage } from './SettingsPage.ts';
 import { SlipPage } from './SlipPage.ts';
+import { UnpaidPage } from './UnpaidPage.ts';
 
 /** A product to tap: its name, or name + the category tab it's on. */
 export type SaleItem = string | { name: string; category: string };
@@ -28,6 +29,7 @@ export class App {
   readonly order: OrderPage;
   readonly review: ReviewPage;
   readonly slip: SlipPage;
+  readonly unpaid: UnpaidPage;
   readonly history: HistoryPage;
   readonly reports: ReportsPage;
   readonly dayClose: DayClosePage;
@@ -45,6 +47,7 @@ export class App {
     this.order = new OrderPage(page);
     this.review = new ReviewPage(page);
     this.slip = new SlipPage(page);
+    this.unpaid = new UnpaidPage(page);
     this.history = new HistoryPage(page);
     this.reports = new ReportsPage(page);
     this.dayClose = new DayClosePage(page);

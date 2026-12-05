@@ -69,12 +69,13 @@ export function History() {
             {g.orders.map((o) => (
               <li key={o.id} className={`list-row history-row ${o.voided ? 'is-voided' : ''}`}>
                 <a href={href(orderRoute(o.id))} className="row-button"
-                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
+                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : o.paymentStatus === 'unpaid' ? ', unpaid' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
                   <span className="grow">
                     <span className="history-line">
                       <BusinessTag business={businessById.get(o.businessId)} />{' '}
                       <strong>{manilaDateTime(o.createdAt).slice(11)}</strong>
                       <span className="muted small"> #{orderRef(o.id)} · {o.staffName}</span>
+                      {o.paymentStatus === 'unpaid' && !o.voided && <span className="tag unpaid-tag">Unpaid · {o.customerLabel}</span>}
                     </span>
                     <span className="block small history-items">{itemsSummary(itemsByOrder.get(o.id) ?? [])}</span>
                     {o.voided && <span className="block small void-reason">Voided: {o.voidReason}</span>}

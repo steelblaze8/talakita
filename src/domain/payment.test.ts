@@ -1,7 +1,7 @@
 /** Pay-later rules (specs/v4 F4): paying, paying together, editing unpaid orders, the unpaid list. */
 import { describe, expect, it } from 'vitest';
 import { createOrder, isAllowedItemChange, isAllowedOrderChange, OrderError, voidOrder, type CartLine } from './order.ts';
-import { applyEdit, canEdit, changeCustomer, customerSuggestions, groupUnpaid, markPaid, payGroup, saveConfirmation, unpaidAge, type EditLine } from './payment.ts';
+import { applyEdit, canEdit, cartFromItems, changeCustomer, customerSuggestions, editLines, groupUnpaid, markPaid, payGroup, saveConfirmation, unpaidAge, unpaidSummary, type EditLine } from './payment.ts';
 import type { Order, OrderItem } from './types.ts';
 
 const TODAY = '2026-12-05T02:00:00.000Z'; // 10:00 AM Manila, Dec 5
@@ -243,5 +243,39 @@ describe('customer suggestions', () => {
     expect(customerSuggestions(orders, now, 'JO')).toEqual(['Ate Joy']);
     expect(customerSuggestions(orders, now, ' kuya ')).toEqual(['Kuya Ben']);
     expect(customerSuggestions([...orders, { ...o('Zed', TODAY), customerLabel: undefined } as unknown as Order], now)).toHaveLength(3);
+  });
+});
+
+describe('edit mode: a saved order back in the cart', () => {
+  it('[F4-06] the cart holds the order’s lines (not removed ones), keyed by item, and turns back into edit lines', () => {
+    const { order, items } = unpaid([line('Okinawa', 6900), line('Beef Tapa', 10_900, 'senior')]);
+    const removed = applyEdit(order, items, [{ ...line('Beef Tapa', 10_900, 'senior'), itemId: items[1]!.id }], { now: TODAY, newId });
+    const cart = cartFromItems(removed.items);
+    expect(cart.entries.map((e) => [e.key, e.productName, e.discountType])).toEqual([[items[1]!.id, 'Beef Tapa', 'senior']]);
+    expect(cart.recent).toEqual([items[1]!.id]);
+    const withNew = { ...cart, entries: [...cart.entries, { key: 'new-key', ...line('Okinawa', 6900) }] };
+    const lines = editLines(withNew, removed.items);
+    expect(lines.map((l) => [l.itemId, l.productName])).toEqual([[items[1]!.id, 'Beef Tapa'], [undefined, 'Okinawa']]);
+    expect(lines[1]).not.toHaveProperty('itemId');
+  });
+});
+
+describe('copy summary', () => {
+  it('[F4-11] customer, total, and each order with business, time, items and amount', () => {
+    const now = new Date(TODAY);
+    const a = unpaid([line('Okinawa', 6900), line('Beef Tapa', 10_900)], { businessId: 'grumpys' }, '2026-12-04T01:12:00.000Z');
+    const b = unpaid([line('Lomi', 9000)], {}, '2026-12-05T01:00:00.000Z');
+    const [group] = groupUnpaid([a.order, b.order], now);
+    const text = unpaidSummary(group!, [...a.items, ...b.items], { grumpys: "Grumpy's", stall: 'Food Stall' });
+    expect(text).toBe(
+      [
+        'Ate Joy · ₱268.00 · 2 orders',
+        "Grumpy's · 2026-12-04 09:12 · ₱178.00",
+        '  1 × Okinawa',
+        '  1 × Beef Tapa',
+        'Food Stall · 2026-12-05 09:00 · ₱90.00',
+        '  1 × Lomi',
+      ].join('\n'),
+    );
   });
 });

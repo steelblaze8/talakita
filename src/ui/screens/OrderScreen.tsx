@@ -9,6 +9,7 @@ import {
   MAX_PRODUCT_NAME,
   cartGross,
   cartUnits,
+  cartTotals,
   centavosToDisplay,
   closeReminderDue,
   hasOptions,
@@ -29,14 +30,14 @@ import {
   type Settings,
 } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
-import { useCart, type SavedNote } from '../cart/store.ts';
+import { useCart, type EditTarget, type SavedNote } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
 import { OptionSheet } from '../components/OptionSheet.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage, formatManilaDate } from '../format.ts';
-import { ROUTES, href, navigate, slipRoute } from '../router.ts';
+import { ROUTES, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
   product: PricedProduct;
@@ -220,16 +221,39 @@ function SavedToast({ note }: { note: SavedNote }) {
 }
 
 /** Grumpy's | Food Stall at the top of the order screen (specs/v4 F1-02). */
-function BusinessSwitcher({ businesses, current, onPick }: { businesses: Business[]; current: Business; onPick: (b: Business) => void }) {
+function BusinessSwitcher({ businesses, current, onPick, locked }: {
+  businesses: Business[];
+  current: Business;
+  onPick: (b: Business) => void;
+  /** Edit mode: an order never moves business (specs/v4 F4-06). */
+  locked: boolean;
+}) {
   return (
     <div className="business-switcher" role="group" aria-label="Business">
       {businesses.map((b) => (
         <button key={b.id} type="button" className="business-option" aria-pressed={b.id === current.id}
+          disabled={locked && b.id !== current.id}
           style={{ '--business-color': b.color } as CSSProperties} onClick={() => onPick(b)}>
           {b.label}
         </button>
       ))}
     </div>
+  );
+}
+
+/** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06): the live total of the edited order. */
+function EditBanner({ editing, netCentavos }: { editing: EditTarget; netCentavos: number }) {
+  const { dispatch } = useCart();
+  return (
+    <section className="edit-banner" aria-label="Edit mode">
+      <span>Editing {editing.customer}'s order · <strong>{centavosToDisplay(netCentavos)}</strong></span>
+      <button type="button" className="secondary" onClick={() => {
+        dispatch({ type: 'clear' });
+        navigate(unpaidOrderRoute(editing.orderId), { replace: true });
+      }}>
+        Cancel
+      </button>
+    </section>
   );
 }
 
@@ -249,6 +273,12 @@ export function OrderScreen({ settings }: { settings: Settings }) {
   const [optionsFor, setOptionsFor] = useState<PricedProduct | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const editing = state.editing;
+
+  // Edit mode stays on the order's business, also after a reload (F4-06).
+  useEffect(() => {
+    if (editing && business && business.id !== editing.businessId) void switchTo(editing.businessId);
+  }, [editing, business, switchTo]);
 
   // Until the business is known, show no products: showing every product first and then the
   // business's menu moved tiles under the seller's finger (caught by a flaky E2E run, T4).
@@ -291,7 +321,10 @@ export function OrderScreen({ settings }: { settings: Settings }) {
 
   return (
     <main className="screen order-screen">
-      {business && businesses.length > 1 && <BusinessSwitcher businesses={businesses} current={business} onPick={pickBusiness} />}
+      {business && businesses.length > 1 && (
+        <BusinessSwitcher businesses={businesses} current={business} onPick={pickBusiness} locked={editing !== undefined} />
+      )}
+      {editing && <EditBanner editing={editing} netCentavos={cartTotals(state.cart).netCentavos} />}
       <header className="screen-header">
         <h1>{settings.businessName}</h1>
         <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
@@ -345,7 +378,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
 
       <div className="cart-bar">
-        {state.saved && !state.undo && <SavedToast note={state.saved} />}
+        {state.saved && !state.undo && !editing && <SavedToast note={state.saved} />}
         {state.undo && <UndoToast removed={state.undo} />}
         {last && <RepeatLastStepper entry={last} />}
         {units > 0 ? (

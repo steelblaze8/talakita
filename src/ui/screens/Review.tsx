@@ -2,20 +2,19 @@
  * Review (specs/v4 F3-02, replaces Checkout, HANDOFF §6.3): the business,
  * lines, Senior/PWD (unchanged rules; details optional and phone-only),
  * totals, an optional customer, and two ways to save: Paid (with the payment
- * sheet, F3-04) or Pay later (needs a customer, F3-06).
+ * sheet, F3-04) or Pay later (needs a customer, F3-06). In edit mode (F4-06)
+ * it saves the changes to an unpaid order instead.
  */
 import { useId, useState, type FormEvent } from 'react';
-import { getDb, recordSale, useCustomerSuggestions } from '../../data/index.ts';
+import { getDb, recordSale, saveOrderEdit, useOrder } from '../../data/index.ts';
 import {
   cartLines,
   cartTotals,
   centavosToDisplay,
-  centavosToPlain,
   cleanCustomerLabel,
-  computeChange,
+  editLines,
   entryName,
   hasMarkedLines,
-  parsePesos,
   saveConfirmation,
   type Beneficiary,
   type BeneficiaryType,
@@ -24,11 +23,14 @@ import {
   type OrderTotals,
 } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
-import { useCart } from '../cart/store.ts';
+import { useCart, type EditTarget } from '../cart/store.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
+import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
+import { PaymentSheet } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { VoidSheet } from '../components/VoidSheet.tsx';
 import { errorMessage } from '../format.ts';
-import { ROUTES, href, navigate } from '../router.ts';
+import { ROUTES, href, navigate, unpaidOrderRoute } from '../router.ts';
 
 const TYPE_LABEL: Record<DiscountType, string> = { none: 'None', senior: 'Senior', pwd: 'PWD' };
 
@@ -137,68 +139,6 @@ function Totals({ totals }: { totals: OrderTotals }) {
   );
 }
 
-/** Quick cash amounts on the payment sheet (F3-04), in centavos. */
-const CASH_CHIPS = [10_000, 20_000, 50_000, 100_000];
-
-/** "Ate Joy", "Kuya Ben": recent customers matching what's typed (F3-03). Tapping one fills the field. */
-function CustomerSuggestions({ query, onPick }: { query: string; onPick: (label: string) => void }) {
-  const found = useCustomerSuggestions(query);
-  const typed = cleanCustomerLabel(query).toLowerCase();
-  const shown = (found ?? []).filter((label) => label.toLowerCase() !== typed);
-  if (shown.length === 0) return null;
-  return (
-    <div className="chips" role="group" aria-label="Recent customers">
-      {shown.map((label) => (
-        <button key={label} type="button" className="chip" onClick={() => onPick(label)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Paid (F3-04): cash is optional; below the total is blocked. */
-function PaymentSheet({ dueCentavos, saving, error, onDone, onClose }: {
-  dueCentavos: number;
-  saving: boolean;
-  error: string | null;
-  onDone: (cashCentavos: number | undefined) => void;
-  onClose: () => void;
-}) {
-  const cashId = useId();
-  const { state, dispatch } = useCart();
-  const setCash = (cashInput: string) => dispatch({ type: 'setCash', cashInput });
-  const cash = state.cashInput.trim() ? parsePesos(state.cashInput) : undefined;
-  const change = cash === undefined || cash === null ? null : computeChange(cash, dueCentavos);
-  const problem = cash === null ? 'Enter cash like 200 or 500.' : change && !change.ok ? `Short by ${centavosToDisplay(change.shortByCentavos)}` : null;
-
-  return (
-    <Sheet title="Payment" onClose={onClose}>
-      <p className="payment-due">Amount due <strong data-testid="payment-due">{centavosToDisplay(dueCentavos)}</strong></p>
-      <div className="chips" role="group" aria-label="Quick cash">
-        <button type="button" className="chip" onClick={() => setCash(centavosToPlain(dueCentavos))}>Exact</button>
-        {CASH_CHIPS.map((c) => (
-          <button key={c} type="button" className="chip" disabled={c < dueCentavos} onClick={() => setCash(centavosToPlain(c))}>
-            ₱{c / 100}
-          </button>
-        ))}
-      </div>
-      <div className="field">
-        <label htmlFor={cashId}>Cash received (optional)</label>
-        <input id={cashId} value={state.cashInput} inputMode="decimal" placeholder="0.00" autoComplete="off"
-          onChange={(e) => setCash(e.target.value)} aria-invalid={problem ? true : undefined} />
-      </div>
-      {problem && <p className="error" role="alert">{problem}</p>}
-      {change?.ok && <p className="change" data-testid="change">Change: <strong>{centavosToDisplay(change.changeCentavos)}</strong></p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button type="button" className="cart-bar-button center" disabled={saving || problem !== null}
-        onClick={() => onDone(cash ?? undefined)}>
-        Done
-      </button>
-    </Sheet>
-  );
-}
-
 /** Pay later with no customer yet (F3-06): "Who will pay later?", the field focused, with suggestions. */
 function CustomerPrompt({ saving, error, onSave, onClose }: {
   saving: boolean;
@@ -227,6 +167,27 @@ function CustomerPrompt({ saving, error, onSave, onClose }: {
   );
 }
 
+/** Edit mode with every line removed (F4-07): an unpaid order can't be emptied, so offer to void it. */
+function NothingLeft({ editing }: { editing: EditTarget }) {
+  const { dispatch } = useCart();
+  const data = useOrder(editing.orderId);
+  const [voiding, setVoiding] = useState(false);
+  return (
+    <main className="screen">
+      <header className="screen-header"><h1>Edit order</h1></header>
+      <p>Nothing left on this order. An unpaid order can’t be emptied: void it instead, or add items.</p>
+      <a className="button secondary" href={href(ROUTES.order)}>‹ Add items</a>
+      <button type="button" className="danger-outline" disabled={!data} onClick={() => setVoiding(true)}>Void order…</button>
+      {voiding && data && (
+        <VoidSheet order={data.order} onClose={() => setVoiding(false)} onVoided={() => {
+          dispatch({ type: 'clear' });
+          navigate(unpaidOrderRoute(editing.orderId), { replace: true });
+        }} />
+      )}
+    </main>
+  );
+}
+
 export function Review() {
   const customerId = useId();
   const { state, dispatch } = useCart();
@@ -237,8 +198,10 @@ export function Review() {
   const [sheet, setSheet] = useState<'paid' | 'customer' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const editing = state.editing;
 
   if (state.cart.entries.length === 0) {
+    if (editing) return <NothingLeft editing={editing} />;
     return (
       <main className="screen">
         <header className="screen-header"><h1>Review</h1></header>
@@ -275,6 +238,19 @@ export function Review() {
     }
   }
 
+  async function saveChanges(target: EditTarget) {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveOrderEdit(getDb(), target.orderId, editLines(state.cart, target.itemIds.map((id) => ({ id }))), marked ? state.beneficiaries : []);
+      dispatch({ type: 'clear' });
+      navigate(unpaidOrderRoute(target.orderId), { replace: true });
+    } catch (e) {
+      setError(errorMessage(e));
+      setSaving(false);
+    }
+  }
+
   function payLater() {
     if (customer) void save({ payLater: customer });
     else {
@@ -286,9 +262,10 @@ export function Review() {
   return (
     <main className="screen checkout">
       <header className="screen-header row-between">
-        <h1>Review <BusinessTag business={business} /></h1>
+        <h1>{editing ? 'Edit order' : 'Review'} <BusinessTag business={business} /></h1>
         <a href={href(ROUTES.order)} className="link">‹ Add more</a>
       </header>
+      {editing && <p className="muted">{editing.customer}’s order · unpaid</p>}
 
       <ul className="list checkout-lines" aria-label="Order items">
         {state.cart.entries.map((e, i) => (
@@ -308,29 +285,43 @@ export function Review() {
 
       <section className="card stack">
         <Totals totals={totals} />
-        <div className="field">
-          <label htmlFor={customerId}>Customer (optional)</label>
-          <input id={customerId} value={state.customerInput} autoComplete="off" placeholder="Ate Joy, Table 2"
-            onChange={(e) => dispatch({ type: 'setCustomer', customerInput: e.target.value })} />
-        </div>
-        <CustomerSuggestions query={state.customerInput} onPick={(customerInput) => dispatch({ type: 'setCustomer', customerInput })} />
+        {!editing && (
+          <>
+            <div className="field">
+              <label htmlFor={customerId}>Customer (optional)</label>
+              <input id={customerId} value={state.customerInput} autoComplete="off" placeholder="Ate Joy, Table 2"
+                onChange={(e) => dispatch({ type: 'setCustomer', customerInput: e.target.value })} />
+            </div>
+            <CustomerSuggestions query={state.customerInput} onPick={(customerInput) => dispatch({ type: 'setCustomer', customerInput })} />
+          </>
+        )}
       </section>
 
       {error && sheet === null && <p className="error" role="alert">{error}</p>}
 
-      <div className="cart-bar review-actions">
-        <button type="button" className="cart-bar-button secondary center" disabled={saving || businessLoading} onClick={payLater}>
-          Pay later
-        </button>
-        <button type="button" className="cart-bar-button save" disabled={saving || businessLoading}
-          onClick={() => { setError(null); setSheet('paid'); }}>
-          <span>Paid</span>
-          <strong>{centavosToDisplay(totals.netCentavos)}</strong>
-        </button>
-      </div>
+      {editing ? (
+        <div className="cart-bar">
+          <button type="button" className="cart-bar-button save" disabled={saving} onClick={() => void saveChanges(editing)}>
+            <span>Save changes</span>
+            <strong>{centavosToDisplay(totals.netCentavos)}</strong>
+          </button>
+        </div>
+      ) : (
+        <div className="cart-bar review-actions">
+          <button type="button" className="cart-bar-button secondary center" disabled={saving || businessLoading} onClick={payLater}>
+            Pay later
+          </button>
+          <button type="button" className="cart-bar-button save" disabled={saving || businessLoading}
+            onClick={() => { setError(null); setSheet('paid'); }}>
+            <span>Paid</span>
+            <strong>{centavosToDisplay(totals.netCentavos)}</strong>
+          </button>
+        </div>
+      )}
 
       {sheet === 'paid' && (
-        <PaymentSheet dueCentavos={totals.netCentavos} saving={saving} error={error}
+        <PaymentSheet dueCentavos={totals.netCentavos} cashInput={state.cashInput}
+          onCashChange={(cashInput) => dispatch({ type: 'setCash', cashInput })} saving={saving} error={error}
           onDone={(cashCentavos) => void save({ cashCentavos })} onClose={() => setSheet(null)} />
       )}
       {sheet === 'customer' && (

@@ -11,6 +11,7 @@ import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
 import { listDayCloses } from './dayCloses.ts';
 import { getOrderWithItems, listOrders, listOrdersWithItems, recentCustomers } from './orders.ts';
+import { listUnpaid, unpaidCount } from './payments.ts';
 import { listProducts } from './products.ts';
 import { getSettings } from './settings.ts';
 
@@ -55,3 +56,9 @@ export const useLastBusinessId = () => useLiveQuery(async () => (await getLastBu
 
 /** Customer names to suggest for what's typed (specs/v4 F3-03). */
 export const useCustomerSuggestions = (query: string) => useLiveQuery(() => recentCustomers(getDb(), new Date(), query), [query]);
+
+/** The Unpaid tab's badge (specs/v4 F4-01). */
+export const useUnpaidCount = () => useLiveQuery(() => unpaidCount(getDb()), []);
+
+/** Unpaid orders with their items (F4-02). */
+export const useUnpaidOrders = () => useLiveQuery(() => listUnpaid(getDb()), []);

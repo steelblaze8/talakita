@@ -15,7 +15,7 @@ For each task:
 | T5 | ☑ | Product editor with per-business availability/price | F2-08, 09, F1-07 |
 | T6 | ☑ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
 | T7 | ☑ | Review screen, Paid sheet, Pay later + customer prompt, confirmation, slip status | F3-01..09 |
-| T8 | ☐ | Unpaid tab: list, filters, mark paid, pay all, edit mode, void, change customer | F4-01..10, (F4-11) |
+| T8 | ☑ | Unpaid tab: list, filters, mark paid, pay all, edit mode, void, change customer | F4-01..10, (F4-11) |
 | T9 | ☐ | **Gate 2: owner real-phone check** of T7–T8 | — |
 | T10 | ☐ | Domain + UI: Sold/Collected/Unpaid reports, combined tax, per-business close | F5-01..06 |
 | T11 | ☐ | CSV changes + Unpaid CSV | F5-07..09 |

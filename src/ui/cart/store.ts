@@ -34,6 +34,24 @@ export interface CartState {
   undo?: RemovedLine;
   /** The order just saved, for the confirmation on the order screen (F3-07). Not stored. */
   saved?: SavedNote;
+  /** Edit mode (specs/v4 F4-06): the cart holds this unpaid order's lines. Stored, so a reload keeps it. */
+  editing?: EditTarget;
+}
+
+export interface EditTarget {
+  orderId: string;
+  customer: string;
+  businessId: string;
+  /** The order's item ids when editing began: cart entries with these keys keep their item. */
+  itemIds: string[];
+}
+
+function isEditTarget(v: unknown): v is EditTarget {
+  const t = v as EditTarget;
+  return (
+    typeof v === 'object' && v !== null && typeof t.orderId === 'string' && typeof t.customer === 'string' &&
+    typeof t.businessId === 'string' && Array.isArray(t.itemIds) && t.itemIds.every((i) => typeof i === 'string')
+  );
 }
 
 export interface SavedNote {
@@ -61,6 +79,8 @@ export type CartAction =
   /** The order was saved: empty the cart and show the confirmation. */
   | { type: 'saved'; note: SavedNote }
   | { type: 'dismissSaved' }
+  /** Edit mode: replaces the cart with the order's lines. */
+  | { type: 'startEdit'; editing: EditTarget; cart: Cart; beneficiaries: Beneficiary[] }
   | { type: 'clear' };
 
 /** Adding to the next order hides the last confirmation (F3-07). */
@@ -124,6 +144,8 @@ function reduce(state: CartState, action: CartAction): CartState {
       const { saved: _saved, ...rest } = state;
       return rest;
     }
+    case 'startEdit':
+      return { ...EMPTY_STATE, cart: action.cart, beneficiaries: action.beneficiaries, editing: action.editing };
     case 'clear':
       return EMPTY_STATE;
   }
@@ -142,6 +164,7 @@ export function loadCartState(): CartState {
       beneficiaries: Array.isArray(parsed.beneficiaries) ? parsed.beneficiaries : [],
       cashInput: typeof parsed.cashInput === 'string' ? parsed.cashInput : '',
       customerInput: typeof parsed.customerInput === 'string' ? parsed.customerInput : '',
+      ...(isEditTarget(parsed.editing) ? { editing: parsed.editing } : {}),
     };
   } catch {
     return EMPTY_STATE;
@@ -150,7 +173,7 @@ export function loadCartState(): CartState {
 
 export function saveCartState(state: CartState): void {
   try {
-    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput && !state.customerInput) {
+    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput && !state.customerInput && !state.editing) {
       sessionStorage.removeItem(STORAGE_KEY);
     } else {
       const { undo: _undo, saved: _saved, ...kept } = state;

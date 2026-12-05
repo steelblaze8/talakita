@@ -802,3 +802,54 @@ New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No sc
 - Older E2E: the page object `CheckoutPage` became `ReviewPage`. Specs open the slip from the confirmation. One slip assertion now expects the business's full name.
 
 **Gates:** lint, typecheck, 950 unit tests, 204 E2E on both phones (2 expected skips). Checked visually in the preview at phone size.
+
+## D63 — v4 T8: the Unpaid tab, paying, edit mode, void, change customer, copy summary (F4-01..12)
+
+**Unpaid tab (F4-01, F4-02, F4-03):**
+- The tab sits second in the bottom nav (Order · Unpaid · History · Reports · Products · Settings).
+- Its red badge counts unpaid, non-voided orders of both businesses, from the `paymentStatus` index. It is hidden at 0.
+- **[Claude Code: choose]** The count is the link's description (`aria-describedby`), not part of its name, so the tab stays "Unpaid".
+- The list shows customer groups (`groupUnpaid`), oldest first, with total, "N orders · age" and Pay all.
+- Order rows show the business tag, time ("Dec 4 · 09:12" when not today), items and amount.
+- Filter chips: All | Grumpy's | Food Stall.
+
+**Order actions:**
+- Tapping a row opens the order at `#/unpaid/<id>`, a new route so Back returns to Unpaid even after the order is paid. An unpaid order shows **Mark paid**, **Edit order**, **Change customer** and **Void order…**.
+- A paid order shows only Void (F4-08).
+- History marks orders still unpaid with an "Unpaid · Ate Joy" tag.
+
+**Paying (F4-04, F4-05, F4-12):**
+- The F3-04 payment sheet is now a shared component, `PaymentSheet`.
+- Mark paid uses `markOrderPaid`.
+- Pay all uses `payOrders`: one payment group per business, lists each business with its subtotal, and takes one cash amount (the split is D61).
+- **[Claude Code: choose]** Under a business filter, Pay all pays only that business's orders of the customer.
+- A slip paid with others says "Paid together with N other order(s)" and shows the group's cash and change.
+
+**Edit mode (F4-06, F4-07):**
+- Edit order puts the order's lines into the cart (`cartFromItems`, keyed by item id) on the order's business and opens the order screen.
+- **[Claude Code: choose]** The banner "Editing Ate Joy's order · ₱… · Cancel" shows the live total. The switcher is locked to the order's business. Edit mode survives a reload.
+- If the cart already holds a new order, the app asks "Clear the cart and edit this order?"
+- Review in edit mode has **Save changes** and no customer field or Pay buttons. `saveOrderEdit` → `applyEdit`: kept items are updated, new ones added, left-out ones soft-removed. Totals are recomputed, and Senior/PWD details are replaced in the local table.
+- With every line removed, Review says "Nothing left on this order." and offers **Void order…** (F4-07).
+- Cancel leaves edit mode without saving.
+
+**Writes:** every order change now goes through `writeOrderChange`, which writes only the fields that differ, using `update()` (a removed field becomes undefined, which deletes it). This replaces the fixed void/print field list. Items use the same field diff.
+
+**Void (F4-09):** unpaid orders get the quick picks "Cancelled", "Mistake", "Customer didn't pay".
+
+**Change customer (F4-10):** a sheet with the name, recent-customer suggestions and Save. The list regroups at once.
+
+**Copy summary (F4-11, SHOULD):**
+- `unpaidSummary` gives the customer, total, and each order with business, time, items and amount.
+- A long-press on the name opens it. **[Claude Code: choose]** A tap opens it too, so it's reachable without a long-press.
+- Copy uses the clipboard. Where that's blocked, the text is selected to copy by hand.
+
+**For T12 (sync):** staff phones now change more order fields: payment, customer, totals, and item rows. The Dexie Cloud member permissions in the E9 live helper (`update: orders: [void and print fields]`) must be widened when T12 lands.
+
+**Tests:**
+- Domain: edit cart round trip, copy summary text, paid-together slip.
+- Data (`payments.test.ts`): count/list, mark paid, pay all per business, change customer, save changes with soft-removes and local details.
+- Store: edit mode and its reload.
+- E2E (`e2e/specs/unpaid/unpaid.spec.ts`, real menus, clock fixed at noon Manila): badge and groups; filters; mark paid; pay all across businesses and paid together; the F4-06 example (Okinawa + Beef Tapa = ₱178.00); Senior/PWD and removal, then emptying offers Void with the new picks; Cancel; paid orders locked; void with "Customer didn't pay"; change customer regroups; Copy summary; no badge at 0.
+
+**Gates:** lint, typecheck, 969 unit tests, 228 E2E on both phones (2 expected skips). Checked in the preview at phone size: list, slip actions, edit banner. That check fixed two layout problems: the group header, and the row amounts.

@@ -3,9 +3,10 @@
  * together (one payment per business), editing unpaid orders, and the
  * Unpaid list. Pure: ids and time are injected.
  */
+import { cartLines, type Cart, type CartEntry } from './cart.ts';
 import { centavosToDisplay, sumCentavos } from './money.ts';
 import { cleanCustomerLabel, computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
-import { addDays, manilaDateKey } from './time.ts';
+import { addDays, manilaDateKey, manilaDateTime } from './time.ts';
 import type { Order, OrderItem, PaymentGroup } from './types.ts';
 
 const PAID_LOCKED = 'Paid orders can’t be changed. Void it instead if it was a mistake.';
@@ -303,4 +304,46 @@ export function saveConfirmation(order: Order): string {
   return order.changeCentavos !== undefined
     ? `Saved · Paid · Change ${centavosToDisplay(order.changeCentavos)}`
     : `Saved · Paid · ${centavosToDisplay(order.netCentavos)}`;
+}
+
+/**
+ * Edit mode (F4-06): the order's lines (removed ones left out) as a cart,
+ * each entry keyed by its item id so saving knows which lines were kept.
+ */
+export function cartFromItems(items: readonly OrderItem[]): Cart {
+  const entries = items
+    .filter((i) => !i.removed)
+    .sort((a, b) => a.lineNo - b.lineNo)
+    .map(
+      (i): CartEntry => ({
+        key: i.id,
+        ...(i.productId !== undefined ? { productId: i.productId } : {}),
+        productName: i.productName,
+        unitPriceCentavos: i.unitPriceCentavos,
+        qty: i.qty,
+        discountType: i.discountType,
+        ...(i.selectedOptions.length ? { selectedOptions: i.selectedOptions.map((s) => ({ ...s })) } : {}),
+        ...(i.displayName && i.displayName !== i.productName ? { displayName: i.displayName } : {}),
+      }),
+    );
+  return { entries, recent: entries.map((e) => e.key) };
+}
+
+/** The edited cart as edit lines: an entry still keyed by one of the order's items keeps that item. */
+export function editLines(cart: Cart, items: readonly Pick<OrderItem, 'id'>[]): EditLine[] {
+  const ids = new Set(items.map((i) => i.id));
+  const lines = cartLines(cart);
+  return cart.entries.map((e, i) => (ids.has(e.key) ? { ...lines[i]!, itemId: e.key } : lines[i]!));
+}
+
+/** "Copy summary" for Messenger (F4-11): the customer, what they owe, and each order. */
+export function unpaidSummary(group: UnpaidGroup, items: readonly OrderItem[], businessLabels: Readonly<Record<string, string>>): string {
+  const count = group.orders.length;
+  const out = [`${group.customer} · ${centavosToDisplay(group.totalCentavos)} · ${count} ${count === 1 ? 'order' : 'orders'}`];
+  for (const o of group.orders) {
+    out.push(`${businessLabels[o.businessId] ?? o.businessId} · ${manilaDateTime(o.createdAt)} · ${centavosToDisplay(o.netCentavos)}`);
+    const own = items.filter((i) => i.orderId === o.id && !i.removed).sort((a, b) => a.lineNo - b.lineNo);
+    for (const i of own) out.push(`  ${i.qty} × ${i.displayName || i.productName}`);
+  }
+  return out.join('\n');
 }

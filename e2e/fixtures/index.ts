@@ -1,7 +1,7 @@
 /**
  * The one `test` / `expect` every spec imports (HANDOFF_v3 §1.3).
  *
- * Page objects:   app (every screen), orderPage, reviewPage, slipPage, productsPage
+ * Page objects:   app (every screen), orderPage, reviewPage, slipPage, unpaidPage, productsPage
  * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
  *                 withOrders(n), seedApp({...}), manilaClock(date),
  *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
@@ -22,6 +22,7 @@ import type { ReviewPage } from '../pages/ReviewPage.ts';
 import type { OrderPage } from '../pages/OrderPage.ts';
 import type { ProductsPage } from '../pages/ProductsPage.ts';
 import type { SlipPage } from '../pages/SlipPage.ts';
+import type { UnpaidPage } from '../pages/UnpaidPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
 import { seedDatabase } from '../utils/idb.ts';
@@ -86,6 +87,7 @@ interface Fixtures {
   orderPage: OrderPage;
   reviewPage: ReviewPage;
   slipPage: SlipPage;
+  unpaidPage: UnpaidPage;
   productsPage: ProductsPage;
   /** Setup finished, no products, on the order screen. */
   onboardedApp: OrderPage;
@@ -137,6 +139,7 @@ export const test = base.extend<Options & Fixtures>({
   orderPage: async ({ app }, use) => use(app.order),
   reviewPage: async ({ app }, use) => use(app.review),
   slipPage: async ({ app }, use) => use(app.slip),
+  unpaidPage: async ({ app }, use) => use(app.unpaid),
   productsPage: async ({ app }, use) => use(app.products),
 
   seedApp: async ({ app, appSettings }, use) => {

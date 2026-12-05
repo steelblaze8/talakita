@@ -8,6 +8,8 @@ export const ROUTES = {
   order: '/',
   /** Review (specs/v4 F3-02), was Checkout. */
   review: '/review',
+  /** Unpaid orders (specs/v4 F4). */
+  unpaid: '/unpaid',
   history: '/history',
   reports: '/reports',
   products: '/products',
@@ -15,27 +17,31 @@ export const ROUTES = {
   /** End-of-day close (HANDOFF_v2 §4), reached from Reports. */
   close: '/close',
 } as const;
-export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}`;
+export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}` | `/unpaid/${string}`;
 
 /** Slip right after saving a sale. */
 export const slipRoute = (orderId: string): Route => `/slip/${encodeURIComponent(orderId)}`;
 /** A past order opened from History. */
 export const orderRoute = (orderId: string): Route => `/order/${encodeURIComponent(orderId)}`;
+/** An order opened from the Unpaid tab (specs/v4 F4): Back returns there. */
+export const unpaidOrderRoute = (orderId: string): Route => `/unpaid/${encodeURIComponent(orderId)}`;
 
 /** Parsed current location. */
 export type Location =
   | { name: 'order' }
   | { name: 'review' }
+  | { name: 'unpaid' }
   | { name: 'history' }
   | { name: 'reports' }
   | { name: 'products' }
   | { name: 'settings' }
   | { name: 'close' }
   | { name: 'slip'; orderId: string }
-  | { name: 'orderDetail'; orderId: string };
+  | { name: 'orderDetail'; orderId: string; from: 'history' | 'unpaid' };
 
 const SIMPLE: Record<string, Location> = {
   [ROUTES.review]: { name: 'review' },
+  [ROUTES.unpaid]: { name: 'unpaid' },
   [ROUTES.history]: { name: 'history' },
   [ROUTES.reports]: { name: 'reports' },
   [ROUTES.products]: { name: 'products' },
@@ -46,10 +52,11 @@ const SIMPLE: Record<string, Location> = {
 export function parseLocation(path: string): Location {
   const simple = SIMPLE[path];
   if (simple) return simple;
-  const m = /^\/(slip|order)\/([^/]+)$/.exec(path);
+  const m = /^\/(slip|order|unpaid)\/([^/]+)$/.exec(path);
   if (m?.[2]) {
     const orderId = decodeURIComponent(m[2]);
-    return m[1] === 'slip' ? { name: 'slip', orderId } : { name: 'orderDetail', orderId };
+    if (m[1] === 'slip') return { name: 'slip', orderId };
+    return { name: 'orderDetail', orderId, from: m[1] === 'unpaid' ? 'unpaid' : 'history' };
   }
   return { name: 'order' };
 }

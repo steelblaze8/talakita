@@ -27,6 +27,11 @@ export class ReviewPage {
   readonly paidButton: Locator;
   readonly paymentSheet: PaymentSheet;
   readonly customerPrompt: CustomerPrompt;
+  /** Edit mode (specs/v4 F4-06). */
+  readonly saveChangesButton: Locator;
+  /** "Nothing left on this order": void it instead (F4-07). */
+  readonly nothingLeft: Locator;
+  readonly voidInsteadButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -45,6 +50,9 @@ export class ReviewPage {
     this.paidButton = page.getByRole('button', { name: /^Paid/ });
     this.paymentSheet = new PaymentSheet(page);
     this.customerPrompt = new CustomerPrompt(page);
+    this.saveChangesButton = page.getByRole('button', { name: 'Save changes' });
+    this.nothingLeft = page.getByText('Nothing left on this order.');
+    this.voidInsteadButton = page.getByRole('button', { name: 'Void order…' });
   }
 
   /** A line by its display name, e.g. "Pancit" or "Milktea – Okinawa, 700ml". */
@@ -123,6 +131,10 @@ export class ReviewPage {
   async save(): Promise<void> {
     await this.paid();
     await this.paymentSheet.done();
+  }
+
+  async saveChanges(): Promise<void> {
+    await this.saveChangesButton.click();
   }
 
   /** Paid → cash → Done. */

@@ -45,8 +45,15 @@ Scenario: [F4-08] paid orders cannot be edited
 - **Sync safety of edits (F4-07):** an edit writes the changed order fields and item rows with `update()` (field-level, E9 D47/D51), never whole-object puts. Two phones editing the same unpaid order is resolved per field, newer wins.
 - **Cash on a group payment (F4-05):** cash and change live on the `PaymentGroup`, not on the orders. Each order slip shows the group line and the group's cash and change.
 - **Age labels (F4-02):** Manila time. Same Manila day: under 1 hour "N min" (at least "1 min"), else "1 hr" / "N hrs". The previous Manila day: "yesterday" (even if under 24 hours ago). Older: "N days", counted in Manila dates.
+- **Where the actions are (F4-04, F4-06, F4-09, F4-10):** tapping an order on the Unpaid list opens its slip, which has Mark paid, Edit order, Change customer and Void. Back returns to the Unpaid list. **Pay all** is on each customer group.
+- **Pay all with a filter (F4-03, F4-12):** under Grumpy's or Food Stall, Pay all pays only that business's orders of the customer. Under All, the sheet lists each business and its subtotal, takes one cash amount, and records one payment per business.
+- **Edit mode (F4-06):** the banner shows the order's total as edited, live. The business switcher is locked to the order's business. Starting an edit while the cart has a new order asks first ("Clear & edit"). Save changes is on Review, where the Senior/PWD marks are.
+- **Copy summary (F4-11):** a long-press on the customer's name opens it; a tap does too, so it works without a long-press. Where the phone blocks copying, the text is selected to copy by hand.
+- **Unpaid badge (F4-01):** hidden at 0. The number is the tab's description, so the tab's name stays "Unpaid".
+- **Void quick picks (F4-09):** unpaid orders get "Cancelled", "Mistake", "Customer didn't pay"; paid orders keep the earlier picks.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F4 and §5 examples 3 and 5.
 - v4.1 (2026-12-05): age labels count Manila days (an order from 11:30 PM is "yesterday" at 10 AM), T6.
+- v4.2 (2026-12-05): notes on where the actions are, Pay all with a filter, edit mode, Copy summary, the badge and void picks, T8.

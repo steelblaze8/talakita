@@ -1356,3 +1356,105 @@ button.chip {
 .slip-status.is-unpaid {
   color: var(--color-danger);
 }
+
+/* ---------- Unpaid (specs/v4 F4) ---------- */
+
+.bottom-nav a {
+  position: relative;
+  font-size: 0.8rem;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.2rem;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.unpaid-group .row-between {
+  display: flex;
+  align-items: center;
+}
+
+.unpaid-customer {
+  padding: 0;
+  min-height: var(--tap-min);
+  background: none;
+  border: 0;
+  color: var(--color-text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-align: left;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.chip[aria-pressed='true'][style] {
+  border-color: var(--business-color);
+  color: var(--business-color);
+  background: var(--color-surface);
+}
+
+.payment-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.payment-parts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-text {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.slip-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.slip-actions > :first-child {
+  grid-column: 1 / -1;
+}
+
+.slip-together {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--color-warn-bg, #fef3c7);
+  border: 2px solid var(--business-color, var(--color-brand));
+}
+
+.business-option:disabled {
+  opacity: 0.4;
+}
+
+.unpaid-tag {
+  margin-left: 0.35rem;
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}

@@ -63,6 +63,7 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
       </dl>
 
       <p className={`slip-status ${slip.status === 'UNPAID' ? 'is-unpaid' : 'is-paid'}`} data-testid="slip-status">{slip.status}</p>
+      {slip.paidTogether && <p className="slip-together" data-testid="slip-paid-together">{slip.paidTogether}</p>}
 
       <p className="slip-powered-by" data-testid="slip-powered-by">{slip.poweredBy}</p>
       <footer className="slip-footer" data-testid="slip-footer">{slip.footer}</footer>

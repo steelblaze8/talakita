@@ -130,3 +130,22 @@ describe('payment status on the slip (specs/v4 F3-09)', () => {
     expect(slipToText(paidSlip)).toMatch(/\bPAID\b/);
   });
 });
+
+describe('paid together (specs/v4 F4-05)', () => {
+  it('[F4-05] an order paid with others says so, with the group’s cash and change', async () => {
+    const { payGroup } = await import('./payment.ts');
+    const now = '2026-12-05T02:00:00.000Z';
+    const make = (n: number) =>
+      createOrder({ deviceId: 'd', staffName: 'A', lines: [{ productName: 'Lomi', unitPriceCentavos: n, qty: 1, discountType: 'none' }], payLater: true, customerLabel: 'Ate Joy' }, { now, newId: ids() });
+    const [a, b, c] = [make(9000), make(10_000), make(11_000)];
+    const paid = payGroup([a.order, b.order, c.order], { cash: 50_000, now, newId: () => 'grp-1' });
+    const slip = buildSlip(paid.orders[0]!, a.items, 'Food Stall', paid.groups[0]);
+    expect(slip).toMatchObject({ status: 'PAID', paidTogether: 'Paid together with 2 other orders', cashCentavos: 50_000, changeCentavos: 20_000 });
+    expect(slipToText(slip).replace(/\s+/g, ' ')).toContain('Paid together with 2 other orders'); // wrapped at 32 columns
+    const two = payGroup([a.order, b.order], { now, newId: () => 'grp-2' });
+    expect(buildSlip(two.orders[0]!, a.items, 'Food Stall', two.groups[0])).toMatchObject({ paidTogether: 'Paid together with 1 other order' });
+    expect(buildSlip(two.orders[0]!, a.items, 'Food Stall', two.groups[0])).not.toHaveProperty('cashCentavos');
+    const alone = payGroup([a.order], { now, newId: () => 'grp-3' });
+    expect(buildSlip(alone.orders[0]!, a.items, 'Food Stall', alone.groups[0])).not.toHaveProperty('paidTogether');
+  });
+});

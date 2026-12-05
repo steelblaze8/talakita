@@ -39,6 +39,9 @@ export class OrderPage {
   /** "Saved · Paid · Change ₱62.00" after saving (specs/v4 F3-07). */
   readonly savedNote: Locator;
   readonly viewSlipLink: Locator;
+  /** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06). */
+  readonly editBanner: Locator;
+  readonly cancelEditButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -59,6 +62,12 @@ export class OrderPage {
     this.priceDots = page.getByTestId('price-dot');
     this.savedNote = page.getByRole('status').filter({ hasText: /^Saved · / });
     this.viewSlipLink = this.savedNote.getByRole('link', { name: 'View slip' });
+    this.editBanner = page.getByRole('region', { name: 'Edit mode' });
+    this.cancelEditButton = this.editBanner.getByRole('button', { name: 'Cancel' });
+  }
+
+  async cancelEdit(): Promise<void> {
+    await this.cancelEditButton.click();
   }
 
   /** The slip of the order just saved, from the confirmation. */

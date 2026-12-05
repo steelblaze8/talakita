@@ -23,6 +23,7 @@ import {
   type DayRange,
   type Order,
   type OrderItem,
+  type PaymentGroup,
   type PrintStatus,
 } from '../domain/index.ts';
 import { DEVICE_KEY, systemDeps, type Deps, type OrderBeneficiaries, type StoredOrder, type TalaKitaDB } from './db.ts';
@@ -42,6 +43,8 @@ export interface Sale {
 export interface OrderWithItems {
   order: Order;
   items: OrderItem[];
+  /** The payment it was paid with together with other orders (specs/v4 F4-05). */
+  group?: PaymentGroup;
 }
 
 /** The order row to store: everything but the Senior/PWD details. */
@@ -84,23 +87,43 @@ export async function recordSale(db: TalaKitaDB, sale: Sale, deps: Deps = system
   });
 }
 
-/** The fields a void or print-status change may touch (the rest never change after save). */
-const CHANGEABLE = ['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt'] as const;
+/**
+ * The stored fields that differ between two versions of an order; a field
+ * that's gone is set to undefined, which update() deletes. Senior/PWD
+ * details are left out: they live in the local table.
+ */
+export function changedFields<T extends object>(current: T, next: T, skip: readonly string[] = ['beneficiaries']): Partial<T> {
+  const fields: Record<string, unknown> = {};
+  const a = current as Record<string, unknown>;
+  const b = next as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!skip.includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])) fields[k] = b[k];
+  }
+  return fields as Partial<T>;
+}
 
-async function changeOrder(db: TalaKitaDB, id: string, change: (order: Order) => Order): Promise<Order> {
+/** Writes an allowed change to an order, field by field (no whole-object put). Call inside a transaction. */
+export async function writeOrderChange(db: TalaKitaDB, current: Order, next: Order): Promise<Order> {
+  if (next === current) return current;
+  if (!isAllowedOrderChange(current, next)) throw new OrderError('saved orders cannot be edited');
+  // update(), not put(): with cloud sync a whole-object put would race other
+  // phones' changes, while update() merges per field (DECISIONS D47).
+  await db.orders.update(current.id, changedFields(toStoredOrder(current), toStoredOrder(next)));
+  return next;
+}
+
+/** One order with this phone's Senior/PWD details; throws when it isn't there. Call inside a transaction. */
+export async function loadOrder(db: TalaKitaDB, id: string): Promise<Order> {
+  const stored = await db.orders.get(id);
+  if (!stored) throw new OrderError('order not found');
+  const [order] = await withBeneficiaries(db, [stored]);
+  return order!;
+}
+
+export async function changeOrder(db: TalaKitaDB, id: string, change: (order: Order) => Order): Promise<Order> {
   return db.transaction('rw', [db.orders, db.beneficiaries], async () => {
-    const stored = await db.orders.get(id);
-    if (!stored) throw new OrderError('order not found');
-    const [current] = await withBeneficiaries(db, [stored]);
-    const next = change(current!);
-    if (next === current) return current;
-    if (!isAllowedOrderChange(current!, next)) throw new OrderError('saved orders cannot be edited');
-    // update(), not put(): with cloud sync a whole-object put would race other
-    // phones' changes, while update() merges per field (DECISIONS D47).
-    const fields: Partial<StoredOrder> = {};
-    for (const k of CHANGEABLE) if (next[k] !== current![k]) Object.assign(fields, { [k]: next[k] });
-    await db.orders.update(id, fields);
-    return next;
+    const current = await loadOrder(db, id);
+    return writeOrderChange(db, current, change(current));
   });
 }
 
@@ -118,11 +141,13 @@ export function setOrderPrintStatus(
 }
 
 export async function getOrderWithItems(db: TalaKitaDB, id: string): Promise<OrderWithItems | undefined> {
-  return db.transaction('r', [db.orders, db.orderItems, db.beneficiaries], async () => {
+  return db.transaction('r', [db.orders, db.orderItems, db.beneficiaries, db.paymentGroups], async () => {
     const stored = await db.orders.get(id);
     if (!stored) return undefined;
     const [order] = await withBeneficiaries(db, [stored]);
-    return { order: order!, items: sortItems(await db.orderItems.where('orderId').equals(id).toArray()) };
+    const items = sortItems(await db.orderItems.where('orderId').equals(id).toArray());
+    const group = order!.paymentGroupId ? await db.paymentGroups.get(order!.paymentGroupId) : undefined;
+    return { order: order!, items, ...(group ? { group } : {}) };
   });
 }
 
