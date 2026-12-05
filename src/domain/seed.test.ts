@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import spec from '../../specs/v4/seed-menu-v4.json';
 import bundled from '../seed/seed-menu-v4.json';
-import { menuSeed, parseSeedMenu, planSeed, seedProductId, SeedError } from './seed.ts';
+import { menuSeed, parseSeedMenu, planSeed, SEED_TIME, seedProductId, SeedError } from './seed.ts';
 import type { Product } from './types.ts';
 
 const NOW = '2026-12-04T02:00:00.000Z';
@@ -51,7 +51,8 @@ describe('planSeed', () => {
   it('[F2-03][F7-05] an empty phone gets both menus: 37 at Grumpy’s, 5 at the stall, prices confirmed, ids from the key', () => {
     const plan = planSeed(seed, { products: [], businesses: [] }, NOW);
     expect(plan.businesses.map((b) => b.id)).toEqual(['grumpys', 'stall']);
-    expect(plan.businesses[0]).toMatchObject({ createdAt: NOW, updatedAt: NOW });
+    expect(plan.businesses[0]).toMatchObject({ createdAt: SEED_TIME, updatedAt: SEED_TIME }); // [F6-05] the same on every phone
+    expect(plan.add[0]).toMatchObject({ createdAt: SEED_TIME, updatedAt: SEED_TIME });
     expect(on(plan.add, 'grumpys')).toHaveLength(37);
     expect(on(plan.add, 'stall')).toHaveLength(5);
     expect(plan.add.every((p) => p.needsPriceReview === false && p.active)).toBe(true);
@@ -63,8 +64,8 @@ describe('planSeed', () => {
       icon: '🥩',
       perBusiness: { grumpys: { available: true, priceCentavos: 10900 } },
       optionGroups: [],
-      createdAt: NOW,
-      updatedAt: NOW,
+      createdAt: SEED_TIME,
+      updatedAt: SEED_TIME,
     });
     expect(new Set(plan.add.map((p) => p.id)).size).toBe(42);
     expect(plan.update).toEqual([]);

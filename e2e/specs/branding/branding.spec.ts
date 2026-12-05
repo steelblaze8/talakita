@@ -8,7 +8,7 @@ import { copyrightLine } from '../../../src/domain/index.ts';
 const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 test.describe('branding', () => {
-  test('Settings → About shows the maker, the © line, contact, privacy and positioning notes', { tag: '@regression' }, async ({ seedApp, app, page }) => {
+  test('[F6-07] Settings → About shows the maker, the © line, contact, privacy and positioning notes', { tag: '@regression' }, async ({ seedApp, app, page }) => {
     await seedApp();
     await app.settings.open();
     const about = app.settings.about;
@@ -27,6 +27,9 @@ test.describe('branding', () => {
     await expect(about.privacyNote).toContainText('stored on this phone');
     await expect(about.privacyNote).toContainText('Senior/PWD names and ID numbers stay on this phone');
     await expect(about.privacyNote).toContainText('Backups are files you control');
+    // specs/v4 F6-07: customer names are stored and, with sync, shared.
+    await expect(about.privacyNote).toContainText('Customer names you type for pay-later orders');
+    await expect(about.privacyNote).toContainText('shared with your store’s phones');
     await expect(about.positioningNote).toContainText(CATEGORY_LABEL);
     await expect(about.positioningNote).toContainText(SLIP_FOOTER);
     await expect(page).toHaveNoBannedWords();

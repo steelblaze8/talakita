@@ -174,9 +174,16 @@ export interface SeedPlan {
  * What seeding would change on a phone with these products and businesses.
  * Idempotent: planning again after applying the plan returns an empty plan.
  */
+/**
+ * When seeded rows were "made" (specs/v4 F6-05): a fixed time older than any
+ * real edit, the same on every phone. A phone that seeds later must not look newer than the
+ * owner's earlier edits of the same rows, or "newer wins" would undo them.
+ */
+export const SEED_TIME = '2000-01-01T00:00:00.000Z';
+
 export function planSeed(seed: SeedMenu, have: { products: readonly Product[]; businesses: readonly Business[] }, now: string): SeedPlan {
   const byKey = new Map(have.products.filter((p) => p.templateKey).map((p) => [p.templateKey!, p]));
-  const fresh = menuSeed(seed, now);
+  const fresh = menuSeed(seed, SEED_TIME);
   const add: Product[] = [];
   const update: Product[] = [];
   for (const s of fresh) {
@@ -208,7 +215,7 @@ export function planSeed(seed: SeedMenu, have: { products: readonly Product[]; b
   const existing = new Map(have.businesses.map((b) => [b.id, b]));
   const businesses = seed.businesses
     .filter((b) => !existing.has(b.id))
-    .map((b): Business => ({ ...b, categories: needed(b.id, b.categories), createdAt: now, updatedAt: now }));
+    .map((b): Business => ({ ...b, categories: needed(b.id, b.categories), createdAt: SEED_TIME, updatedAt: SEED_TIME }));
   const businessUpdates = have.businesses.flatMap((b) => {
     const categories = needed(b.id, b.categories);
     return categories.length === b.categories.length ? [] : [{ ...b, categories, updatedAt: now }];

@@ -9,6 +9,7 @@
  * updatedAt wins. Staff may only push sales, day closes and their sync row.
  */
 import { EMAIL_PATTERN } from './email.ts';
+import { ITEM_EDIT_FIELDS, ORDER_UNPAID_FIELDS, ORDER_VOID_FIELDS, STAFF_TABLES } from './permissions.ts';
 import {
   SyncError,
   type Member,
@@ -28,10 +29,13 @@ export const FAKE_CODE = '123456';
 /** Rows per table, as stored on the phone (synced tables only). */
 export type SyncChanges = Record<string, Record<string, unknown>[]>;
 
-/** Tables staff may write to (same as Dexie Cloud's ROLE_PERMISSIONS.staff). */
-const STAFF_TABLES = ['orders', 'orderItems', 'dayCloses', 'phoneSyncs'];
-/** Order fields staff may change on an existing order (void and print). */
-const STAFF_ORDER_FIELDS = new Set(['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt']);
+/** What staff may write: the same lists as Dexie Cloud's ROLE_PERMISSIONS.staff (permissions.ts). */
+const STAFF_WRITES: readonly string[] = STAFF_TABLES;
+const VOID_FIELDS = new Set<string>(ORDER_VOID_FIELDS);
+const UNPAID_FIELDS = new Set<string>(ORDER_UNPAID_FIELDS);
+const ITEM_FIELDS = new Set<string>(ITEM_EDIT_FIELDS);
+const changedOutside = (before: Record<string, unknown>, row: Record<string, unknown>, allowed: ReadonlySet<string>) =>
+  Object.keys({ ...before, ...row }).some((k) => !allowed.has(k) && JSON.stringify(before[k]) !== JSON.stringify(row[k]));
 
 const keyOf = (table: string, row: Record<string, unknown>) => String(table === 'phoneSyncs' ? row.deviceId : row.id);
 const changedAt = (row: Record<string, unknown>) => String(row.updatedAt ?? row.lastSyncedAt ?? '');
@@ -171,12 +175,17 @@ export class FakeCloud implements FakeServer {
     if (role === 'staff') {
       for (const [table, rows] of Object.entries(changes)) {
         if (rows.length === 0) continue;
-        if (!STAFF_TABLES.includes(table)) throw new SyncError(`Staff can’t change ${table}.`);
-        if (table !== 'orders') continue;
+        if (!STAFF_WRITES.includes(table)) throw new SyncError(`Staff can’t change ${table}.`);
         for (const row of rows) {
           const before = store.get(table)?.get(keyOf(table, row))?.row;
-          const edited = before && Object.keys({ ...before, ...row }).some((k) => !STAFF_ORDER_FIELDS.has(k) && before[k] !== row[k]);
-          if (edited) throw new SyncError('Staff can only void or print a saved order.');
+          if (!before) continue;
+          if (table === 'orders') {
+            // An unpaid order may be edited, renamed and paid; a paid or voided one only voided or printed (F4-08).
+            const open = before.paymentStatus === 'unpaid' && !before.voided;
+            if (!open && changedOutside(before, row, VOID_FIELDS)) throw new SyncError('Staff can only void or print a paid order.');
+            if (open && changedOutside(before, row, UNPAID_FIELDS)) throw new SyncError('Staff can’t change that on an order.');
+          }
+          if (table === 'orderItems' && changedOutside(before, row, ITEM_FIELDS)) throw new SyncError('Staff can’t change that on an item.');
         }
       }
     }
@@ -306,7 +315,7 @@ export function createFakeAdapter(server: FakeServer, opts: FakeAdapterOptions =
       if (s && opts.local) {
         await opts.local.recordSync(at);
         const changes = unsent(await opts.local.changesSince(undefined));
-        const allowed = s.role === 'owner' ? changes : Object.fromEntries(Object.entries(changes).filter(([t]) => STAFF_TABLES.includes(t)));
+        const allowed = s.role === 'owner' ? changes : Object.fromEntries(Object.entries(changes).filter(([t]) => STAFF_WRITES.includes(t)));
         if (Object.values(allowed).some((rows) => rows.length > 0)) await server.push(u.id, s.id, allowed);
         remember(allowed);
         const pulled = await server.pull(u.id, s.id, pullRev);

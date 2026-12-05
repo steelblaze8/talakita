@@ -9,7 +9,9 @@ import { summarizeSales, type CartLine, basePrice } from '../domain/index.ts';
 import { FAKE_CODE, FakeCloud, createFakeAdapter } from '../sync/fake.ts';
 import type { SyncAdapter } from '../sync/types.ts';
 import type { TalaKitaDB } from './db.ts';
-import { listOrders, recordSale, voidOrderById } from './orders.ts';
+import { updateBusiness } from './businesses.ts';
+import { getOrderWithItems, listOrders, recordSale, voidOrderById } from './orders.ts';
+import { markOrderPaid, payOrders, saveOrderEdit, unpaidCount } from './payments.ts';
 import { addProduct, listProducts, repriceProduct } from './products.ts';
 import { applySyncedRows, countLocal, getLastSyncedAt, syncedChangesSince } from './syncSupport.ts';
 import { recordPhoneSync } from './phoneSyncs.ts';
@@ -153,5 +155,76 @@ describe('two phones through the fake cloud', () => {
     expect(await t.dbB.orders.count()).toBe(2);
     const stored = t.cloud.records.get(t.A.store.get()!.id)!.get('orders')!;
     expect(stored.size).toBe(2);
+  });
+});
+
+describe('pay later and both businesses between two phones (specs/v4 F6-05..07)', () => {
+  it('[F6-05] an unpaid order edited on the staff phone (a line added, one soft-removed) reaches the owner, who pays it', async () => {
+    const t = await twoPhones();
+    await joined(t);
+    const tea: CartLine = { productName: 'Iced tea', unitPriceCentavos: 3500, qty: 1, discountType: 'none' };
+    const { order, items } = await recordSale(t.dbB, { lines: [t.line(), tea], payLater: true, customerLabel: 'Ate Joy' }, t.depsB);
+    await t.B.syncNow();
+    await t.A.syncNow();
+    t.depsB.advance(60 * 60_000);
+    await saveOrderEdit(t.dbB, order.id, [{ ...t.line(2), itemId: items[0]!.id }], [], t.depsB);
+    await t.B.syncNow();
+    await t.A.syncNow();
+
+    const onA = await getOrderWithItems(t.dbA, order.id);
+    expect(onA?.order).toMatchObject({ paymentStatus: 'unpaid', customerLabel: 'Ate Joy', netCentavos: 24_000, createdAt: order.createdAt });
+    expect(onA?.items.map((i) => [i.productName, i.qty, i.removed ?? false])).toEqual([['Pancit', 2, false], ['Iced tea', 1, true]]);
+
+    t.depsA.advance(2 * 60 * 60_000);
+    await markOrderPaid(t.dbA, order.id, 30_000, t.depsA);
+    await t.A.syncNow();
+    await t.B.syncNow();
+    expect((await getOrderWithItems(t.dbB, order.id))?.order).toMatchObject({ paymentStatus: 'paid', cashReceivedCentavos: 30_000, changeCentavos: 6000 });
+  });
+
+  it('[F6-05][F6-06] Pay all on the staff phone: payment groups and paid orders reach the owner', async () => {
+    const t = await twoPhones();
+    await joined(t);
+    const a = await recordSale(t.dbB, { lines: [t.line()], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, t.depsB);
+    const b = await recordSale(t.dbB, { lines: [t.line()], businessId: 'stall', payLater: true, customerLabel: 'Ate Joy' }, t.depsB);
+    t.depsB.advance(60 * 60_000);
+    await payOrders(t.dbB, [a.order.id, b.order.id], 30_000, t.depsB);
+    await t.B.syncNow();
+    await t.A.syncNow();
+    const groups = await t.dbA.paymentGroups.toArray();
+    expect(groups.map((g) => [g.businessId, g.totalCentavos]).sort()).toEqual([['grumpys', 12_000], ['stall', 12_000]]);
+    expect((await t.dbA.orders.bulkGet([a.order.id, b.order.id])).every((o) => o?.paymentStatus === 'paid' && o.paymentGroupId)).toBe(true);
+    expect(await unpaidCount(t.dbA)).toBe(0);
+  });
+
+  it('[F6-06] the owner’s business edits reach staff; staff can’t change businesses, or a paid order’s amount', async () => {
+    const t = await twoPhones();
+    await joined(t);
+    t.depsA.advance(60 * 60_000);
+    await updateBusiness(t.dbA, 'stall', { label: 'Stall' }, t.depsA);
+    await t.A.syncNow();
+    await t.B.syncNow();
+    expect((await t.dbB.businesses.get('stall'))?.label).toBe('Stall');
+
+    const storeId = t.A.store.get()!.id;
+    const staffId = (await t.cloud.signIn('staff@example.com')).id;
+    await expect(t.cloud.push(staffId, storeId, { businesses: [{ id: 'stall', label: 'Mine', updatedAt: 'z' }] })).rejects.toThrow('Staff can’t change businesses');
+    const { order } = await recordSale(t.dbA, { lines: [t.line()] }, t.depsA);
+    await t.A.syncNow();
+    const stored = t.cloud.records.get(storeId)!.get('orders')!.get(order.id)!.row;
+    await expect(t.cloud.push(staffId, storeId, { orders: [{ ...stored, netCentavos: 1, updatedAt: 'z' }] })).rejects.toThrow('Staff can only void or print a paid order');
+    await expect(t.cloud.push(staffId, storeId, { orders: [{ ...stored, paymentStatus: 'unpaid', updatedAt: 'z' }] })).rejects.toThrow('Staff can only void or print a paid order');
+  });
+
+  it('[F6-07] customer names sync with the order; Senior/PWD names and IDs still never leave the phone', async () => {
+    const t = await twoPhones();
+    await joined(t);
+    await recordSale(t.dbB, { lines: [t.line(1, true)], beneficiaries: lola, payLater: true, customerLabel: 'Ate Joy' }, t.depsB);
+    await t.B.syncNow();
+    await t.A.syncNow();
+    const pushed = JSON.stringify(t.cloud.pushed);
+    expect(pushed).toContain('Ate Joy');
+    expect(pushed).not.toContain('Lola Nena');
+    expect((await listOrders(t.dbA))[0]).toMatchObject({ customerLabel: 'Ate Joy', beneficiaries: [] });
   });
 });

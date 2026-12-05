@@ -22,6 +22,7 @@ import {
 } from './types.ts';
 import { Value } from './value.ts';
 import { EMAIL_PATTERN } from './email.ts';
+import { ITEM_EDIT_FIELDS, ORDER_UNPAID_FIELDS, STAFF_TABLES } from './permissions.ts';
 
 // ── The slice of db.cloud this adapter uses ────────────────────────────────
 
@@ -126,10 +127,12 @@ const UNAUTHORIZED = 'unauthorized';
  */
 export const ROLE_PERMISSIONS: Record<MemberRole, NonNullable<MemberRow['permissions']>> = {
   owner: { manage: '*' },
+  // specs/v4 F6-06: sales, payments and unpaid edits (src/sync/permissions.ts).
   staff: {
-    add: ['orders', 'orderItems', 'dayCloses', 'phoneSyncs'],
+    add: [...STAFF_TABLES],
     update: {
-      orders: ['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt'],
+      orders: [...ORDER_UNPAID_FIELDS],
+      orderItems: [...ITEM_EDIT_FIELDS],
       phoneSyncs: '*',
     },
   },

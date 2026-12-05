@@ -3,6 +3,7 @@
  * sources, so a test can reach the app's own database object.
  */
 import type { Page, Request } from '@playwright/test';
+import { ITEM_EDIT_FIELDS, ORDER_UNPAID_FIELDS, STAFF_TABLES } from '../../src/sync/permissions.ts';
 
 /** The bits of the app's database these helpers use. */
 interface LiveTable {
@@ -62,7 +63,12 @@ export async function setPrice(page: Page, productName: string, centavos: number
  * the one the app picks (first by name).
  */
 export async function ensureStore(page: Page, staffEmail: string): Promise<string> {
-  return withData(page, async (data, staff: string) => {
+  // The app's staff permissions (specs/v4 F6-06), so the live store matches what the app grants.
+  const permissions = {
+    add: [...STAFF_TABLES],
+    update: { orders: [...ORDER_UNPAID_FIELDS], orderItems: [...ITEM_EDIT_FIELDS], phoneSyncs: '*' },
+  };
+  return withData(page, async (data, { staff, permissions: perms }: { staff: string; permissions: object }) => {
     const db = await data.openDb();
     await db.cloud.sync({ wait: true, purpose: 'pull' });
     const me = db.cloud.currentUserId;
@@ -75,21 +81,21 @@ export async function ensureStore(page: Page, staffEmail: string): Promise<strin
       const realmId = (await (db.table('realms') as unknown as { add(r: object): Promise<string> }).add({ name, represents: 'a TalaKita store' })) as string;
       realm = { realmId, name };
     }
-    const members = (await db.table('members').toArray()) as unknown as { realmId: string; email?: string }[];
-    if (!members.some((m) => m.realmId === realm!.realmId && m.email === staff)) {
-      await (db.table('members') as unknown as { add(r: object): Promise<string> }).add({
-        realmId: realm.realmId,
-        email: staff,
-        invite: true,
-        permissions: {
-          add: ['orders', 'orderItems', 'dayCloses', 'phoneSyncs'],
-          update: { orders: ['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt'], phoneSyncs: '*' },
-        },
-      });
+    const memberTable = db.table('members') as unknown as {
+      toArray(): Promise<{ id: string; realmId: string; email?: string; permissions?: object }[]>;
+      add(r: object): Promise<string>;
+      update(id: string, changes: object): Promise<number>;
+    };
+    const member = (await memberTable.toArray()).find((m) => m.realmId === realm!.realmId && m.email === staff);
+    if (!member) {
+      await memberTable.add({ realmId: realm.realmId, email: staff, invite: true, permissions: perms });
+    } else if (JSON.stringify(member.permissions) !== JSON.stringify(perms)) {
+      // Membership persists between runs: bring an older member up to today's permissions.
+      await memberTable.update(member.id, { permissions: perms });
     }
     await db.cloud.sync({ wait: true, purpose: 'push' });
     return realm.name ?? '';
-  }, staffEmail);
+  }, { staff: staffEmail, permissions });
 }
 
 /** Accepts every open invitation of the signed-in user (none after the first run: membership persists). */

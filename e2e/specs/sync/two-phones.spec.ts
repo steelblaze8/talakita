@@ -72,6 +72,28 @@ test.describe('two phones, one store', () => {
     await expect(a.reports.netSales).toHaveText('₱10.03'); // Lomi only: the Pancit was voided
     await expect(a.reports.syncCoverage).toHaveText('All phones synced');
   });
+
+  test('[F6-05][F6-06] a pay-later order on the staff phone shows on the owner’s Unpaid tab; paying it there clears both', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn }) => {
+    await seedOn(a);
+    await seedOn(b, { menu: [], settings: { deviceId: DEVICE_B, staffName: "Ben's phone", menuOwner: false } });
+    await shareStore(a, b);
+
+    await b.order.open();
+    await b.order.tapProduct('Pancit');
+    await b.order.cart.review();
+    await b.review.enterCustomer('Ate Joy');
+    await b.review.payLater();
+    await expect(b.order.savedNote).toContainText('Saved · Unpaid · Ate Joy · ₱120.00');
+
+    await expect(a.nav.unpaidBadge).toHaveText('1');
+    await a.unpaid.open();
+    await expect(a.unpaid.customers).toHaveText(['Ate Joy']);
+    await a.unpaid.openOrder('Ate Joy');
+    await a.slip.markPaid('Exact');
+    await expect(a.slip.status).toHaveText('PAID');
+
+    await expect(b.nav.unpaidBadge).toHaveCount(0);
+  });
 });
 
 test('the status chip follows the connection, and an offline sale never waits for it', { tag: '@regression' }, async ({ seededMenu: _menu, app, fakeSync }) => {

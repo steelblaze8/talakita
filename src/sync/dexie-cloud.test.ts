@@ -343,11 +343,19 @@ describe('DexieCloudAdapter: store, invites, members', () => {
     await expect(t.adapter.inviteMember('rlm-other', 'x@example.com', 'staff')).rejects.toThrow('Only the store owner');
   });
 
-  it('staff: the staff permission set can add sales and void, never touch the menu or settings', () => {
+  it('[F6-06] staff: sales, payments and unpaid edits; never the menu, the businesses or settings', () => {
     const staff = ROLE_PERMISSIONS.staff;
-    expect(staff.add).toEqual(['orders', 'orderItems', 'dayCloses', 'phoneSyncs']);
+    expect(staff.add).toEqual(['orders', 'orderItems', 'dayCloses', 'phoneSyncs', 'paymentGroups']);
     expect(staff.add).not.toContain('products');
-    expect(Object.keys(staff.update as object)).toEqual(['orders', 'phoneSyncs']);
+    expect(staff.add).not.toContain('businesses');
+    const update = staff.update as Record<string, string[] | '*'>;
+    expect(Object.keys(update)).toEqual(['orders', 'orderItems', 'phoneSyncs']);
+    // Paying, renaming and editing an unpaid order (F4); the app keeps paid orders locked (F4-08).
+    expect(update.orders).toEqual(expect.arrayContaining(['voided', 'printStatus', 'paymentStatus', 'paidAt', 'paymentGroupId', 'customerLabel', 'netCentavos']));
+    expect(update.orders).not.toContain('businessId');
+    expect(update.orders).not.toContain('createdAt');
+    expect(update.orderItems).toEqual(expect.arrayContaining(['qty', 'discountType', 'removed', 'updatedAt']));
+    expect(update.orderItems).not.toContain('orderId');
     expect(staff.manage).toBeUndefined();
   });
 

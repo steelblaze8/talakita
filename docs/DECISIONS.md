@@ -942,3 +942,39 @@ The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temp
 - E2E (`e2e/specs/reports/exports.spec.ts`): orders CSV columns and the Grumpy's-only sales file; the Unpaid CSV; Business columns in the reports and the filter. The older CSV spec now expects the business column.
 
 **Gates:** lint, typecheck, 987 unit tests, 234 E2E on both phones (2 expected skips). Not checked visually in the preview: the changes are a standard select, a button and table columns, all covered by E2E.
+
+## D68 — v4 T12: sync for pay later and both businesses (F6-05..07)
+
+**Already in place from T1–T8:** `businesses` and `paymentGroups` are synced tables. Beneficiaries stay local-only. Every order and item change is written field by field with `update()` (D63), as Dexie Cloud needs.
+
+**Staff permissions (F6-06):**
+- One list in `src/sync/permissions.ts`, used by Dexie Cloud's `ROLE_PERMISSIONS.staff`, the FakeCloud and the live E2E helper.
+- **Staff may add:** orders, items, day closes, phone-sync rows and **payment groups**.
+- **Staff may update:**
+  - an order's void/print fields, **and the unpaid-order fields**: totals, customer, payment status, paidAt, payment group, cash, change;
+  - an item's qty, discount type and amounts, `removed`.
+- Products, businesses and settings stay owner-only.
+- **[Claude Code: choose]** Dexie Cloud permissions can't say "only while unpaid". On every phone, the app's order rules (`isAllowedOrderChange`) keep paid orders locked, and the FakeCloud enforces the same rule in tests ("Staff can only void or print a paid order").
+
+**Bug found and fixed (F6-05): seeded rows' timestamps.**
+- Seeding stamped new businesses and menu items with "now". A phone joining a store later therefore had newer, untouched copies of the same rows (same ids), and "newer wins" would keep them over the owner's earlier renames and price edits. The owner-rename sync test caught it.
+- **Fix:** rows the seed **creates** get `createdAt = updatedAt = SEED_TIME` (2000-01-01, older than any real edit, the same on every phone). Seed updates to existing rows keep real times. F6 spec note v4.2.
+
+**F6-07:** Settings → About's privacy note now says customer names typed for pay-later orders are stored with the order and, with sync on, shared with the store's phones.
+
+**Live store:**
+- `e2e/utils/cloud.ts` `ensureStore` grants the new permissions, and updates an existing staff member whose permissions are older.
+- **Not run here:** `e2e:live` uses the real Dexie Cloud test store. Before sync goes live, any staff invited under the old permissions needs them updated; there are no production stores yet.
+
+**Tests:**
+- Domain/data: the permission set.
+- Fake cloud with two phones:
+  - an unpaid edit with a soft-removed item, then paid on the other phone;
+  - Pay all on staff (groups and paid orders reach the owner);
+  - the owner's business rename reaches staff;
+  - staff refused for businesses and for changing a paid order's amount or un-paying it;
+  - customer names synced but Senior/PWD details never.
+- Seed time.
+- E2E (fake sync): a staff pay-later order appears on the owner's Unpaid tab, and paying it clears both badges. The About note.
+
+**Gates:** lint, typecheck, 993 unit tests, 236 E2E on both phones (2 expected skips), and the sync build (`spike:build`).
