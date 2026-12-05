@@ -636,3 +636,34 @@ The Dexie upgrade also sets `lastBusinessId = 'stall'` (the phone was used for t
 **Tests:** built from the spec's worked examples 1 and 2 and the real seed menus. The test file was run without the module first, and failed.
 
 **Not wired into the screens yet:** the order screen, cart and editor switch to these in T3–T5. E2E wasn't re-run, since no app code path changed.
+
+## D58 — v4 T3: business switcher, last used business, cart guard, business tags (F1-01..06)
+Branch `v4/grumpys`.
+
+**Fresh installs** get the two businesses when the database is created (Dexie `populate`). Products for a fresh install still come in T13.
+
+**Current business** (`resolveBusinessId`, domain; `useCurrentBusiness`, UI):
+- **Default:** the last used (`DeviceSettings.lastBusinessId`, phone-only).
+- **[Claude Code: choose] If that's unknown:** the first business in switcher order that has a menu, then Grumpy's. A phone whose products are all Food Stall (an upgraded phone, a menu imported during setup, the E2E test menus) therefore opens on the Food Stall.
+- **Saving:** switching saves `lastBusinessId`.
+- **Bug fixed:** saving settings rebuilt the phone's settings row and would have dropped `lastBusinessId` and `tipsShown`; it now merges.
+
+**Order screen:**
+- **Switcher:** a "Business" group of buttons at the top (`aria-pressed`). The active one is filled with its colour with a white label; the other is outlined in its colour.
+- **The menu shown** is `pricedMenu(products, business)`: on that business's menu, carrying its base price and menu name ("Dark Choco (Milk Tea)"), so the existing cart and option sheet price and name lines for the right business without changes. The category tabs are `menuCategories`.
+- **[Claude Code: choose] Unlisted categories** (on a product but not in the business's list) come after the listed ones, in the order they first appear, as menus were ordered before v4. Changed during T3 after an E2E test caught alphabetical ordering.
+- **Cart guard:** switching with items asks "Clear cart and switch to Food Stall?" with **Keep cart** / **Clear & switch**; a cart never mixes businesses.
+- **Custom items saved to products** are sold at the current business.
+
+**Saved orders:**
+- Checkout saves the sale with the current business.
+- The slip and History rows show a coloured business tag.
+- Unpaid rows (T8) and reports (T10) add the tag when those screens are built. F1-06 is fully done only then.
+
+**Tests:**
+- **Domain/data:** current business, priced menu, populated businesses, last used kept on settings save, sale business.
+- **E2E** (`e2e/specs/business/switcher.spec.ts`, real menus via `REAL_MENU`): switcher and colours, menu/prices/categories swap without navigation, reopen on last used, cart guard both ways, business on slip and History.
+- **E2E seeding:** each business's categories now match the test's own menu (`businessesFor`), and `seedApp({ business })` picks the starting business.
+- **Updated test:** a pre-v4 test's tab order changed to the v4 rule (the Food Stall lists its seed categories first).
+
+**Gates:** lint, typecheck, 914 unit tests, 176 E2E on both phones (2 expected skips).
