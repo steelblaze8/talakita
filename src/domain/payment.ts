@@ -1,0 +1,276 @@
+/**
+ * Pay later (specs/v4 F4): marking orders paid, paying a customer's orders
+ * together (one payment per business), editing unpaid orders, and the
+ * Unpaid list. Pure: ids and time are injected.
+ */
+import { centavosToDisplay, sumCentavos } from './money.ts';
+import { computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
+import { addDays, manilaDateKey } from './time.ts';
+import type { Order, OrderItem, PaymentGroup } from './types.ts';
+
+const PAID_LOCKED = 'Paid orders can’t be changed. Void it instead if it was a mistake.';
+const VOIDED_LOCKED = 'Voided orders can’t be changed.';
+
+/** Unpaid and not voided: the only orders whose items, customer or payment may change (F4-08). */
+export function canEdit(order: Order): boolean {
+  return order.paymentStatus === 'unpaid' && !order.voided;
+}
+
+function assertEditable(order: Order): void {
+  if (order.voided) throw new OrderError(VOIDED_LOCKED);
+  if (order.paymentStatus === 'paid') throw new OrderError(PAID_LOCKED);
+}
+
+function assertPayable(order: Order): void {
+  if (order.voided) throw new OrderError('This order is voided.');
+  if (order.paymentStatus === 'paid') throw new OrderError('This order is already paid.');
+}
+
+function cashShort(cash: number, due: number, who = ''): number {
+  const change = computeChange(cash, due);
+  if (!change.ok) throw new OrderError(`Cash${who ? ` for ${who}` : ''} is ${centavosToDisplay(change.shortByCentavos)} short.`);
+  return change.changeCentavos;
+}
+
+/** "Ate  Joyce " → "Ate Joyce". */
+export function cleanCustomerLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ');
+}
+
+/** Mark paid (F4-04): paidAt is now (today), even for an older order; cash and change if entered. */
+export function markPaid(order: Order, opts: { cashCentavos?: number; now: string }): Order {
+  assertPayable(order);
+  const paid: Order = { ...order, paymentStatus: 'paid', paidAt: opts.now, updatedAt: opts.now };
+  if (opts.cashCentavos === undefined) return paid;
+  const changeCentavos = cashShort(opts.cashCentavos, order.netCentavos);
+  return { ...paid, cashReceivedCentavos: opts.cashCentavos, changeCentavos };
+}
+
+export interface PayGroupOptions {
+  /** One amount for everything, or cash per business id. Omit when no cash was entered. */
+  cash?: number | Readonly<Record<string, number>>;
+  now: string;
+  newId: () => string;
+  /** Business names for messages ("Cash for Grumpy's is ₱8.00 short."); defaults to the id. */
+  labels?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Pay all (F4-05, F4-12): one PaymentGroup per business, in the order the
+ * businesses first appear; cash and change live on the group, not the orders.
+ * One cash amount over several businesses: each business gets exactly its
+ * total and the last one gets the rest, so the change sits with it (D61).
+ */
+export function payGroup(orders: readonly Order[], opts: PayGroupOptions): { groups: PaymentGroup[]; orders: Order[] } {
+  if (orders.length === 0) throw new OrderError('No orders to pay.');
+  orders.forEach(assertPayable);
+  const byBusiness = new Map<string, Order[]>();
+  for (const o of orders) byBusiness.set(o.businessId, [...(byBusiness.get(o.businessId) ?? []), o]);
+  const totals = [...byBusiness].map(([businessId, list]) => ({ businessId, list, total: sumCentavos(list.map((o) => o.netCentavos)) }));
+
+  const cashFor = new Map<string, number>();
+  if (typeof opts.cash === 'number') {
+    cashShort(opts.cash, sumCentavos(totals.map((t) => t.total)));
+    let left = opts.cash;
+    totals.forEach((t, i) => {
+      const share = i === totals.length - 1 ? left : t.total;
+      cashFor.set(t.businessId, share);
+      left -= share;
+    });
+  } else if (opts.cash) {
+    for (const [id, amount] of Object.entries(opts.cash)) cashFor.set(id, amount);
+  }
+
+  const groups: PaymentGroup[] = [];
+  const paidOrders = new Map<string, Order>();
+  for (const t of totals) {
+    const id = opts.newId();
+    const cash = cashFor.get(t.businessId);
+    const cashFields =
+      cash === undefined
+        ? {}
+        : { cashReceivedCentavos: cash, changeCentavos: cashShort(cash, t.total, opts.labels?.[t.businessId] ?? t.businessId) };
+    groups.push({
+      id,
+      businessId: t.businessId,
+      orderIds: t.list.map((o) => o.id),
+      totalCentavos: t.total,
+      ...cashFields,
+      paidAt: opts.now,
+      createdAt: opts.now,
+      updatedAt: opts.now,
+    });
+    for (const o of t.list) {
+      paidOrders.set(o.id, { ...o, paymentStatus: 'paid', paidAt: opts.now, paymentGroupId: id, updatedAt: opts.now });
+    }
+  }
+  return { groups, orders: orders.map((o) => paidOrders.get(o.id)!) };
+}
+
+/** A line of an edited order: `itemId` keeps a saved line (its saved price); none adds a line. */
+export interface EditLine extends CartLine {
+  itemId?: string;
+}
+
+export interface EditContext {
+  now: string;
+  newId: () => string;
+  pricing?: PricingSettings;
+}
+
+export interface EditResult {
+  order: Order;
+  /** Every item of the order, removed ones included, by lineNo. */
+  items: OrderItem[];
+  /** Only the items to write (added, changed or newly removed). */
+  changed: OrderItem[];
+}
+
+/**
+ * Edit an unpaid order (F4-06, F4-07): change quantities and Senior/PWD
+ * marks, add lines, remove lines. Removed items are kept with `removed: true`;
+ * totals count only the rest. createdAt stays; updatedAt is now.
+ */
+export function applyEdit(order: Order, items: readonly OrderItem[], lines: readonly EditLine[], ctx: EditContext): EditResult {
+  assertEditable(order);
+  if (lines.length === 0) throw new OrderError('Nothing left on the order. Void the order instead.');
+  const active = new Map(items.filter((i) => i.orderId === order.id && !i.removed).map((i) => [i.id, i]));
+  const kept = new Set<string>();
+  const plan = lines.map((line) => {
+    const item = line.itemId !== undefined && !kept.has(line.itemId) ? active.get(line.itemId) : undefined;
+    if (!item) return { item: undefined, cart: line };
+    kept.add(item.id);
+    const cart: CartLine = {
+      ...(item.productId !== undefined ? { productId: item.productId } : {}),
+      productName: item.productName,
+      unitPriceCentavos: item.unitPriceCentavos,
+      qty: line.qty,
+      discountType: line.discountType,
+      selectedOptions: item.selectedOptions,
+      displayName: item.displayName,
+    };
+    return { item, cart };
+  });
+  const totals = computeOrder(
+    plan.map((p) => p.cart),
+    ctx.pricing,
+  );
+
+  let nextLineNo = Math.max(-1, ...items.filter((i) => i.orderId === order.id).map((i) => i.lineNo)) + 1;
+  const changed: OrderItem[] = [];
+  const result = new Map(items.filter((i) => i.orderId === order.id).map((i) => [i.id, i]));
+  plan.forEach(({ item }, idx) => {
+    const l = totals.lines[idx]!;
+    if (item) {
+      if (item.qty === l.qty && item.discountType === l.discountType) return;
+      const next: OrderItem = {
+        ...item,
+        qty: l.qty,
+        discountType: l.discountType,
+        lineTotalCentavos: l.lineTotalCentavos,
+        discountCentavos: l.discountCentavos,
+        updatedAt: ctx.now,
+      };
+      result.set(item.id, next);
+      changed.push(next);
+      return;
+    }
+    const added: OrderItem = {
+      id: ctx.newId(),
+      orderId: order.id,
+      ...(l.productId !== undefined ? { productId: l.productId } : {}),
+      productName: l.productName.trim(),
+      unitPriceCentavos: l.unitPriceCentavos,
+      qty: l.qty,
+      lineTotalCentavos: l.lineTotalCentavos,
+      lineNo: nextLineNo++,
+      discountType: l.discountType,
+      discountCentavos: l.discountCentavos,
+      selectedOptions: (l.selectedOptions ?? []).map((s) => ({ ...s })),
+      displayName: l.displayName?.trim() || l.productName.trim(),
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    };
+    result.set(added.id, added);
+    changed.push(added);
+  });
+  for (const item of active.values()) {
+    if (kept.has(item.id)) continue;
+    const removed: OrderItem = { ...item, removed: true, updatedAt: ctx.now };
+    result.set(item.id, removed);
+    changed.push(removed);
+  }
+
+  const all = [...result.values()].sort((a, b) => a.lineNo - b.lineNo);
+  if (changed.length === 0) return { order, items: all, changed };
+  return {
+    order: {
+      ...order,
+      grossCentavos: totals.grossCentavos,
+      discountCentavos: totals.discountCentavos,
+      netCentavos: totals.netCentavos,
+      updatedAt: ctx.now,
+    },
+    items: all,
+    changed: changed.sort((a, b) => a.lineNo - b.lineNo),
+  };
+}
+
+/** Change customer (F4-10) on an unpaid order. */
+export function changeCustomer(order: Order, label: string, now: string): Order {
+  assertEditable(order);
+  const customerLabel = cleanCustomerLabel(label);
+  if (!customerLabel) throw new OrderError('Enter who will pay, like “Ate Joy” or “Table 2”.');
+  if (customerLabel === order.customerLabel) return order;
+  return { ...order, customerLabel, updatedAt: now };
+}
+
+/** Age of an unpaid order (F4-02), in Manila days: "5 min", "2 hrs", "yesterday", "3 days". */
+export function unpaidAge(createdAt: string, now: Date): string {
+  const today = manilaDateKey(now);
+  const day = manilaDateKey(createdAt);
+  if (day === today || day > today) {
+    const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(createdAt)) / 60_000));
+    if (minutes < 60) return `${Math.max(1, minutes)} min`;
+    const hours = Math.floor(minutes / 60);
+    return hours === 1 ? '1 hr' : `${hours} hrs`;
+  }
+  if (day === addDays(today, -1)) return 'yesterday';
+  let days = 2;
+  while (addDays(day, days) < today) days += 1;
+  return `${days} days`;
+}
+
+export interface UnpaidGroup {
+  /** The label as last typed (most recent order). */
+  customer: string;
+  /** Lower-cased, trimmed: what groups orders. */
+  key: string;
+  totalCentavos: number;
+  /** Oldest first. */
+  orders: Order[];
+  /** Businesses in the group, in the order they first appear. */
+  businessIds: string[];
+  /** Age of the oldest order. */
+  age: string;
+}
+
+/** The Unpaid list (F4-02, F4-03, F4-12): unpaid, not voided, grouped by customer, oldest group first. */
+export function groupUnpaid(orders: readonly Order[], now: Date, businessId?: string): UnpaidGroup[] {
+  const open = orders
+    .filter((o) => canEdit(o) && (businessId === undefined || o.businessId === businessId))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const groups = new Map<string, Order[]>();
+  for (const o of open) {
+    const key = cleanCustomerLabel(o.customerLabel ?? '').toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), o]);
+  }
+  return [...groups].map(([key, list]) => ({
+    customer: cleanCustomerLabel(list[list.length - 1]!.customerLabel ?? ''),
+    key,
+    totalCentavos: sumCentavos(list.map((o) => o.netCentavos)),
+    orders: list,
+    businessIds: [...new Set(list.map((o) => o.businessId))],
+    age: unpaidAge(list[0]!.createdAt, now),
+  }));
+}

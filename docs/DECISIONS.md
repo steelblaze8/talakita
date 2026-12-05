@@ -724,3 +724,35 @@ Branch `v4/grumpys`.
 - **Updated tests:** older tests now reprice with `repriceProduct` and read `basePrice`. One setup test expects the new per-business price message.
 
 **Gates:** lint, typecheck, 924 unit tests, 190 E2E on both phones (2 expected skips).
+
+## D61 — v4 T6: pay-later rules in the domain (F4-02, F4-04, F4-05, F4-07, F4-08, F4-10, F4-12)
+
+New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No screens yet (Pay later is T7, the Unpaid list T8).
+
+**Paying:**
+- `markPaid` sets `paymentStatus: 'paid'`, `paidAt = now` (today, even for an older order) and, if cash was entered, cash and change. Cash below the total is refused ("Cash is ₱0.01 short."), as are paid and voided orders.
+- `payGroup` makes **one payment group per business** (F4-12), in the order the businesses first appear. Each order gets `paymentGroupId` and `paidAt`; cash and change live only on the group (F4-05).
+- **[Claude Code: choose] One cash amount over several businesses:** each business gets exactly its total; the last business gets the rest, so all the change sits with it. Each cash box's count then matches its own sales. Cash can also be given per business.
+
+**Editing an unpaid order (F4-06, F4-07):**
+- `applyEdit` takes the new lines. A line with `itemId` keeps the saved item at its saved price; only quantity and Senior/PWD can change. Lines without one are added after the highest line number.
+- Items left out are soft-removed (`removed: true`) and skipped in totals. Totals are recomputed with `computeOrder`.
+- `createdAt` stays and `updatedAt` is now. It returns only the changed items, ready for field-level writes (F4-07 note).
+- Emptying an order is refused ("Void the order instead"). Paid and voided orders are refused (F4-08).
+- `changeCustomer` trims and collapses spaces, requires a name, and refuses paid orders.
+
+**The order rules (constitution rule 4) as predicates:**
+- **`isAllowedOrderChange`:**
+  - A paid or voided order still only takes void and print changes.
+  - An unpaid order may also change totals, customer, Senior/PWD details and the payment fields.
+  - No order ever changes business, `createdAt`, device or staff. A paid order never goes back to unpaid.
+- **`isAllowedItemChange(before, after, orderIsOpen)`:**
+  - Items of an unpaid order may change or be soft-removed, but stay on their order and never come back once removed.
+  - `planImport` decides "open" from this phone's copy of the order.
+- CLAUDE.md's "Orders are append-only" rule was rewritten to match.
+
+**Unpaid list:**
+- `groupUnpaid` groups by trimmed, lower-cased label. It shows the most recent spelling, totals, oldest order first and oldest group first, and filters by business.
+- **[Claude Code: choose] Age labels count Manila days:** same day "N min" / "N hrs", previous day "yesterday" (even under 24 hours), then "N days". The F4 spec note was updated first (v4.1).
+
+**Gates:** lint, typecheck, 942 unit tests (payment.ts 99% lines), 190 E2E on both phones (2 expected skips).

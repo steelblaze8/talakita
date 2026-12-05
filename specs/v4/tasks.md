@@ -13,7 +13,7 @@ For each task:
 | T3 | ☑ | Business switcher, last-used business, cart guard, colours | F1-01..06 |
 | T4 | ☑ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
 | T5 | ☑ | Product editor with per-business availability/price | F2-08, 09, F1-07 |
-| T6 | ☐ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
+| T6 | ☑ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
 | T7 | ☐ | Review screen, Paid sheet, Pay later + customer prompt, confirmation, slip status | F3-01..09 |
 | T8 | ☐ | Unpaid tab: list, filters, mark paid, pay all, edit mode, void, change customer | F4-01..10, (F4-11) |
 | T9 | ☐ | **Gate 2: owner real-phone check** of T7–T8 | — |

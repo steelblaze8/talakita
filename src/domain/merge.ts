@@ -74,10 +74,12 @@ export interface ImportPlan {
 }
 
 export function planImport(local: LocalData, backup: BackupFile): ImportPlan {
+  // Items of an order that is unpaid here may be edited (F4-07); others never change.
+  const open = new Set(local.orders.filter((o) => o.paymentStatus === 'unpaid' && !o.voided).map((o) => o.id));
   return {
     products: mergeRecords(local.products, backup.products),
     orders: mergeRecords(local.orders, backup.orders, isAllowedOrderChange),
-    orderItems: mergeRecords(local.orderItems, backup.orderItems, isAllowedItemChange),
+    orderItems: mergeRecords(local.orderItems, backup.orderItems, (a, b) => isAllowedItemChange(a, b, open.has(a.orderId))),
     dayCloses: mergeRecords(local.dayCloses, backup.dayCloses),
     businesses: mergeRecords(local.businesses ?? [], backup.businesses),
     paymentGroups: mergeRecords(local.paymentGroups ?? [], backup.paymentGroups),

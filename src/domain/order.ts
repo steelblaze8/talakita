@@ -1,5 +1,5 @@
 /**
- * Order pricing (HANDOFF §5.2, §5.3) and append-only order lifecycle (§4).
+ * Order pricing (HANDOFF §5.2, §5.3) and the order lifecycle (§4; unpaid orders, specs/v4 F4).
  *
  * `computeOrder` is the single pricing entry point. Pricing is selected by
  * `PricingSettings.vatMode`; today only 'nonVat' exists. A future VAT mode
@@ -189,30 +189,65 @@ function canonical(value: unknown): string {
   );
 }
 
+/** What void and print may change on any order. */
 const ORDER_MUTABLE = new Set<keyof Order>(['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt']);
+/** What may also change while an order is unpaid (specs/v4 F4-04 – F4-10). */
+const UNPAID_MUTABLE = new Set<keyof Order>([
+  ...ORDER_MUTABLE,
+  'grossCentavos',
+  'discountCentavos',
+  'netCentavos',
+  'customerLabel',
+  'beneficiaries',
+  'paymentStatus',
+  'paidAt',
+  'paymentGroupId',
+  'cashReceivedCentavos',
+  'changeCentavos',
+]);
 
 function withoutKeys<T extends object>(obj: T, keys: ReadonlySet<string>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.has(k)));
 }
 
-/**
- * Append-only rule (§4) as a predicate: may `after` replace `before`?
- * Only void fields and printStatus may change; a void can't be undone or
- * rewritten. Used by the data layer and by merge import.
- */
-export function isAllowedOrderChange(before: Order, after: Order): boolean {
-  if (before.id !== after.id) return false;
-  if (canonical(withoutKeys(before, ORDER_MUTABLE)) !== canonical(withoutKeys(after, ORDER_MUTABLE))) return false;
+function voidChangeOk(before: Order, after: Order): boolean {
   if (before.voided) {
     return after.voided && before.voidReason === after.voidReason && before.voidedAt === after.voidedAt;
   }
   return !after.voided || (!!after.voidReason?.trim() && after.voidedAt !== undefined);
 }
 
-/** Saved order items never change (only `updatedAt` may differ). */
-export function isAllowedItemChange(before: OrderItem, after: OrderItem): boolean {
-  const ignore = new Set(['updatedAt']);
-  return canonical(withoutKeys(before, ignore)) === canonical(withoutKeys(after, ignore));
+/**
+ * The order rules (constitution rule 4, specs/v4 F4-08) as a predicate: may
+ * `after` replace `before`? A paid or voided order only gets voided or
+ * printed; a void can't be undone or rewritten. An unpaid order may also be
+ * edited, renamed and paid, but never moves business, never gets a new
+ * createdAt, and a paid order never goes back to unpaid. Used by the data
+ * layer and by merge import.
+ */
+export function isAllowedOrderChange(before: Order, after: Order): boolean {
+  if (before.id !== after.id) return false;
+  const open = before.paymentStatus === 'unpaid' && !before.voided;
+  const mutable = open ? UNPAID_MUTABLE : ORDER_MUTABLE;
+  if (canonical(withoutKeys(before, mutable)) !== canonical(withoutKeys(after, mutable))) return false;
+  if (open && after.paymentStatus === 'paid' && !after.paidAt) return false;
+  return voidChangeOk(before, after);
+}
+
+const ITEM_FIXED = new Set<keyof OrderItem>(['id', 'orderId', 'createdAt']);
+
+/**
+ * Items of a paid or voided order never change (only `updatedAt` may
+ * differ). Items of an unpaid order may change or be soft-removed (F4-07),
+ * but stay on their order, and a removed item doesn't come back.
+ */
+export function isAllowedItemChange(before: OrderItem, after: OrderItem, orderIsOpen = false): boolean {
+  if (!orderIsOpen) {
+    const ignore = new Set(['updatedAt']);
+    return canonical(withoutKeys(before, ignore)) === canonical(withoutKeys(after, ignore));
+  }
+  if ([...ITEM_FIXED].some((k) => before[k] !== after[k])) return false;
+  return !before.removed || !!after.removed;
 }
 
 /** The other allowed change (Phase 2 print queue). */

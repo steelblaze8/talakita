@@ -44,8 +44,9 @@ Scenario: [F4-08] paid orders cannot be edited
 ## Notes (Claude Code)
 - **Sync safety of edits (F4-07):** an edit writes the changed order fields and item rows with `update()` (field-level, E9 D47/D51), never whole-object puts. Two phones editing the same unpaid order is resolved per field, newer wins.
 - **Cash on a group payment (F4-05):** cash and change live on the `PaymentGroup`, not on the orders. Each order slip shows the group line and the group's cash and change.
-- **Age labels (F4-02):** Manila time. Under 1 hour "N min"; under 24 hours "N hrs"; the previous Manila day "yesterday"; otherwise "N days".
+- **Age labels (F4-02):** Manila time. Same Manila day: under 1 hour "N min" (at least "1 min"), else "1 hr" / "N hrs". The previous Manila day: "yesterday" (even if under 24 hours ago). Older: "N days", counted in Manila dates.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F4 and §5 examples 3 and 5.
+- v4.1 (2026-12-05): age labels count Manila days (an order from 11:30 PM is "yesterday" at 10 AM), T6.

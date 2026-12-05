@@ -4,6 +4,7 @@ export * from './constants.ts';
 export * from './schema.ts';
 export * from './money.ts';
 export * from './order.ts';
+export * from './payment.ts';
 export * from './product.ts';
 export * from './options.ts';
 export * from './templates.ts';

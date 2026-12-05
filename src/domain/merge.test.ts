@@ -189,4 +189,18 @@ describe('append-only during merge', () => {
     const p = planImport({ products: [], orders: [], orderItems: [it1], dayCloses: [] }, { ...emptyBackup(), orderItems: [changed] });
     expect(p.orderItems).toMatchObject({ rejected: 1 });
   });
+
+  it('[F4-07][F4-08] edits to an unpaid order and its items merge in; the same edits to a paid order are rejected', () => {
+    const later = '2026-05-01T00:00:00.000Z';
+    const { paidAt: _p, ...rest } = makeOrder({ id: 'o1' });
+    const open: Order = { ...rest, paymentStatus: 'unpaid', customerLabel: 'Ate Joy' };
+    const item = makeItem({ id: 'i1', orderId: 'o1' });
+    const edited = { order: { ...open, netCentavos: 24_000, grossCentavos: 24_000, updatedAt: later }, item: { ...item, qty: 2, lineTotalCentavos: 24_000, updatedAt: later } };
+    const file = { ...emptyBackup(), orders: [edited.order], orderItems: [edited.item] };
+    const unpaidHere = planImport({ products: [], orders: [open], orderItems: [item], dayCloses: [] }, file);
+    expect([unpaidHere.orders.updated, unpaidHere.orderItems.updated]).toEqual([1, 1]);
+    const paid = { ...open, paymentStatus: 'paid' as const, paidAt: rest.createdAt };
+    const paidHere = planImport({ products: [], orders: [paid], orderItems: [item], dayCloses: [] }, file);
+    expect([paidHere.orders.rejected, paidHere.orderItems.rejected]).toEqual([1, 1]);
+  });
 });
