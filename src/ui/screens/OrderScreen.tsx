@@ -13,7 +13,6 @@ import {
   closeReminderDue,
   hasOptions,
   lastAddedEntry,
-  listCategories,
   menuCategories,
   parsePesos,
   pricedMenu,
@@ -24,6 +23,7 @@ import {
   unmarkedQtyOf,
   type Business,
   type CartEntry,
+  type PricedProduct,
   type Product,
   type RemovedLine,
   type Settings,
@@ -39,7 +39,7 @@ import { errorMessage, formatManilaDate } from '../format.ts';
 import { ROUTES, href, navigate } from '../router.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
-  product: Product;
+  product: PricedProduct;
   inCart: number;
   onTap: () => void;
   onLongPress: () => void;
@@ -62,7 +62,7 @@ function ProductButton({ product, inCart, onTap, onLongPress }: {
   );
 }
 
-function SetQtySheet({ product, initial, onClose }: { product: Product; initial: number; onClose: () => void }) {
+function SetQtySheet({ product, initial, onClose }: { product: PricedProduct; initial: number; onClose: () => void }) {
   const { dispatch } = useCart();
   const [qty, setQty] = useState(initial || 1);
   return (
@@ -100,7 +100,7 @@ function CustomItemSheet({ categories, businessId, onClose }: { categories: stri
     try {
       if (save) {
         const product = await addProduct(getDb(), { name, priceCentavos, category, ...(businessId ? { businessId } : {}) });
-        dispatch({ type: 'add', product, qty });
+        dispatch({ type: 'add', product: { ...product, priceCentavos }, qty });
       } else {
         dispatch({ type: 'addCustom', input: { name, priceCentavos, qty } });
       }
@@ -230,17 +230,17 @@ export function OrderScreen({ settings }: { settings: Settings }) {
   const [query, setQuery] = useState('');
   const searchId = useId();
   const [category, setCategory] = useState<string | null>(null);
-  const [qtyFor, setQtyFor] = useState<Product | null>(null);
-  const [optionsFor, setOptionsFor] = useState<Product | null>(null);
+  const [qtyFor, setQtyFor] = useState<PricedProduct | null>(null);
+  const [optionsFor, setOptionsFor] = useState<PricedProduct | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // Until the business is known, show no products: showing every product first and then the
   // business's menu moved tiles under the seller's finger (caught by a flaky E2E run, T4).
   const all = products === undefined || businessLoading ? [] : products;
-  // The current business's menu, priced and named for it (F1-03). Without businesses: every product, as before v4.
-  const list = business ? pricedMenu(all, business.id, business.categories) : all;
-  const categories = business ? menuCategories(list, business.categories) : listCategories(list);
+  // The current business's menu, priced and named for it (F1-03). Every product belongs to a business (v4 T5).
+  const list = business ? pricedMenu(all, business.id, business.categories) : [];
+  const categories = business ? menuCategories(list, business.categories) : [];
   // Tabs: All first, then the business's categories that have products (F2-05). One category needs no tabs.
   const tabs = categories.length > 1 ? [ALL, ...categories] : [];
   const current = category && tabs.includes(category) ? category : ALL;
@@ -252,7 +252,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       : list.filter((p) => p.category === current);
   const units = cartUnits(state.cart);
   const last = lastAddedEntry(state.cart);
-  const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
+  const inCart = (p: Pick<Product, 'id'>) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
 
   const pickBusiness = (b: Business) => {
     if (b.id === business?.id) return;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEVICE_KEY } from './db.ts';
-import { getLastBusinessId, setCurrentBusiness } from './businesses.ts';
+import { getLastBusinessId, setCurrentBusiness, updateBusiness } from './businesses.ts';
+import { addProduct, updateProduct } from './products.ts';
 import { recordSale } from './orders.ts';
 import { listBusinesses } from './seed.ts';
 import { updateSettings } from './settings.ts';
@@ -32,5 +33,28 @@ describe('businesses on this phone', () => {
     const line = { productName: 'Beef Tapa', unitPriceCentavos: 10_900, qty: 1, discountType: 'none' as const };
     expect((await recordSale(db, { lines: [line], businessId: 'grumpys' }, deps)).order.businessId).toBe('grumpys');
     expect((await recordSale(db, { lines: [line] }, deps)).order.businessId).toBe('stall');
+  });
+});
+
+describe('editing businesses and categories', () => {
+  it('[F1-07] a business’s label and colour are saved', async () => {
+    const db = freshDb();
+    const deps = testDeps();
+    await updateBusiness(db, 'stall', { label: 'Stall', color: '#123456' }, deps);
+    expect((await listBusinesses(db)).find((b) => b.id === 'stall')).toMatchObject({ label: 'Stall', color: '#123456' });
+    await expect(updateBusiness(db, 'nope', { label: 'X' }, deps)).rejects.toThrow('business not found');
+  });
+
+  it('[F2-08] a category typed for a new product joins the end of each business that sells it, not the others', async () => {
+    const db = await onboardedDb(testDeps());
+    const deps = testDeps();
+    await addProduct(db, { name: 'Turon', category: 'Snacks', offers: { stall: { available: true, priceCentavos: 2500 } } }, deps);
+    const [grumpys, stall] = await listBusinesses(db);
+    expect(stall!.categories).toEqual(['Drinks', 'Food', 'Snacks']);
+    expect(grumpys!.categories).not.toContain('Snacks');
+    // Selling it at Grumpy's later adds the category there too.
+    const turon = (await db.products.toArray()).find((p) => p.name === 'Turon')!;
+    await updateProduct(db, turon.id, { perBusiness: { ...turon.perBusiness, grumpys: { available: true, priceCentavos: 2000 } } }, deps);
+    expect((await listBusinesses(db))[0]!.categories.at(-1)).toBe('Snacks');
   });
 });

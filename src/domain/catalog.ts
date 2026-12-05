@@ -5,8 +5,8 @@
  */
 import { assertCentavos, centavosToDisplay } from './money.ts';
 import { displayNameFor, priceRange, unitPriceFor, type OptionSelection } from './options.ts';
-import { mirrorPrice, sortProducts } from './product.ts';
-import type { BusinessOffer, Product, SelectedOption } from './types.ts';
+import { sortProducts } from './product.ts';
+import type { BusinessOffer, PricedProduct, Product, SelectedOption } from './types.ts';
 
 export class CatalogError extends Error {
   override name = 'CatalogError';
@@ -94,8 +94,7 @@ export function setOffer(p: Product, businessId: string, change: Partial<Busines
     priceCentavos: change.priceCentavos ?? current!.priceCentavos,
   };
   if (current && current.available === next.available && current.priceCentavos === next.priceCentavos) return p;
-  const perBusiness = { ...p.perBusiness, [businessId]: next };
-  return { ...p, perBusiness, priceCentavos: mirrorPrice(perBusiness), updatedAt: now };
+  return { ...p, perBusiness: { ...p.perBusiness, [businessId]: next }, updatedAt: now };
 }
 
 /**
@@ -103,7 +102,7 @@ export function setOffer(p: Product, businessId: string, change: Partial<Busines
  * that business's base price and its menu name, so the existing cart and option
  * rules price and name lines for the right business (F1-03, F2-02, F2-07).
  */
-export function pricedMenu<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): T[] {
+export function pricedMenu<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): (T & PricedProduct)[] {
   const menu = menuFor(products, businessId, categories);
   return menu.map((p) => ({ ...p, priceCentavos: p.perBusiness[businessId]!.priceCentavos, name: menuName(p, menu) }));
 }
@@ -127,7 +126,52 @@ export function searchMenu<T extends Pick<Product, 'name'>>(menu: readonly T[], 
  * The price on a grid tile (F2-06), for a product from pricedMenu: "from ₱69.00"
  * for a product with options (there's a choice to make), else its price.
  */
-export function tilePrice(p: Pick<Product, 'priceCentavos' | 'optionGroups'>): string {
+export function tilePrice(p: Pick<PricedProduct, 'priceCentavos' | 'optionGroups'>): string {
   const { min } = priceRange(p);
   return p.optionGroups.length > 0 ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
+}
+
+/**
+ * Businesses that need a product's category added to their list: a category
+ * typed for a new product joins the end of each business that sells it (F2-08).
+ */
+export function businessesNeedingCategory<B extends { id: string; categories: string[] }>(
+  businesses: readonly B[],
+  products: readonly Pick<Product, 'category' | 'perBusiness'>[],
+): B[] {
+  return businesses.flatMap((b) => {
+    const missing = [...new Set(products.filter((p) => p.perBusiness[b.id]?.available && !b.categories.includes(p.category)).map((p) => p.category))];
+    return missing.length > 0 ? [{ ...b, categories: [...b.categories, ...missing] }] : [];
+  });
+}
+
+/** A product's base price: at `businessId` if given, else where it is first sold (else its first listed price, else 0). */
+export function basePrice(p: Pick<Product, 'perBusiness'>, businessId?: string): number {
+  if (businessId !== undefined) return p.perBusiness[businessId]?.priceCentavos ?? 0;
+  const offers = Object.values(p.perBusiness);
+  return (offers.find((o) => o.available) ?? offers[0])?.priceCentavos ?? 0;
+}
+
+/** Offers with a new price: at one business, or (none given) at every business that sells it. */
+export function withPrice(perBusiness: Readonly<Record<string, BusinessOffer>>, priceCentavos: number, businessId?: string): Record<string, BusinessOffer> {
+  if (businessId !== undefined) return { ...perBusiness, [businessId]: { available: perBusiness[businessId]?.available ?? true, priceCentavos } };
+  return Object.fromEntries(Object.entries(perBusiness).map(([b, o]) => [b, o.available ? { ...o, priceCentavos } : o]));
+}
+
+/** "₱89.00", "₱89.00 – ₱129.00" with options, or per business when sold at more than one: "Grumpy's ₱45.00 · Food Stall ₱50.00". */
+export function priceSummary(p: Pick<Product, 'perBusiness' | 'optionGroups'>, businesses: readonly { id: string; label: string }[]): string {
+  const text = (price: number) => {
+    const { min, max } = priceRange({ priceCentavos: price, optionGroups: p.optionGroups });
+    return min === max ? centavosToDisplay(min) : `${centavosToDisplay(min)} – ${centavosToDisplay(max)}`;
+  };
+  const order = (id: string) => {
+    const i = businesses.findIndex((b) => b.id === id);
+    return i === -1 ? businesses.length : i;
+  };
+  const sold = Object.entries(p.perBusiness)
+    .filter(([, o]) => o.available)
+    .sort(([a], [b]) => order(a) - order(b));
+  if (sold.length === 0) return 'Not sold anywhere';
+  if (sold.length === 1) return text(sold[0]![1].priceCentavos);
+  return sold.map(([b, o]) => `${businesses.find((x) => x.id === b)?.label ?? b} ${text(o.priceCentavos)}`).join(' · ');
 }

@@ -8,6 +8,7 @@ import { BRAND } from '../../config/brand.ts';
 import { FilePickButton } from '../components/FilePickButton.tsx';
 import { Wordmark } from '../components/Wordmark.tsx';
 import {
+  basePrice,
   MAX_BUSINESS_NAME,
   MAX_STAFF_NAME,
   centavosToDisplay,
@@ -20,6 +21,7 @@ import { TemplateCards, TemplateReview } from '../components/StarterMenu.tsx';
 import { SEED_MENU } from '../../templates/index.ts';
 import { ImportMenuButton } from '../components/MenuTransfer.tsx';
 import { ProductForm } from '../components/ProductForm.tsx';
+import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { errorMessage } from '../format.ts';
 import { requestPersistentStorage } from '../pwa/install.ts';
 import { InstallHelp } from '../components/InstallHelp.tsx';
@@ -199,6 +201,7 @@ function RestoreFromBackup() {
  * Once the phone has products the list is shown, so a reload never loses them.
  */
 function ProductsStep({ products, onBack, onNext }: { products: Product[]; onBack: () => void; onNext: () => void }) {
+  const { business, businesses } = useCurrentBusiness();
   const [mode, setMode] = useState<'choose' | 'review' | 'blank'>('choose');
   const [template, setTemplate] = useState<StarterTemplate | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -257,15 +260,17 @@ function ProductsStep({ products, onBack, onNext }: { products: Product[]; onBac
                 {p.name} <span className="muted small">· {p.category}</span>
                 {p.needsPriceReview && <span className="tag tag-warn">Check price</span>}
               </span>
-              <span className="amount">{centavosToDisplay(p.priceCentavos)}</span>
+              <span className="amount">{centavosToDisplay(basePrice(p))}</span>
             </li>
           ))}
         </ul>
       )}
       <ProductForm
         categories={listCategories(products)}
+        businesses={businesses}
+        defaultBusinessId={business?.id}
         submitLabel="Add product"
-        onSubmit={(input) => addProduct(getDb(), input)}
+        onSubmit={({ offers, ...fields }) => addProduct(getDb(), { ...fields, offers })}
       />
       {mode === 'blank' && products.length === 0 && (
         <button type="button" className="link-button" onClick={() => setMode('choose')}>

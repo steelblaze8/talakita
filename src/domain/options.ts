@@ -6,7 +6,7 @@
  * order item (SelectedOption snapshot) so later menu edits never change history.
  */
 import { sumCentavos } from './money.ts';
-import type { OptionGroup, Product, ProductOption, SelectedOption } from './types.ts';
+import type { OptionGroup, Product, ProductOption, SelectedOption, PricedProduct } from './types.ts';
 
 export class OptionError extends Error {
   override name = 'OptionError';
@@ -101,7 +101,7 @@ export function selectionSnapshot(p: Pick<Product, 'optionGroups'>, sel: OptionS
 }
 
 /** Base price + chosen deltas. */
-export function unitPriceFor(p: Pick<Product, 'priceCentavos' | 'optionGroups'>, sel: OptionSelection): number {
+export function unitPriceFor(p: Pick<PricedProduct, 'priceCentavos' | 'optionGroups'>, sel: OptionSelection): number {
   return sumCentavos([p.priceCentavos, ...chosenInOrder(p, sel).map(({ o }) => o.priceDeltaCentavos)]);
 }
 
@@ -131,7 +131,7 @@ export function quickAddSelection(p: Pick<Product, 'optionGroups'>): OptionSelec
 }
 
 /** Cheapest and dearest valid unit price, for "₱89.00 – ₱129.00". Equal for simple products. */
-export function priceRange(p: Pick<Product, 'priceCentavos' | 'optionGroups'>): { min: number; max: number } {
+export function priceRange(p: Pick<PricedProduct, 'priceCentavos' | 'optionGroups'>): { min: number; max: number } {
   let min = p.priceCentavos;
   let max = p.priceCentavos;
   for (const g of p.optionGroups) {

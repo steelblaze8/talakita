@@ -202,7 +202,12 @@ describe('parseBackup', () => {
   it('real v3 file → v4: nothing changes but the version; settings and Senior/PWD details stay in the file', () => {
     const v3 = { ...full(), schemaVersion: 3 };
     const r = parseBackup(JSON.stringify(v3));
-    expect(r).toEqual({ ok: true, backup: { ...v3, schemaVersion: SCHEMA_VERSION } });
+    // The v4 → v5 step drops each product's old single price (design §3.1); nothing else changes.
+    const products = v3.products.map((p) => {
+      const { priceCentavos: _p, ...rest } = p as typeof p & { priceCentavos?: number };
+      return rest;
+    });
+    expect(r).toEqual({ ok: true, backup: { ...v3, products, schemaVersion: SCHEMA_VERSION } });
     expect(r.ok && r.backup.orders[0]!.beneficiaries).toEqual([{ type: 'senior', name: 'Lola', idNumber: 'SC-123' }]);
   });
 
@@ -384,7 +389,7 @@ describe('record guards', () => {
   });
 
   it.each([
-    ['product negative price', () => isProduct({ ...makeProduct(), priceCentavos: -1 })],
+    ['product negative price', () => isProduct({ ...makeProduct(), perBusiness: { stall: { available: true, priceCentavos: -1 } } })],
     ['product empty id', () => isProduct({ ...makeProduct(), id: '' })],
     ['product bad date', () => isProduct({ ...makeProduct(), updatedAt: 'yesterday' })],
     ['order bad beneficiary', () => isOrder({ ...makeOrder(), beneficiaries: [{ type: 'kid' }] })],

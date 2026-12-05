@@ -163,6 +163,7 @@ export class TalaKitaDB extends Dexie {
       .upgrade(async (tx) => {
         await tx.table('products').toCollection().modify((p: Record<string, unknown>) => {
           Object.assign(p, upgradeProductToV5(p));
+          delete p.priceCentavos; // the old single price goes (design §3.1)
         });
         await tx.table('orders').toCollection().modify((o: Record<string, unknown>) => {
           Object.assign(o, upgradeOrderToV5(o));

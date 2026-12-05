@@ -1268,3 +1268,24 @@ button.chip {
   font-size: 1.6rem;
   line-height: 1;
 }
+
+/* ── Product form per business, business settings (specs/v4 F2-08, F1-07) ─ */
+.icon-field input {
+  width: 4.5rem;
+  text-align: center;
+}
+
+.sold-at-row {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.sold-at-price input {
+  width: 7rem;
+}
+
+.business-form input[type='color'] {
+  width: 3rem;
+  height: 2.75rem;
+  padding: 0.2rem;
+}

@@ -19,11 +19,6 @@ export interface BusinessOffer {
 export interface Product {
   id: string;
   name: string;
-  /**
-   * Temporary mirror (v4 T1–T4): the base price at the first available business,
-   * for screens not yet per-business. Removed in T5 (specs/v4/tasks.md).
-   */
-  priceCentavos: number;
   /** Per business (business id → offer). Shown on a business's menu only where available (schema v5, F2-01). */
   perBusiness: Record<string, BusinessOffer>;
   /** Optional emoji for the grid tile (schema v5, F2-06). */
@@ -40,6 +35,13 @@ export interface Product {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * A product as one business sells it: its base price there (from catalog
+ * pricedMenu). The cart and option rules work on this (v4 T5: products store
+ * only per-business prices).
+ */
+export type PricedProduct = Product & { priceCentavos: number };
 
 export interface OptionGroup {
   id: string;

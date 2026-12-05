@@ -8,12 +8,16 @@ import {
   menuCategories,
   menuFor,
   menuName,
+  basePrice,
+  businessesNeedingCategory,
   pricedMenu,
   priceRangeAt,
+  priceSummary,
   searchMenu,
   setOffer,
   tilePrice,
   unitPrice,
+  withPrice,
 } from './catalog.ts';
 import { defaultSelection, selectionSnapshot, type OptionSelection } from './options.ts';
 import { menuSeed, parseSeedMenu } from './seed.ts';
@@ -140,7 +144,6 @@ describe('availability per business', () => {
     expect(isOnMenu(hidden, 'grumpys')).toBe(false);
     expect(isOnMenu(hidden, 'stall')).toBe(true);
     expect(hidden.updatedAt).toBe(LATER);
-    expect(hidden.priceCentavos).toBe(5000); // the temporary mirror follows (removed in T5)
   });
 
   it('[F2-11] selling at a new business needs a price there; no change returns the same product', () => {
@@ -172,5 +175,30 @@ describe('order screen helpers (v4 T4)', () => {
     expect(tile('grumpys/strawberry-milk-latte')).toBe('from ₱79.00');
     expect(tile('grumpys/chicken-poppers')).toBe('from ₱79.00'); // flavors cost the same: still a choice to make
     expect(tile('grumpys/lemonade')).toBe('₱70.00');
+  });
+});
+
+describe('prices on the products list (v4 T5)', () => {
+  const labels = [{ id: 'grumpys', label: "Grumpy's" }, { id: 'stall', label: 'Food Stall' }];
+  it('[F2-08] one business: its price or range; two: each with its label; base price and repricing per business', () => {
+    const both = makeProduct({ perBusiness: { stall: { available: true, priceCentavos: 5000 }, grumpys: { available: true, priceCentavos: 4500 } } });
+    expect(priceSummary(both, labels)).toBe("Grumpy's ₱45.00 · Food Stall ₱50.00");
+    expect(priceSummary(byKey('grumpys/spanish-latte'), labels)).toBe('₱69.00 – ₱79.00');
+    expect(priceSummary({ ...both, perBusiness: { stall: { available: false, priceCentavos: 1 } } }, labels)).toBe('Not sold anywhere');
+    expect(basePrice(both)).toBe(5000);
+    expect(basePrice(both, 'grumpys')).toBe(4500);
+    expect(basePrice({ perBusiness: {} })).toBe(0);
+    expect(withPrice(both.perBusiness, 6000, 'grumpys')).toEqual({ stall: { available: true, priceCentavos: 5000 }, grumpys: { available: true, priceCentavos: 6000 } });
+    const half = { stall: { available: true, priceCentavos: 5000 }, grumpys: { available: false, priceCentavos: 4500 } };
+    expect(withPrice(half, 5500)).toEqual({ stall: { available: true, priceCentavos: 5500 }, grumpys: { available: false, priceCentavos: 4500 } });
+  });
+});
+
+describe('categories follow products (v4 T5)', () => {
+  it('[F2-08] a business gains a category its products use, in order, once', () => {
+    const businesses = [{ id: 'grumpys', categories: ['Breakfast'] }, { id: 'stall', categories: ['Drinks'] }];
+    const p = (category: string, biz: string) => ({ category, perBusiness: { [biz]: { available: true, priceCentavos: 1 } } });
+    expect(businessesNeedingCategory(businesses, [p('Snacks', 'stall'), p('Snacks', 'stall'), p('Sweets', 'stall')])).toEqual([{ id: 'stall', categories: ['Drinks', 'Snacks', 'Sweets'] }]);
+    expect(businessesNeedingCategory(businesses, [p('Breakfast', 'grumpys')])).toEqual([]);
   });
 });

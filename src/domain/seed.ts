@@ -4,7 +4,6 @@
  * never overwrites what the seller changed. Pure; the data layer applies the plan.
  */
 import { parsePesos } from './money.ts';
-import { mirrorPrice } from './product.ts';
 import type { Business, OptionGroup, Product } from './types.ts';
 
 export class SeedError extends Error {
@@ -145,7 +144,6 @@ export function menuSeed(seed: SeedMenu, now: string): Product[] {
       category: p.category,
       ...(p.icon ? { icon: p.icon } : {}),
       perBusiness,
-      priceCentavos: mirrorPrice(perBusiness),
       optionGroups: p.optionGroups,
       active: true,
       needsPriceReview: false,

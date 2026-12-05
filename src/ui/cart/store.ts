@@ -20,7 +20,7 @@ import {
   type Cart,
   type CustomItemInput,
   type DiscountType,
-  type Product,
+  type PricedProduct,
   type RemovedLine,
 } from '../../domain/index.ts';
 
@@ -35,13 +35,13 @@ export interface CartState {
 export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '' };
 
 export type CartAction =
-  | { type: 'add'; product: Product; qty?: number }
-  | { type: 'addConfigured'; product: Product; selection: OptionSelection; qty: number }
+  | { type: 'add'; product: PricedProduct; qty?: number }
+  | { type: 'addConfigured'; product: PricedProduct; selection: OptionSelection; qty: number }
   | { type: 'increaseLast' }
   | { type: 'decreaseLast' }
   | { type: 'undoRemoval' }
   | { type: 'dismissUndo' }
-  | { type: 'setProductQty'; product: Product; qty: number }
+  | { type: 'setProductQty'; product: PricedProduct; qty: number }
   | { type: 'addCustom'; input: CustomItemInput }
   | { type: 'setQty'; key: string; qty: number }
   | { type: 'mark'; key: string; discountType: DiscountType }

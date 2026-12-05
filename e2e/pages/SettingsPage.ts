@@ -72,6 +72,7 @@ export class SettingsPage {
   readonly storageState: Locator;
   readonly about: AboutSection;
   readonly cloudSync: CloudSync;
+  readonly businesses: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -99,6 +100,20 @@ export class SettingsPage {
     this.storageState = page.getByTestId('storage-state');
     this.about = new AboutSection(page);
     this.cloudSync = new CloudSync(page);
+    this.businesses = page.getByRole('region', { name: 'Businesses' });
+  }
+
+  /** One business's form in Settings → Businesses (specs/v4 F1-07). */
+  businessForm(label: string): Locator {
+    return this.businesses.getByRole('form', { name: `Business: ${label}` });
+  }
+
+  /** Changes a business's label (and colour, as #rrggbb) and saves. */
+  async renameBusiness(label: string, next: { label?: string; color?: string }): Promise<void> {
+    const form = this.businessForm(label);
+    if (next.color) await form.getByLabel('Colour').fill(next.color);
+    if (next.label) await form.getByLabel('Label', { exact: true }).fill(next.label);
+    await form.getByRole('button', { name: `Save ${label}` }).click();
   }
 
   /** A tax radio, e.g. /8% option/ or /^Net/. */

@@ -62,7 +62,6 @@ describe('planSeed', () => {
       category: 'Breakfast',
       icon: '🥩',
       perBusiness: { grumpys: { available: true, priceCentavos: 10900 } },
-      priceCentavos: 10900,
       optionGroups: [],
       createdAt: NOW,
       updatedAt: NOW,

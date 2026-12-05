@@ -25,8 +25,8 @@ interface Product {
   sortOrder: number;
   createdAt: string; updatedAt: string;
 }
-// priceCentavos (old single price) removed after migration. Kept until T5 as a read-only mirror of the
-// price at the first available business, so pre-v4 screens keep working (tasks.md v4.1).
+// priceCentavos (old single price) removed after migration (done in T5). The cart and option rules
+// work on PricedProduct = Product & { priceCentavos } (a product as one business sells it, from pricedMenu).
 
 // Order (changed)
 interface Order {
@@ -104,3 +104,4 @@ interface PaymentGroup {           // synced
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §3, plus Claude Code's notes (schema number, indexes, deterministic seed ids, ID-prefixed titles).
 - v4.1 (2026-12-04): `priceCentavos` kept as a temporary mirror until T5.
+- v4.2 (2026-12-05): mirror removed in T5; `PricedProduct` for the cart; the migration drops the old field.

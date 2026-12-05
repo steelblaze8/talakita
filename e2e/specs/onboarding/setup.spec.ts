@@ -59,7 +59,8 @@ test.describe('first-run setup', () => {
     for (const bad of ['abc', '1.234', '-5']) {
       await setup.productForm.fill({ price: bad });
       await setup.productForm.submit();
-      await expect(setup.productForm.error).toHaveText('Enter a price like 120 or 35.50.');
+      // v4 (F2-08): the price is per business, so the message names it.
+      await expect(setup.productForm.error).toHaveText("Enter the price at Grumpy's, like 120 or 35.50.");
     }
     await setup.productForm.fill({ price: '₱1,250.5' });
     await setup.productForm.submit();

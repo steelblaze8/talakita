@@ -62,7 +62,7 @@ describe('interim seller seed menu (DECISIONS D41)', () => {
 
   it('Lemon: Flavor is required, Plain by default; Flavored makes the line ₱100.00', () => {
     const lemon = products()[2]!;
-    const product = { ...makeProduct(), priceCentavos: lemon.priceCentavos, optionGroups: lemon.optionGroups! };
+    const product = { ...makeProduct(), priceCentavos: lemon.priceCentavos!, optionGroups: lemon.optionGroups! };
     const [flavor] = product.optionGroups;
     expect(flavor).toMatchObject({ name: 'Flavor', required: true, multi: false });
     const plain = flavor!.options.find((o) => o.name === 'Plain')!;

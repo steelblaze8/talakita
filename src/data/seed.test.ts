@@ -83,7 +83,8 @@ describe('schema v5 (Dexie)', () => {
     expect((await db.products.get('uuid-lemon'))!.icon).toBe('🍋');
 
     // F2-04: the edited Hibiscus keeps its name and price; no seed Hibiscus is added.
-    expect(await db.products.get('uuid-hib')).toMatchObject({ name: 'Gumamela', priceCentavos: 9500 });
+    expect(await db.products.get('uuid-hib')).toMatchObject({ name: 'Gumamela', perBusiness: { stall: { available: true, priceCentavos: 9500 } } });
+    expect(await db.products.get('uuid-hib')).not.toHaveProperty('priceCentavos'); // the old single price is gone
     expect(stall.some((p) => p.name === 'Hibiscus')).toBe(false);
 
     // Businesses, with the handmade product's category kept on the stall's menu.

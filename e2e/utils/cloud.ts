@@ -22,7 +22,7 @@ interface LiveDb {
 interface LiveData {
   openDb(): Promise<LiveDb>;
   listProducts(db: LiveDb): Promise<{ id: string; name: string }[]>;
-  updateProduct(db: LiveDb, id: string, patch: { priceCentavos: number }): Promise<unknown>;
+  repriceProduct(db: LiveDb, id: string, priceCentavos: number): Promise<unknown>;
 }
 
 /** Runs `fn` in the page with the app's data module (the dev server serves it). */
@@ -51,7 +51,7 @@ export async function setPrice(page: Page, productName: string, centavos: number
     const db = await data.openDb();
     const p = (await data.listProducts(db)).find((x) => x.name === name);
     if (!p) throw new Error(`no product ${name}`);
-    await data.updateProduct(db, p.id, { priceCentavos: price });
+    await data.repriceProduct(db, p.id, price);
   }, { name: productName, price: centavos });
 }
 

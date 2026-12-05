@@ -153,7 +153,6 @@ export function isProduct(v: unknown): v is Product {
     isObj(v) &&
     hasBase(v) &&
     isStr(v.name) &&
-    isNonNegInt(v.priceCentavos) &&
     isObj(v.perBusiness) &&
     Object.values(v.perBusiness).every(isBusinessOffer) &&
     optStr(v.icon) &&
@@ -362,13 +361,14 @@ export const BACKUP_MIGRATIONS: Record<number, BackupMigration> = {
 
 /**
  * F6-02 for one product: sold at the stall at its old price, not at Grumpy's
- * (which needs no entry: absent = not sold there). Shared with the Dexie upgrade.
+ * (which needs no entry: absent = not sold there). The old single price is
+ * removed (design §3.1). Shared with the Dexie upgrade.
  */
-export function upgradeProductToV5<T extends object>(p: T): T & Pick<Product, 'perBusiness'> {
-  const r = p as T & Partial<Product>;
+export function upgradeProductToV5<T extends object>(p: T): Omit<T, 'priceCentavos'> & Pick<Product, 'perBusiness'> {
+  const { priceCentavos, ...rest } = p as T & Partial<Product> & { priceCentavos?: number };
   return {
-    ...p,
-    perBusiness: r.perBusiness ?? { [LEGACY_BUSINESS_ID]: { available: true, priceCentavos: r.priceCentavos ?? 0 } },
+    ...(rest as Omit<T, 'priceCentavos'>),
+    perBusiness: (rest as Partial<Product>).perBusiness ?? { [LEGACY_BUSINESS_ID]: { available: true, priceCentavos: priceCentavos ?? 0 } },
   };
 }
 

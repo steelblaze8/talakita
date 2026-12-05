@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import bundled from '../seed/seed-menu-v4.json';
-import { resolveBusinessId, sortBusinesses } from './business.ts';
+import { BusinessError, editBusiness, resolveBusinessId, sortBusinesses } from './business.ts';
 import { pricedMenu } from './catalog.ts';
 import { menuSeed, parseSeedMenu } from './seed.ts';
 import { makeProduct } from './testing/fixtures.ts';
@@ -39,5 +39,17 @@ describe('pricedMenu', () => {
     const both = makeProduct({ name: 'Iced Tea', perBusiness: { grumpys: { available: true, priceCentavos: 4500 }, stall: { available: true, priceCentavos: 5000 } } });
     expect(pricedMenu([both], 'grumpys', [])[0]!.priceCentavos).toBe(4500);
     expect(pricedMenu([both], 'stall', [])[0]!.priceCentavos).toBe(5000);
+  });
+});
+
+describe('editing a business (Settings → Businesses)', () => {
+  const stall = { ...seed.businesses[1]!, createdAt: 'a', updatedAt: 'a' };
+  it('[F1-07] label, full name and colour can change; blanks and bad colours are refused', () => {
+    const e = editBusiness(stall, { label: ' Stall ', fullName: 'Grumpy’s Stall  Pasig', color: '#0f766e' }, 'b');
+    expect(e).toMatchObject({ id: 'stall', label: 'Stall', fullName: 'Grumpy’s Stall Pasig', color: '#0F766E', updatedAt: 'b' });
+    expect(editBusiness(stall, { color: '#0F766E', label: 'Food Stall' }, 'b')).toBe(stall);
+    expect(() => editBusiness(stall, { label: ' ' }, 'b')).toThrow(BusinessError);
+    expect(() => editBusiness(stall, { color: 'teal' }, 'b')).toThrow('choose a colour');
+    expect(() => editBusiness(stall, { fullName: 'x'.repeat(61) }, 'b')).toThrow(/longer/);
   });
 });

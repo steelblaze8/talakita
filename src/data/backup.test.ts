@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { voidOrder, type CartLine } from '../domain/index.ts';
+import { voidOrder, type CartLine, basePrice } from '../domain/index.ts';
 import { makeDayClose, makeMilktea } from '../domain/testing/fixtures.ts';
 import {
   exportBackup,
@@ -12,7 +12,7 @@ import {
   restoreFromFile,
 } from './backup.ts';
 import { listOrders, recordSale, toStoredOrder, voidOrderById } from './orders.ts';
-import { addProduct, listProducts, updateProduct } from './products.ts';
+import { addProduct, listProducts, repriceProduct } from './products.ts';
 import { META_KEYS, getMeta, getSettings } from './settings.ts';
 import { menuOf, seedMenus } from './seed.ts';
 import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
@@ -178,10 +178,10 @@ describe('import (merge)', () => {
     const p = await addProduct(main, { name: 'Pancit', priceCentavos: 12_000 }, depsMain);
     const other = await onboardedDb(testDeps('2026-04-10T00:00:00.000Z', 'o'), { menuOwner: false });
     await importFile(other, JSON.stringify(await exportMenu(main, depsMain)));
-    await updateProduct(main, p.id, { priceCentavos: 13_000 }, depsMain);
+    await repriceProduct(main, p.id, 13_000, depsMain);
     const r = await importFile(other, JSON.stringify(await exportMenu(main, depsMain)));
     expect(r.ok && r.plan.products).toMatchObject({ updated: 1 });
-    expect((await listProducts(other))[0]?.priceCentavos).toBe(13_000);
+    expect(basePrice((await listProducts(other))[0]!)).toBe(13_000);
   });
 
   it('restoreFromFile on a fresh phone: identical data, adopted settings, own device id', async () => {

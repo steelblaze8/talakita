@@ -690,3 +690,37 @@ Branch `v4/grumpys`.
 **Trace script fix (after T4):**
 - **The bug:** `npm run trace` ended a test title at any quote mark, so titles with quotes inside (`'[F2-06] … "from" …'`) were not counted. It now reads to the title's own closing quote; tested.
 - **Effect:** coverage 19 / 56 (F2-06 now counted).
+
+## D60 — v4 T5: per-business product editor; the single stored price is gone (F2-08, F2-09, F2-11, F1-07)
+Branch `v4/grumpys`.
+
+**No single stored price.**
+- `Product.priceCentavos` is removed. The v5 migration (phones and backups) drops the old field after copying it into `perBusiness.stall`.
+- The cart, option sheet and price range work on `PricedProduct` (`Product & { priceCentavos }`): a product as one business sells it, from `pricedMenu`.
+- **Helpers:** `basePrice` (the price where first sold, or at a given business), `withPrice` (reprice at one business or everywhere it's sold), `priceSummary` (products list: "₱89.00", or "Grumpy's ₱45.00 · Food Stall ₱50.00"). In the data layer, `repriceProduct`.
+
+**Creating and editing:**
+- `createProduct` takes `offers` (per business, at least one available), or the single-business shorthand `priceCentavos` + `businessId` that templates, CSV import and custom items keep using.
+- `editProduct` takes `perBusiness` and `icon`; an empty icon removes it, and changing a price confirms it.
+- CSV import prices apply to the current business when given.
+
+**[Claude Code: choose] Product form:**
+- **Fields:** name, category (pick or type new), icon (optional, up to 8 characters), then "Where it's sold" with a "Sold at <label>?" tick per business. Each ticked business shows "Price at <label> (₱)".
+- **Adding:** opens with the current business ticked (F2-09).
+- **Unticking** a business it was sold at keeps that price with `available: false` (F2-11), so ticking it again restores the old price.
+- **Messages:** "Tick at least one business that sells it." and "Enter the price at <label>, like 120 or 35.50."
+
+**New categories:**
+- A category typed for a product joins the end of the category list of each business that sells it (`businessesNeedingCategory`). This runs on add, bulk add, edit, CSV import and first-run seeding.
+
+**Settings → Businesses (F1-07, SHOULD):**
+- Each business has label, full name and colour (colour picker, stored as #RRGGBB), with a live preview tag.
+- `editBusiness` refuses blanks, overlong text and bad colours. Adding or removing businesses stays out of scope.
+
+**Tests:**
+- **Domain:** offers, at least one business, price confirms, icon; price summary, base price, repricing; categories follow products; business editing.
+- **Data:** a new category joins only the businesses that sell it; business edits saved.
+- **E2E** (`e2e/specs/products/per-business.spec.ts`, real menus): a product for both businesses at two prices shows on each; current business ticked when adding, at least one business, price per business, new category tab; unticking hides at one business only; renaming the Food Stall and recolouring it shows on the switcher.
+- **Updated tests:** older tests now reprice with `repriceProduct` and read `basePrice`. One setup test expects the new per-business price message.
+
+**Gates:** lint, typecheck, 924 unit tests, 190 E2E on both phones (2 expected skips).

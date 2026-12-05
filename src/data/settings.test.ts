@@ -131,7 +131,8 @@ describe('schema', () => {
     const db = new TalaKitaDB(name);
     await db.open();
     expect(db.verno).toBe(5);
-    expect(await db.products.get('p1')).toEqual({ ...oldProduct, optionGroups: [], needsPriceReview: false });
+    const { priceCentavos: _p, ...withoutOldPrice } = oldProduct; // v5 drops the old single price
+    expect(await db.products.get('p1')).toEqual({ ...withoutOldPrice, optionGroups: [], needsPriceReview: false });
     expect(await db.orderItems.get('i1')).toEqual({ ...oldItem, selectedOptions: [], displayName: 'Iced tea' });
     expect(await db.dayCloses.count()).toBe(0);
     await db.delete();

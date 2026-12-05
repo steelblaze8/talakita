@@ -18,7 +18,7 @@ import {
   unitPriceFor,
   type OptionSelection,
 } from './options.ts';
-import type { DiscountType, Product } from './types.ts';
+import type { DiscountType, PricedProduct } from './types.ts';
 
 export interface CartEntry extends CartLine {
   /** Stable key for UI lists; not saved. */
@@ -86,7 +86,7 @@ function addLine(cart: Cart, line: Omit<CartEntry, 'key'>, newKey: () => string)
 }
 
 /** Adds `qty` of a simple product to its unmarked entry (creating one if needed). */
-export function addProductToCart(cart: Cart, product: Product, qty: number, newKey: () => string): Cart {
+export function addProductToCart(cart: Cart, product: PricedProduct, qty: number, newKey: () => string): Cart {
   return addLine(
     cart,
     {
@@ -107,7 +107,7 @@ export function addProductToCart(cart: Cart, product: Product, qty: number, newK
  */
 export function addConfiguredToCart(
   cart: Cart,
-  product: Product,
+  product: PricedProduct,
   selection: OptionSelection,
   qty: number,
   newKey: () => string,
@@ -235,7 +235,7 @@ export function unmarkedQtyOf(cart: Cart, productId: string): number {
  * Sets the unmarked quantity of a simple product exactly (long-press "set
  * quantity"). Products with options use addConfiguredToCart instead.
  */
-export function setProductQty(cart: Cart, product: Product, qty: number, newKey: () => string): Cart {
+export function setProductQty(cart: Cart, product: PricedProduct, qty: number, newKey: () => string): Cart {
   const entry = cart.entries.find((e) => e.productId === product.id && e.discountType === 'none' && !e.optionIds?.length);
   if (entry) return setQty(cart, entry.key, qty);
   return addProductToCart(cart, product, qty, newKey);

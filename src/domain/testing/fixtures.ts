@@ -1,5 +1,5 @@
 // Test-only builders. Excluded from coverage; never imported by app code.
-import type { DayClose, Order, OrderItem, Product } from '../types.ts';
+import type { DayClose, Order, OrderItem, PricedProduct } from '../types.ts';
 
 let seq = 0;
 export const nextId = (prefix = 'id'): string => `${prefix}-${++seq}`;
@@ -52,7 +52,7 @@ export function makeItem(overrides: Partial<OrderItem> = {}): OrderItem {
  * (choose several: Pearls +₱10, Nata +₱10, hidden Pudding +₱15).
  * Group sortOrder puts Flavor first even though it's listed second.
  */
-export function makeMilktea(overrides: Partial<Product> = {}): Product {
+export function makeMilktea(overrides: Partial<PricedProduct> = {}): PricedProduct {
   return makeProduct({
     id: 'p-milktea',
     name: 'Milktea',
@@ -122,7 +122,11 @@ export function makeDayClose(overrides: Partial<DayClose> = {}): DayClose {
   };
 }
 
-export function makeProduct(overrides: Partial<Product> = {}): Product {
+/**
+ * A product sold at the stall, as one business sells it (priceCentavos = its
+ * price there), so it fits both the stored-product and the cart helpers.
+ */
+export function makeProduct(overrides: Partial<PricedProduct> = {}): PricedProduct {
   const priceCentavos = overrides.priceCentavos ?? 12_000;
   return {
     id: nextId('product'),
