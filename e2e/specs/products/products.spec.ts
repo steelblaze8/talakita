@@ -85,7 +85,7 @@ test('the menu moves from the main phone to a second phone during setup, then a 
   await expect(second.onboarding.productsAddedItems).toHaveCount(3);
   await second.onboarding.finish();
   // v4 (F2-05): the Food Stall lists its seed categories first (Drinks), then others in menu order (Meals).
-  await expect(second.order.categoryTabs).toHaveText(['Drinks', 'Meals']);
+  await expect(second.order.categoryTabs).toHaveText(['All', 'Drinks', 'Meals']);
 
   // The main phone changes a price and shares again; the second phone picks it up.
   await main.products.edit('Pancit');

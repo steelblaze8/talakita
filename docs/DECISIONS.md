@@ -667,3 +667,22 @@ Branch `v4/grumpys`.
 - **Updated test:** a pre-v4 test's tab order changed to the v4 rule (the Food Stall lists its seed categories first).
 
 **Gates:** lint, typecheck, 914 unit tests, 176 E2E on both phones (2 expected skips).
+
+## D59 — v4 T4: All tab, icons, "from" prices, search (F2-05, F2-06, F2-10)
+Branch `v4/grumpys`.
+
+**Order screen:**
+- **[Claude Code: choose] Tabs:** an **All** tab first, selected by default and after switching business, then the business's categories that have products. A business with one category shows no tabs.
+- **Tiles:** the product's emoji icon (hidden from screen readers), its menu name, and `tilePrice`: "from ₱69.00" for any product with options, even when every option costs the same (e.g. Chicken Poppers' flavors), since there's a choice to make.
+- **Search:** filters the current business's menu by name, ignoring case and accents (`searchMenu`: "pina" finds "Piña Colada"). Results cover every category; the tabs hide while searching. "Nothing on the menu matches …" when empty. Switching business clears the search.
+
+**Two real bugs found by flaky E2E runs, fixed:**
+- **Menu flash.** While the current business was still loading, the grid showed every product of both businesses and then the business's menu, so tiles moved under the finger. The grid now shows nothing until the business is known.
+- **Sale saved under the wrong business.** Checkout's Save could run before the current business had loaded, so the sale was saved under the default business (Food Stall). Save now waits until the business is known. The data layer's default (stall) remains only for non-screen callers.
+
+**Tests:**
+- **Domain:** search with accents, case and the other business's items; the tile price rule.
+- **E2E** (`e2e/specs/orders/menu.spec.ts`, real menus): All tab and tabs per business, icons and "from" prices with disambiguated names, search on the current business only.
+- **Updated tests:** six existing tab-list assertions gained "All". The starter-menu test opens its category before counting "Check price" dots.
+
+**Gates:** lint, typecheck, 916 unit tests, 182 E2E on both phones (2 expected skips); the switcher spec ran 20/20 on iPhone after the Save fix.

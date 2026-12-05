@@ -8,8 +8,11 @@ import {
   menuCategories,
   menuFor,
   menuName,
+  pricedMenu,
   priceRangeAt,
+  searchMenu,
   setOffer,
+  tilePrice,
   unitPrice,
 } from './catalog.ts';
 import { defaultSelection, selectionSnapshot, type OptionSelection } from './options.ts';
@@ -148,5 +151,26 @@ describe('availability per business', () => {
     expect(both.perBusiness.grumpys).toEqual(tapa.perBusiness.grumpys);
     expect(setOffer(tapa, 'grumpys', { available: true }, LATER)).toBe(tapa);
     expect(() => setOffer(tapa, 'grumpys', { priceCentavos: -1 }, LATER)).toThrow(CatalogError);
+  });
+});
+
+describe('order screen helpers (v4 T4)', () => {
+  it('[F2-10] search finds names ignoring case and accents: "pina" finds Piña Colada', () => {
+    expect(searchMenu(stall, 'pina').map((p) => p.name)).toEqual(['Piña Colada']);
+    expect(searchMenu(stall, '  PIÑA ').map((p) => p.name)).toEqual(['Piña Colada']);
+    expect(searchMenu(grumpys, 'dark').map((p) => p.templateKey)).toEqual(['grumpys/dark-choco-coffee', 'grumpys/dark-choco-milktea', 'grumpys/dark-choco-shaker']);
+    expect(searchMenu(grumpys, 'pina')).toEqual([]); // only the current business's menu is searched
+    expect(searchMenu(stall, '')).toEqual(stall);
+    expect(searchMenu(stall, '   ')).toEqual(stall);
+  });
+
+  it('[F2-06] a tile shows "from" the starting price for a product with options, the price otherwise', () => {
+    const menu = pricedMenu(products, 'grumpys', categoriesOf('grumpys'));
+    const tile = (key: string) => tilePrice(menu.find((p) => p.templateKey === key)!);
+    expect(tile('grumpys/beef-tapa')).toBe('₱109.00');
+    expect(tile('grumpys/spanish-latte')).toBe('from ₱69.00');
+    expect(tile('grumpys/strawberry-milk-latte')).toBe('from ₱79.00');
+    expect(tile('grumpys/chicken-poppers')).toBe('from ₱79.00'); // flavors cost the same: still a choice to make
+    expect(tile('grumpys/lemonade')).toBe('₱70.00');
   });
 });

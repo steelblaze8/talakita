@@ -16,7 +16,7 @@ test.describe('first-run setup', () => {
   test('full setup with products lands on the order screen and persists', { tag: '@regression' }, async ({ app, page }) => {
     await app.onboarding.complete({}, asTyped(MENU));
     await expect(app.order.today).toContainText('Today:');
-    await expect(app.order.categoryTabs).toHaveText(['Meals', 'Drinks']);
+    await expect(app.order.categoryTabs).toHaveText(['All', 'Meals', 'Drinks']);
 
     await page.reload();
     await expect(app.order.heading).toHaveText("Aling Nena's Carinderia");

@@ -133,7 +133,9 @@ function Totals({ totals }: { totals: OrderTotals }) {
 export function Checkout() {
   const cashId = useId();
   const { state, dispatch } = useCart();
-  const { business } = useCurrentBusiness();
+  // The sale is saved with the current business (F1-06): Save waits until it is known,
+  // or a fast tap saved it under the default business (caught by an E2E run, T4).
+  const { business, loading: businessLoading } = useCurrentBusiness();
   const [marking, setMarking] = useState(() => hasMarkedLines(state.cart));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +158,7 @@ export function Checkout() {
   const firstMarked = state.cart.entries.find((e) => e.discountType !== 'none')?.discountType;
 
   async function save() {
+    if (businessLoading) return;
     setSaving(true);
     setError(null);
     try {
@@ -213,7 +216,7 @@ export function Checkout() {
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="cart-bar">
-        <button type="button" className="cart-bar-button save" disabled={saving || cashProblem !== null} onClick={() => void save()}>
+        <button type="button" className="cart-bar-button save" disabled={saving || businessLoading || cashProblem !== null} onClick={() => void save()}>
           <span>Save</span>
           <strong>{centavosToDisplay(totals.netCentavos)}</strong>
         </button>

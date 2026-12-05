@@ -3,7 +3,7 @@
  * shared product table; each business has its own availability and base
  * price; option groups and their deltas are shared.
  */
-import { assertCentavos } from './money.ts';
+import { assertCentavos, centavosToDisplay } from './money.ts';
 import { displayNameFor, priceRange, unitPriceFor, type OptionSelection } from './options.ts';
 import { mirrorPrice, sortProducts } from './product.ts';
 import type { BusinessOffer, Product, SelectedOption } from './types.ts';
@@ -106,4 +106,28 @@ export function setOffer(p: Product, businessId: string, change: Partial<Busines
 export function pricedMenu<T extends Product>(products: readonly T[], businessId: string, categories: readonly string[]): T[] {
   const menu = menuFor(products, businessId, categories);
   return menu.map((p) => ({ ...p, priceCentavos: p.perBusiness[businessId]!.priceCentavos, name: menuName(p, menu) }));
+}
+
+/** Lowercase, no accents, single spaces: "  Piña " → "pina". */
+const searchKey = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The menu items whose name contains the query, ignoring case and accents ("pina" finds "Piña", F2-10). Empty query: the whole menu. */
+export function searchMenu<T extends Pick<Product, 'name'>>(menu: readonly T[], query: string): T[] {
+  const q = searchKey(query);
+  return q ? menu.filter((p) => searchKey(p.name).includes(q)) : [...menu];
+}
+
+/**
+ * The price on a grid tile (F2-06), for a product from pricedMenu: "from ₱69.00"
+ * for a product with options (there's a choice to make), else its price.
+ */
+export function tilePrice(p: Pick<Product, 'priceCentavos' | 'optionGroups'>): string {
+  const { min } = priceRange(p);
+  return p.optionGroups.length > 0 ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
 }

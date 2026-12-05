@@ -21,7 +21,7 @@ test.describe('business switcher', () => {
 
   test('[F1-03] switching business swaps the menu, prices and categories at once', { tag: '@regression' }, async ({ seedApp, orderPage: order, page }) => {
     await seedApp({ products: REAL_MENU, business: 'grumpys' });
-    await expect(order.categoryTabs).toHaveText(['Breakfast', 'Classic Coffee', 'Coffee Pro', 'Milk Tea', 'Non Coffee', 'Others']);
+    await expect(order.categoryTabs).toHaveText(['All', 'Breakfast', 'Classic Coffee', 'Coffee Pro', 'Milk Tea', 'Non Coffee', 'Others']);
     await expect(order.productTile('Beef Tapa')).toContainText('₱109.00');
 
     const before = page.url();
@@ -30,7 +30,7 @@ test.describe('business switcher', () => {
     await expect(order.business.option('Food Stall')).toHaveCSS('background-color', STALL);
     await expect(order.productTile('Piña Colada')).toContainText('₱130.00');
     await expect(order.productTile('Beef Tapa')).toHaveCount(0);
-    await expect(order.categoryTabs).toHaveText(['Drinks', 'Food']);
+    await expect(order.categoryTabs).toHaveText(['All', 'Drinks', 'Food']);
     expect(page.url()).toBe(before); // no reload or navigation
   });
 

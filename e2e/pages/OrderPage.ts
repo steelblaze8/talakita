@@ -24,6 +24,11 @@ export class OrderPage {
   readonly heading: Locator;
   readonly today: Locator;
   readonly categoryTabs: Locator;
+  /** Every product tile on the grid (not "+ Custom item"). */
+  readonly productTiles: Locator;
+  /** The menu search field (specs/v4 F2-10). */
+  readonly searchBox: Locator;
+  readonly noSearchResults: Locator;
   readonly customItemButton: Locator;
   readonly noProductsHint: Locator;
   readonly customItemSheet: CustomItemSheet;
@@ -40,6 +45,9 @@ export class OrderPage {
     this.heading = page.getByRole('heading', { level: 1 });
     this.today = page.getByTestId('today');
     this.categoryTabs = page.getByRole('tab');
+    this.productTiles = page.getByTestId('product-tile');
+    this.searchBox = page.getByRole('searchbox', { name: 'Search menu' });
+    this.noSearchResults = page.getByText(/^Nothing on the menu matches/);
     this.customItemButton = page.getByRole('button', { name: '+ Custom item' });
     this.noProductsHint = page.getByText(/No products yet/);
     this.customItemSheet = new CustomItemSheet(page);
@@ -66,6 +74,11 @@ export class OrderPage {
   async open(): Promise<void> {
     await this.nav.open('Order');
     await this.customItemButton.waitFor();
+  }
+
+  /** Types into the menu search (empty clears it). */
+  async search(query: string): Promise<void> {
+    await this.searchBox.fill(query);
   }
 
   async chooseCategory(name: string): Promise<void> {

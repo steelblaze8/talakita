@@ -36,7 +36,7 @@ test.describe('seed menu on first setup', () => {
 
     // Lemon + Flavored = ₱100.00 on the order line.
     const order = app.order;
-    await expect(order.categoryTabs).toHaveText(['Drinks', 'Food']);
+    await expect(order.categoryTabs).toHaveText(['All', 'Drinks', 'Food']);
     await order.tapProduct('Lemon');
     await expect(order.optionSheet.option('Plain')).toHaveAttribute('aria-pressed', 'true');
     await order.optionSheet.choose('Flavored');

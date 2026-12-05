@@ -11,7 +11,7 @@ For each task:
 | T1 | ☑ | Schema v4 (v5 on E9, Q7) + migrations + backup import of older versions + seed loader from `seed-menu-v4.json` (idempotent) | F6-01..04, F2-03, F2-04, F7-05 |
 | T2 | ☑ | Domain: catalog, pricing, display name, menu per business | F2-01, 02, 05, 07, 11 |
 | T3 | ☑ | Business switcher, last-used business, cart guard, colours | F1-01..06 |
-| T4 | ☐ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
+| T4 | ☑ | Order screen updates: All tab, icons, from-price, search | F2-05, 06, 10 |
 | T5 | ☐ | Product editor with per-business availability/price | F2-08, 09, F1-07 |
 | T6 | ☐ | Domain: payment status, markPaid, payGroup, edit rules, unpaid grouping | F4-04, 05, 07, 08, 12 |
 | T7 | ☐ | Review screen, Paid sheet, Pay later + customer prompt, confirmation, slip status | F3-01..09 |

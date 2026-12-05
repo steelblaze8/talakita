@@ -17,8 +17,9 @@ import {
   menuCategories,
   parsePesos,
   pricedMenu,
-  priceRange,
   quickAddSelection,
+  searchMenu,
+  tilePrice,
   stepperName,
   unmarkedQtyOf,
   type Business,
@@ -45,14 +46,14 @@ function ProductButton({ product, inCart, onTap, onLongPress }: {
 }) {
   const press = usePress(onTap, onLongPress);
   const withOptions = hasOptions(product);
-  const { min, max } = priceRange(product);
-  const price = min !== max ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
+  const price = tilePrice(product); // "from ₱69.00" for a product with options (F2-06)
   return (
-    <button type="button" className="product-tile" {...press}
+    <button type="button" className="product-tile" data-testid="product-tile" {...press}
       aria-label={`${product.name}, ${price}${inCart ? `, ${inCart} in order` : ''}`}
       aria-description={withOptions
         ? 'Tap to choose options. Long-press to add one with the usual options.'
         : 'Tap to add one. Long-press to set quantity.'}>
+      {product.icon && <span className="product-tile-icon" aria-hidden="true">{product.icon}</span>}
       <span className="product-tile-name">{product.name}</span>
       <span className="product-tile-price">{price}</span>
       {product.needsPriceReview && <span className="price-dot" title="Check price in Products" aria-hidden="true" data-testid="price-dot" />}
@@ -218,24 +219,37 @@ function BusinessSwitcher({ businesses, current, onPick }: { businesses: Busines
 }
 
 const SWIPE_MIN_PX = 60;
+/** The first tab: every product of the business (F2-05). */
+const ALL = 'All';
 
 export function OrderScreen({ settings }: { settings: Settings }) {
   const products = useProducts();
-  const { business, businesses, switchTo } = useCurrentBusiness();
+  const { business, businesses, loading: businessLoading, switchTo } = useCurrentBusiness();
   const { state, dispatch } = useCart();
   const [switchFor, setSwitchFor] = useState<Business | null>(null);
+  const [query, setQuery] = useState('');
+  const searchId = useId();
   const [category, setCategory] = useState<string | null>(null);
   const [qtyFor, setQtyFor] = useState<Product | null>(null);
   const [optionsFor, setOptionsFor] = useState<Product | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
-  const all = products ?? [];
+  // Until the business is known, show no products: showing every product first and then the
+  // business's menu moved tiles under the seller's finger (caught by a flaky E2E run, T4).
+  const all = products === undefined || businessLoading ? [] : products;
   // The current business's menu, priced and named for it (F1-03). Without businesses: every product, as before v4.
   const list = business ? pricedMenu(all, business.id, business.categories) : all;
   const categories = business ? menuCategories(list, business.categories) : listCategories(list);
-  const current = category && categories.includes(category) ? category : (categories[0] ?? null);
-  const visible = categories.length > 1 ? list.filter((p) => p.category === current) : list;
+  // Tabs: All first, then the business's categories that have products (F2-05). One category needs no tabs.
+  const tabs = categories.length > 1 ? [ALL, ...categories] : [];
+  const current = category && tabs.includes(category) ? category : ALL;
+  const searching = query.trim() !== '';
+  const visible = searching
+    ? searchMenu(list, query) // the whole menu of this business, any category (F2-10)
+    : current === ALL
+      ? list
+      : list.filter((p) => p.category === current);
   const units = cartUnits(state.cart);
   const last = lastAddedEntry(state.cart);
   const inCart = (p: Product) => state.cart.entries.filter((e) => e.productId === p.id).reduce((n, e) => n + e.qty, 0);
@@ -245,17 +259,18 @@ export function OrderScreen({ settings }: { settings: Settings }) {
     // A cart never mixes businesses (F1-05).
     if (units > 0) return setSwitchFor(b);
     setCategory(null);
+    setQuery('');
     void switchTo(b.id);
   };
 
   const onSwipeEnd = (e: PointerEvent) => {
     const s = swipe.current;
     swipe.current = null;
-    if (!s || categories.length < 2 || current === null) return;
+    if (!s || tabs.length < 2 || searching) return;
     const dx = e.clientX - s.x;
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(e.clientY - s.y) > Math.abs(dx) / 2) return;
-    const i = categories.indexOf(current) + (dx < 0 ? 1 : -1);
-    const next = categories[Math.min(categories.length - 1, Math.max(0, i))];
+    const i = tabs.indexOf(current) + (dx < 0 ? 1 : -1);
+    const next = tabs[Math.min(tabs.length - 1, Math.max(0, i))];
     if (next) setCategory(next);
   };
 
@@ -270,9 +285,17 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       <BackupReminder />
       <CloseReminder deviceId={settings.deviceId} />
 
-      {categories.length > 1 && (
+      {list.length > 0 && (
+        <div className="menu-search">
+          <label htmlFor={searchId} className="visually-hidden">Search menu</label>
+          <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search" autoComplete="off" enterKeyHint="search" />
+        </div>
+      )}
+
+      {tabs.length > 0 && !searching && (
         <div className="tabs" role="tablist" aria-label="Categories">
-          {categories.map((c) => (
+          {tabs.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={c === current} className="tab"
               onClick={() => setCategory(c)}>
               {c}
@@ -281,8 +304,8 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         </div>
       )}
 
-      <div className="product-grid" role={categories.length > 1 ? 'tabpanel' : undefined}
-        aria-label={current ?? 'Products'}
+      <div className="product-grid" role={tabs.length > 0 && !searching ? 'tabpanel' : undefined}
+        aria-label={searching ? 'Search results' : current}
         onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={onSwipeEnd}>
         {visible.map((p) => (
@@ -299,7 +322,10 @@ export function OrderScreen({ settings }: { settings: Settings }) {
           + Custom item
         </button>
       </div>
-      {list.length === 0 && (
+      {searching && visible.length === 0 && (
+        <p className="muted center">Nothing on the menu matches “{query.trim()}”.</p>
+      )}
+      {list.length === 0 && !businessLoading && products !== undefined && (
         <p className="muted center">No products yet. Use “+ Custom item”, or add products in the Products tab.</p>
       )}
 
@@ -327,6 +353,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
             <button type="button" className="grow" onClick={() => {
               dispatch({ type: 'clear' });
               setCategory(null);
+              setQuery('');
               void switchTo(switchFor.id);
               setSwitchFor(null);
             }}>

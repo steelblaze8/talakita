@@ -27,7 +27,8 @@ test.describe('starter menus', () => {
     await expect(app.order.heading).toHaveText('Tea Corner');
 
     // Order grid: unconfirmed prices get a subtle dot.
-    await expect(app.order.categoryTabs).toHaveText(['Milktea', 'Fruit Tea', 'Snacks']);
+    await expect(app.order.categoryTabs).toHaveText(['All', 'Milktea', 'Fruit Tea', 'Snacks']);
+    await app.order.chooseCategory('Milktea'); // v4 (F2-05): the All tab comes first and shows every product
     await expect(app.order.priceDots).toHaveCount(2); // Classic + Cream Cheese Milktea on this tab
 
     const products = app.products;

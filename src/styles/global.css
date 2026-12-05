@@ -1258,3 +1258,13 @@ button.chip {
   line-height: 1.5;
   white-space: nowrap;
 }
+
+/* ── Menu search and tile icons (specs/v4 F2-06, F2-10) ───────────────── */
+.menu-search input {
+  width: 100%;
+}
+
+.product-tile-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+}
