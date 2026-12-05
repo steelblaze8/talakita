@@ -1031,3 +1031,15 @@ The owner checked T7 (order taking) and T8 (Unpaid) on a real phone, on the temp
   - The E9 two-phone test (`docs/E9_manual_test.md`) is still open.
 
 **v4 summary:** T0–T13 done, Gate 1 and Gate 2 passed. Decisions D57–D70.
+
+## D71 — Cloud sync on the live site (owner request, 2026-12-05)
+
+The owner asked to turn cloud sync (HANDOFF_E9, v4 T12) on for the live GitHub Pages app.
+
+- **Build:** CI's build job passes two **repository variables** to `npm run build`: `VITE_SYNC_ENABLED` and `VITE_DEXIE_CLOUD_URL`. With them, the deployed app includes sync (Settings → Cloud sync) and its CSP allows only that database (HTTPS and WebSocket). Without them, the site is the plain app, so this can be turned off again by deleting the variables.
+- **The E2E job keeps building without the variables,** so the suite still tests the sync-off app. Sync itself stays covered by the FakeAdapter tests.
+- **Secrets:** the database URL isn't secret. `dexie-cloud.key` / `dexie-cloud.json` stay git-ignored and are only used locally for admin commands.
+- **Allowed origin:** `https://steelblaze8.github.io` added to the database's whitelist with the Dexie Cloud CLI, so sign-in from the live site isn't refused.
+- **Owner's open items:**
+  - Dexie Cloud's plan and seat limits (the evaluation plan has few sign-in places).
+  - The E9 two-phone manual test, now possible on the live site.

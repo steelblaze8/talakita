@@ -85,9 +85,15 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       # base_path is "/<repo>" for project sites, "" for <user>.github.io.
+      # Cloud sync (HANDOFF_E9) is built in when the repository variables say so
+      # (Settings → Secrets and variables → Actions → Variables): VITE_SYNC_ENABLED=true
+      # and VITE_DEXIE_CLOUD_URL=https://<db>.dexie.cloud. Unset, the site has no sync.
+      # The E2E job builds without them, so tests keep running sync-off.
       - run: npm run build
         env:
           VITE_BASE: ${{ steps.pages.outputs.base_path || '/' }}
+          VITE_SYNC_ENABLED: ${{ vars.VITE_SYNC_ENABLED }}
+          VITE_DEXIE_CLOUD_URL: ${{ vars.VITE_DEXIE_CLOUD_URL }}
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
