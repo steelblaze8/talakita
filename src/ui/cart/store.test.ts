@@ -92,6 +92,18 @@ describe('cartReducer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('[F3-07] saving empties the cart and shows the note until the next order starts', () => {
+    let s = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
+    s = cartReducer(s, { type: 'setCustomer', customerInput: 'Ate Joy' });
+    expect(s.customerInput).toBe('Ate Joy');
+    s = cartReducer(s, { type: 'saved', note: { orderId: 'o1', message: 'Saved · Paid · ₱120.00' } });
+    expect(s).toEqual({ ...EMPTY_STATE, saved: { orderId: 'o1', message: 'Saved · Paid · ₱120.00' } });
+    expect(cartReducer(s, { type: 'setCash', cashInput: '1' }).saved).toBeDefined();
+    expect(cartReducer(s, { type: 'add', product: pancit }).saved).toBeUndefined();
+    expect(cartReducer(s, { type: 'increaseLast' }).saved).toBeDefined(); // nothing to repeat: unchanged
+    expect(cartReducer(s, { type: 'dismissSaved' }).saved).toBeUndefined();
+  });
+
   it('adds a custom item', () => {
     const s = cartReducer(EMPTY_STATE, { type: 'addCustom', input: { name: 'Extra rice', priceCentavos: 1500, qty: 1 } });
     expect(s.cart.entries).toMatchObject([{ productName: 'Extra rice', unitPriceCentavos: 1500 }]);
@@ -103,8 +115,8 @@ describe('cart persistence (sessionStorage)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('round-trips a cart in progress', () => {
-    const s: CartState = { ...cartReducer(EMPTY_STATE, { type: 'add', product: pancit }), cashInput: '200' };
-    saveCartState(s);
+    const s: CartState = { ...cartReducer(EMPTY_STATE, { type: 'add', product: pancit }), cashInput: '200', customerInput: 'Ate Joy' };
+    saveCartState({ ...s, saved: { orderId: 'o1', message: 'x' } });
     expect(loadCartState()).toEqual(s);
   });
 
@@ -126,7 +138,7 @@ describe('cart persistence (sessionStorage)', () => {
   it('fills in missing optional fields', () => {
     const { cart } = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
     sessionStorage.setItem('talakita.cart', JSON.stringify({ cart, beneficiaries: 'x', cashInput: 5 }));
-    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '' });
+    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '', customerInput: '' });
   });
 
   it('keeps working when storage throws (full or blocked)', () => {

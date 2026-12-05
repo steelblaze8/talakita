@@ -1,7 +1,7 @@
 /**
  * The one `test` / `expect` every spec imports (HANDOFF_v3 §1.3).
  *
- * Page objects:   app (every screen), orderPage, checkoutPage, slipPage, productsPage
+ * Page objects:   app (every screen), orderPage, reviewPage, slipPage, productsPage
  * Preconditions:  onboardedApp (setup done, no products), seededMenu (setup + MENU),
  *                 withOrders(n), seedApp({...}), manilaClock(date),
  *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
@@ -18,7 +18,7 @@ import { SLIP_FOOTER } from '../../src/copy.ts';
 import type { DayClose, Product, Settings } from '../../src/domain/index.ts';
 import { aMenu, aSettings, anOrder, MENU, ordersSeed, type OrderSpec, type ProductSpec } from '../data/builders.ts';
 import { App } from '../pages/App.ts';
-import type { CheckoutPage } from '../pages/CheckoutPage.ts';
+import type { ReviewPage } from '../pages/ReviewPage.ts';
 import type { OrderPage } from '../pages/OrderPage.ts';
 import type { ProductsPage } from '../pages/ProductsPage.ts';
 import type { SlipPage } from '../pages/SlipPage.ts';
@@ -84,7 +84,7 @@ interface Options {
 interface Fixtures {
   app: App;
   orderPage: OrderPage;
-  checkoutPage: CheckoutPage;
+  reviewPage: ReviewPage;
   slipPage: SlipPage;
   productsPage: ProductsPage;
   /** Setup finished, no products, on the order screen. */
@@ -135,7 +135,7 @@ export const test = base.extend<Options & Fixtures>({
     await use(new App(page, browserName));
   },
   orderPage: async ({ app }, use) => use(app.order),
-  checkoutPage: async ({ app }, use) => use(app.checkout),
+  reviewPage: async ({ app }, use) => use(app.review),
   slipPage: async ({ app }, use) => use(app.slip),
   productsPage: async ({ app }, use) => use(app.products),
 

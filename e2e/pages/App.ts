@@ -3,7 +3,7 @@ import { BottomNav } from '../components/BottomNav.ts';
 import { SyncChip } from '../components/SyncChip.ts';
 import { Toast } from '../components/Toast.ts';
 import { AppShellPage } from './AppShellPage.ts';
-import { CheckoutPage } from './CheckoutPage.ts';
+import { ReviewPage } from './ReviewPage.ts';
 import { DayClosePage } from './DayClosePage.ts';
 import { HistoryPage } from './HistoryPage.ts';
 import { OnboardingPage } from './OnboardingPage.ts';
@@ -26,7 +26,7 @@ export class App {
   readonly toast: Toast;
   readonly onboarding: OnboardingPage;
   readonly order: OrderPage;
-  readonly checkout: CheckoutPage;
+  readonly review: ReviewPage;
   readonly slip: SlipPage;
   readonly history: HistoryPage;
   readonly reports: ReportsPage;
@@ -43,7 +43,7 @@ export class App {
     this.toast = new Toast(page);
     this.onboarding = new OnboardingPage(page);
     this.order = new OrderPage(page);
-    this.checkout = new CheckoutPage(page);
+    this.review = new ReviewPage(page);
     this.slip = new SlipPage(page);
     this.history = new HistoryPage(page);
     this.reports = new ReportsPage(page);
@@ -63,17 +63,20 @@ export class App {
     await this.page.context().setOffline(!online);
   }
 
-  /** Order tab → tap each item → Checkout → Save; then New order unless `stayOnSlip`. */
+  /** Order tab → tap each item → Review → Paid → Done; with `stayOnSlip`, then View slip. */
   async recordSale(items: SaleItem[], { stayOnSlip = false } = {}): Promise<void> {
     await this.order.open();
     for (const item of items) {
       if (typeof item !== 'string') await this.order.chooseCategory(item.category);
       await this.order.tapProduct(typeof item === 'string' ? item : item.name);
     }
-    await this.order.cart.checkout();
-    await this.checkout.save();
-    await this.slip.slip.waitFor();
-    if (!stayOnSlip) await this.slip.startNewOrder();
+    await this.order.cart.review();
+    await this.review.save();
+    await this.order.savedNote.waitFor();
+    if (stayOnSlip) {
+      await this.order.viewSlip();
+      await this.slip.slip.waitFor();
+    }
   }
 
   /** History → open the order at `index` of the newest day → void it with `reason`. */

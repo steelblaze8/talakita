@@ -756,3 +756,49 @@ New module `src/domain/payment.ts`, pure, with tests in `payment.test.ts`. No sc
 - **[Claude Code: choose] Age labels count Manila days:** same day "N min" / "N hrs", previous day "yesterday" (even under 24 hours), then "N days". The F4 spec note was updated first (v4.1).
 
 **Gates:** lint, typecheck, 942 unit tests (payment.ts 99% lines), 190 E2E on both phones (2 expected skips).
+
+## D62 — v4 T7: Review, Paid sheet, Pay later, confirmation, PAID/UNPAID slip (F3-01..09)
+
+**Review replaces Checkout (F3-01, F3-02):**
+- The cart bar says "Review ›" and opens `#/review` (was `#/checkout`).
+- Review shows the business tag, the lines with the same +/−/remove, Senior/PWD (rules and phone-only details unchanged), totals, and an optional **Customer** field with suggestions.
+- At the bottom are **Pay later** and **Paid ₱…**.
+
+**Paid (F3-04, F3-05):**
+- A payment sheet with the amount due, chips (Exact, ₱100, ₱200, ₱500, ₱1000), the cash field, live change and **Done**.
+- Cash is optional. Cash below the total shows "Short by ₱…" and disables Done.
+- **[Claude Code: choose]** Chips below the amount due are disabled rather than hidden, so the row never jumps.
+- **[Claude Code: choose]** The sheet focuses the chips, not the cash field, so the phone keyboard doesn't cover Done on the 4-tap path.
+- `createOrder` now stores `changeCentavos` with the cash. A customer typed on Review is kept on paid orders too.
+
+**Pay later (F3-06):**
+- With a customer typed on Review, Pay later saves at once.
+- Without one, the "Who will pay later?" sheet opens with the field focused and recent customers as chips. **Save unpaid** stays disabled until there's a name.
+- The order saves unpaid, with no cash and no `paidAt`. The domain refuses a pay-later order without a customer.
+
+**Customer suggestions (F3-03):** `customerSuggestions` (domain) over `recentCustomers` (orders of the last 30 days, any business, synced ones included). Most recent first, one per name in its latest spelling, matching anywhere in the name, ignoring case.
+
+**After saving (F3-07):**
+- The cart clears and the app returns to the grid on the same business. A note shows "Saved · Paid · Change ₱62.00", "Saved · Paid · ₱109.00" or "Saved · Unpaid · Ate Joy · ₱238.00", with a **View slip** link.
+- **[Claude Code: choose]** The note stays until the next item is tapped or it is closed (✕), instead of disappearing on a timer, so View slip can't vanish before it's tapped. It lives in the cart state and is not stored.
+
+**Tap counts (F3-08):**
+- A paid sale is item → Review → Paid → Done (4).
+- Pay later with a suggestion is item → Review → Pay later → suggestion → Save unpaid (5).
+- E2E counts both. The old "3 taps" smoke test now counts 4.
+
+**Slip (F3-09):**
+- The heading is the business's full name, from Settings → Businesses, instead of the business name from setup.
+- It shows "Customer: …" when there is one, and PAID or UNPAID in large letters, on screen and in the text slip.
+- Removed items (F4-07) are left off.
+
+**Deferred:** the "Unpaid badge shows 1" step of the F3-06 scenario comes with the Unpaid tab in T8.
+
+**Tests:**
+- Domain: Paid/Pay later saving, the confirmation text, suggestions, the slip status.
+- Data: a pay-later sale is stored; suggestions.
+- Store: the confirmation note and the customer field persist correctly.
+- E2E (`e2e/specs/orders/pay-later.spec.ts`, real menus): Review contents; ₱200 with ₱62.00 change and short cash blocked; Exact; no cash; Pay later with the prompt, the business kept and an UNPAID slip; customer typed on Review; suggestions; tap counts.
+- Older E2E: the page object `CheckoutPage` became `ReviewPage`. Specs open the slip from the confirmation. One slip assertion now expects the business's full name.
+
+**Gates:** lint, typecheck, 950 unit tests, 204 E2E on both phones (2 expected skips). Checked visually in the preview at phone size.

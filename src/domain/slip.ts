@@ -36,6 +36,10 @@ export interface SlipModel {
   cashCentavos?: number;
   changeCentavos?: number;
   beneficiaries: Beneficiary[];
+  /** "Ate Joy" (specs/v4 F3-09), when the order has one. */
+  customer?: string;
+  /** PAID or UNPAID (F3-09). */
+  status: 'PAID' | 'UNPAID';
   voided: boolean;
   voidReason?: string;
   /** "Powered by <app> · <developer>" from src/config/brand.ts (HANDOFF_v3 §3.2), shown just above the footer. */
@@ -77,9 +81,11 @@ export function buildSlip(order: Order, items: readonly OrderItem[], businessNam
     discountCentavos: order.discountCentavos,
     netCentavos: order.netCentavos,
     ...(order.cashReceivedCentavos !== undefined
-      ? { cashCentavos: order.cashReceivedCentavos, changeCentavos: order.cashReceivedCentavos - order.netCentavos }
+      ? { cashCentavos: order.cashReceivedCentavos, changeCentavos: order.changeCentavos ?? order.cashReceivedCentavos - order.netCentavos }
       : {}),
     beneficiaries: order.beneficiaries,
+    ...(order.customerLabel ? { customer: order.customerLabel } : {}),
+    status: order.paymentStatus === 'unpaid' ? 'UNPAID' : 'PAID',
     voided: order.voided,
     ...(order.voidReason !== undefined ? { voidReason: order.voidReason } : {}),
     poweredBy: POWERED_BY,
@@ -129,6 +135,7 @@ export function slipToText(slip: SlipModel, width = 32): string {
     rule,
     ...leftRight(slip.dateTime, `#${slip.orderRef}`, width),
     ...wrap(slip.staffName, width),
+    ...(slip.customer ? wrap(`Customer: ${slip.customer}`, width) : []),
     rule,
   ];
   if (slip.voided) out.push(...center(`*** VOIDED ***`, width), ...wrap(slip.voidReason ?? '', width), rule);
@@ -147,6 +154,7 @@ export function slipToText(slip: SlipModel, width = 32): string {
     out.push(...leftRight('Cash', centavosToDisplay(slip.cashCentavos), width));
     out.push(...leftRight('Change', centavosToDisplay(slip.changeCentavos), width));
   }
+  out.push(...center(slip.status, width));
   out.push(rule, ...wrap(slip.poweredBy, width), ...wrap(slip.footer, width));
   return out.join('\n');
 }

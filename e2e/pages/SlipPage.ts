@@ -19,6 +19,11 @@ export class SlipPage {
   readonly voidSheet: VoidSheet;
   /** The business label on the slip, in its colour (specs/v4 F1-06). */
   readonly businessTag: Locator;
+  /** The business's full name at the top (specs/v4 F3-09). */
+  readonly businessName: Locator;
+  /** PAID or UNPAID (F3-09). */
+  readonly status: Locator;
+  readonly customer: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -33,6 +38,9 @@ export class SlipPage {
     this.backToHistoryLink = page.getByRole('link', { name: '‹ Back to history' });
     this.voidSheet = new VoidSheet(page);
     this.businessTag = this.slip.getByTestId('business-tag');
+    this.businessName = this.slip.getByRole('heading', { level: 2 });
+    this.status = this.slip.getByTestId('slip-status');
+    this.customer = this.slip.getByTestId('slip-customer');
   }
 
   async startNewOrder(): Promise<void> {

@@ -14,6 +14,7 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
           <span>#{slip.orderRef}</span>
         </p>
         <p className="slip-meta">{slip.staffName}</p>
+        {slip.customer && <p className="slip-meta slip-customer" data-testid="slip-customer">Customer: {slip.customer}</p>}
       </header>
 
       {slip.voided && (
@@ -60,6 +61,8 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
           </>
         )}
       </dl>
+
+      <p className={`slip-status ${slip.status === 'UNPAID' ? 'is-unpaid' : 'is-paid'}`} data-testid="slip-status">{slip.status}</p>
 
       <p className="slip-powered-by" data-testid="slip-powered-by">{slip.poweredBy}</p>
       <footer className="slip-footer" data-testid="slip-footer">{slip.footer}</footer>

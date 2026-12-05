@@ -99,8 +99,17 @@ export interface NewOrderInput {
   cashReceivedCentavos?: number;
   deviceId: string;
   staffName: string;
-  /** Which business the sale belongs to (F1-06). Default LEGACY_BUSINESS_ID until the switcher (T3). */
+  /** Which business the sale belongs to (F1-06). Default LEGACY_BUSINESS_ID. */
   businessId?: string;
+  /** "Ate Joy", "Table 2" (F3-02, F3-03). Required for pay later. */
+  customerLabel?: string;
+  /** Pay later (F3-06): saved unpaid, no cash. Otherwise paid now (F3-05). */
+  payLater?: boolean;
+}
+
+/** "  Ate  Joyce " → "Ate Joyce". */
+export function cleanCustomerLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ');
 }
 
 export interface NewOrderContext {
@@ -122,17 +131,22 @@ function cleanBeneficiary(b: Beneficiary): Beneficiary {
 export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order: Order; items: OrderItem[] } {
   if (input.lines.length === 0) throw new OrderError('an order needs at least one item');
   const totals = computeOrder(input.lines, ctx.pricing);
+  const customerLabel = cleanCustomerLabel(input.customerLabel ?? '');
+  if (input.payLater && !customerLabel) throw new OrderError('Who will pay later? Enter a name, like “Ate Joy” or “Table 2”.');
+  if (input.payLater && input.cashReceivedCentavos !== undefined) throw new OrderError('a pay-later order has no cash yet');
+  let changeCentavos: number | undefined;
   if (input.cashReceivedCentavos !== undefined) {
     const change = computeChange(input.cashReceivedCentavos, totals.netCentavos);
     if (!change.ok) throw new OrderError('cash received is less than the amount due');
+    changeCentavos = change.changeCentavos;
   }
   const orderId = ctx.newId();
   const order: Order = {
     id: orderId,
     businessId: input.businessId ?? LEGACY_BUSINESS_ID,
-    // Paid at save until pay-later arrives (T7); paidAt = createdAt (F3-05).
-    paymentStatus: 'paid',
-    paidAt: ctx.now,
+    ...(customerLabel ? { customerLabel } : {}),
+    // Paid: paidAt = createdAt (F3-05). Pay later: unpaid, no paidAt (F3-06).
+    ...(input.payLater ? { paymentStatus: 'unpaid' as const } : { paymentStatus: 'paid' as const, paidAt: ctx.now }),
     deviceId: input.deviceId,
     staffName: input.staffName,
     createdAt: ctx.now,
@@ -140,7 +154,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     grossCentavos: totals.grossCentavos,
     discountCentavos: totals.discountCentavos,
     netCentavos: totals.netCentavos,
-    ...(input.cashReceivedCentavos !== undefined ? { cashReceivedCentavos: input.cashReceivedCentavos } : {}),
+    ...(input.cashReceivedCentavos !== undefined ? { cashReceivedCentavos: input.cashReceivedCentavos, changeCentavos: changeCentavos! } : {}),
     beneficiaries: (input.beneficiaries ?? []).map(cleanBeneficiary),
     voided: false,
     printStatus: 'none',

@@ -1,9 +1,14 @@
 import type { Locator, Page } from '@playwright/test';
+import { CustomerPrompt } from '../components/CustomerPrompt.ts';
+import { PaymentSheet } from '../components/PaymentSheet.ts';
 
 export type Discount = 'None' | 'Senior' | 'PWD';
 
-/** Checkout (HANDOFF §6.3): lines with +/−/remove, Senior/PWD marking, cash and change, Save. */
-export class CheckoutPage {
+/**
+ * Review (specs/v4 F3-02, replaces Checkout): business, lines with +/−/remove,
+ * Senior/PWD marking, totals, an optional customer, Pay later and Paid.
+ */
+export class ReviewPage {
   readonly page: Page;
   readonly lines: Locator;
   readonly emptyHint: Locator;
@@ -13,10 +18,15 @@ export class CheckoutPage {
   readonly addNameIdButton: Locator;
   readonly beneficiaryName: Locator;
   readonly beneficiaryId: Locator;
-  readonly cashReceived: Locator;
-  readonly shortBy: Locator;
-  readonly change: Locator;
-  readonly saveButton: Locator;
+  /** The business this order is for, in its colour. */
+  readonly businessTag: Locator;
+  readonly customer: Locator;
+  readonly customerSuggestions: Locator;
+  readonly payLaterButton: Locator;
+  /** "Paid ₱138.00". */
+  readonly paidButton: Locator;
+  readonly paymentSheet: PaymentSheet;
+  readonly customerPrompt: CustomerPrompt;
 
   constructor(page: Page) {
     this.page = page;
@@ -28,10 +38,13 @@ export class CheckoutPage {
     this.addNameIdButton = page.getByRole('button', { name: '+ Add name / ID' });
     this.beneficiaryName = page.getByLabel('Name', { exact: true });
     this.beneficiaryId = page.getByLabel('ID number');
-    this.cashReceived = page.getByLabel('Cash received (optional)');
-    this.shortBy = page.getByRole('alert');
-    this.change = page.getByTestId('change');
-    this.saveButton = page.getByRole('button', { name: /^Save/ });
+    this.businessTag = page.getByRole('main').getByTestId('business-tag');
+    this.customer = page.getByLabel('Customer (optional)');
+    this.customerSuggestions = page.getByRole('group', { name: 'Recent customers' }).getByRole('button');
+    this.payLaterButton = page.getByRole('button', { name: 'Pay later' });
+    this.paidButton = page.getByRole('button', { name: /^Paid/ });
+    this.paymentSheet = new PaymentSheet(page);
+    this.customerPrompt = new CustomerPrompt(page);
   }
 
   /** A line by its display name, e.g. "Pancit" or "Milktea – Okinawa, 700ml". */
@@ -89,11 +102,33 @@ export class CheckoutPage {
     await this.beneficiaryId.fill(idNumber);
   }
 
-  async enterCash(pesos: string): Promise<void> {
-    await this.cashReceived.fill(pesos);
+  customerSuggestion(name: string): Locator {
+    return this.page.getByRole('group', { name: 'Recent customers' }).getByRole('button', { name, exact: true });
   }
 
+  async enterCustomer(name: string): Promise<void> {
+    await this.customer.fill(name);
+  }
+
+  /** Paid: opens the payment sheet. */
+  async paid(): Promise<void> {
+    await this.paidButton.click();
+  }
+
+  async payLater(): Promise<void> {
+    await this.payLaterButton.click();
+  }
+
+  /** Paid → Done with no cash entered: the quickest sale (F3-08). */
   async save(): Promise<void> {
-    await this.saveButton.click();
+    await this.paid();
+    await this.paymentSheet.done();
+  }
+
+  /** Paid → cash → Done. */
+  async payCash(pesos: string): Promise<void> {
+    await this.paid();
+    await this.paymentSheet.enterCash(pesos);
+    await this.paymentSheet.done();
   }
 }

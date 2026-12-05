@@ -29,14 +29,14 @@ import {
   type Settings,
 } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
-import { useCart } from '../cart/store.ts';
+import { useCart, type SavedNote } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
 import { OptionSheet } from '../components/OptionSheet.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage, formatManilaDate } from '../format.ts';
-import { ROUTES, href, navigate } from '../router.ts';
+import { ROUTES, href, navigate, slipRoute } from '../router.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
   product: PricedProduct;
@@ -204,6 +204,21 @@ function UndoToast({ removed }: { removed: RemovedLine }) {
   );
 }
 
+/**
+ * "Saved · Unpaid · Ate Joy · ₱238.00" after saving (specs/v4 F3-07), with the
+ * slip one tap away. Stays until the next order starts or it is closed.
+ */
+function SavedToast({ note }: { note: SavedNote }) {
+  const { dispatch } = useCart();
+  return (
+    <div className="undo-toast saved-toast" role="status">
+      <span>{note.message}</span>
+      <a className="undo-toast-button" href={href(slipRoute(note.orderId))} onClick={() => dispatch({ type: 'dismissSaved' })}>View slip</a>
+      <button type="button" className="undo-toast-close" aria-label="Close" onClick={() => dispatch({ type: 'dismissSaved' })}>✕</button>
+    </div>
+  );
+}
+
 /** Grumpy's | Food Stall at the top of the order screen (specs/v4 F1-02). */
 function BusinessSwitcher({ businesses, current, onPick }: { businesses: Business[]; current: Business; onPick: (b: Business) => void }) {
   return (
@@ -330,12 +345,13 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
 
       <div className="cart-bar">
+        {state.saved && !state.undo && <SavedToast note={state.saved} />}
         {state.undo && <UndoToast removed={state.undo} />}
         {last && <RepeatLastStepper entry={last} />}
         {units > 0 ? (
-          <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.checkout)}>
+          <button type="button" className="cart-bar-button" onClick={() => navigate(ROUTES.review)}>
             <span>{units} {units === 1 ? 'item' : 'items'} · <strong>{centavosToDisplay(cartGross(state.cart))}</strong></span>
-            <span>Checkout ›</span>
+            <span>Review ›</span>
           </button>
         ) : (
           <p className="cart-bar-empty">Tap a product to start an order</p>

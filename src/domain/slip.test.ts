@@ -92,6 +92,7 @@ describe('slipToText (58 mm, Phase 2 hook)', () => {
       AMOUNT DUE               ₱166.00
       Cash                     ₱200.00
       Change                    ₱34.00
+                    PAID
       --------------------------------
       Powered by App · Dev
       This is not an official
@@ -109,5 +110,23 @@ describe('slipToText (58 mm, Phase 2 hook)', () => {
     expect(text).toContain('*** VOIDED ***');
     expect(text).toContain('Mistake');
     expect(text).not.toContain('Gross');
+  });
+});
+
+describe('payment status on the slip (specs/v4 F3-09)', () => {
+  it('[F3-09] shows the business full name, the customer and PAID or UNPAID, in the text slip too', () => {
+    const now = '2026-12-05T02:00:00.000Z';
+    const lines = [{ productName: 'Beef Tapa', unitPriceCentavos: 10_900, qty: 1, discountType: 'none' as const }];
+    const unpaid = createOrder({ deviceId: 'd', staffName: 'A', businessId: 'grumpys', lines, payLater: true, customerLabel: 'Ate Joy' }, { now, newId: ids() });
+    const slip = buildSlip(unpaid.order, unpaid.items, "Grumpy's Milk Tea & Snacks");
+    expect(slip).toMatchObject({ businessName: "Grumpy's Milk Tea & Snacks", customer: 'Ate Joy', status: 'UNPAID' });
+    const text = slipToText(slip);
+    expect(text).toContain('UNPAID');
+    expect(text).toContain('Customer: Ate Joy');
+    const paid = createOrder({ deviceId: 'd', staffName: 'A', lines, cashReceivedCentavos: 20_000 }, { now, newId: ids() });
+    const paidSlip = buildSlip(paid.order, paid.items, 'Food Stall');
+    expect(paidSlip).toMatchObject({ status: 'PAID', cashCentavos: 20_000, changeCentavos: 9100 });
+    expect(paidSlip).not.toHaveProperty('customer');
+    expect(slipToText(paidSlip)).toMatch(/\bPAID\b/);
   });
 });

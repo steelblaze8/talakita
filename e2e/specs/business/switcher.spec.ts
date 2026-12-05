@@ -46,7 +46,7 @@ test.describe('business switcher', () => {
   test('[F1-05] switching with items in the cart asks first; Keep cart stays, Clear & switch empties it', { tag: '@smoke' }, async ({ seedApp, orderPage: order }) => {
     await seedApp({ products: REAL_MENU, business: 'grumpys' });
     await order.tapProduct('Beef Tapa', 2);
-    await expect(order.cart.checkoutButton).toContainText('2 items');
+    await expect(order.cart.reviewButton).toContainText('2 items');
 
     await order.business.switchTo('Food Stall');
     await expect(order.business.confirm).toBeVisible();
@@ -54,7 +54,7 @@ test.describe('business switcher', () => {
     await order.business.keepCartButton.click();
     await expect(order.business.confirm).toHaveCount(0);
     await expect(order.business.active).toHaveText("Grumpy's");
-    await expect(order.cart.checkoutButton).toContainText('2 items');
+    await expect(order.cart.reviewButton).toContainText('2 items');
 
     await order.business.switchTo('Food Stall');
     await order.business.clearAndSwitchButton.click();

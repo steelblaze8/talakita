@@ -15,6 +15,8 @@ export function SlipScreen({ orderId, settings, justSaved }: { orderId: string; 
   const [voiding, setVoiding] = useState(false);
 
   if (data === undefined) return <main className="screen" aria-busy="true" />;
+  // The slip is headed by the business's full name (specs/v4 F3-09); removed lines aren't on it (F4-07).
+  const business = data ? businesses?.find((b) => b.id === data.order.businessId) : undefined;
 
   return (
     <main className="screen slip-screen">
@@ -24,8 +26,8 @@ export function SlipScreen({ orderId, settings, justSaved }: { orderId: string; 
       ) : (
         <>
           {justSaved && !data.order.voided && <p className="notice" role="status">Order saved.</p>}
-          <OrderSlip slip={buildSlip(data.order, data.items, settings.businessName)}
-            business={businesses?.find((b) => b.id === data.order.businessId)} />
+          <OrderSlip business={business}
+            slip={buildSlip(data.order, data.items.filter((i) => !i.removed), business?.fullName ?? settings.businessName)} />
           {!data.order.voided && (
             <button type="button" className="danger-outline" onClick={() => setVoiding(true)}>
               Void order…

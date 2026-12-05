@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react';
 
 export const ROUTES = {
   order: '/',
-  checkout: '/checkout',
+  /** Review (specs/v4 F3-02), was Checkout. */
+  review: '/review',
   history: '/history',
   reports: '/reports',
   products: '/products',
@@ -24,7 +25,7 @@ export const orderRoute = (orderId: string): Route => `/order/${encodeURICompone
 /** Parsed current location. */
 export type Location =
   | { name: 'order' }
-  | { name: 'checkout' }
+  | { name: 'review' }
   | { name: 'history' }
   | { name: 'reports' }
   | { name: 'products' }
@@ -34,7 +35,7 @@ export type Location =
   | { name: 'orderDetail'; orderId: string };
 
 const SIMPLE: Record<string, Location> = {
-  [ROUTES.checkout]: { name: 'checkout' },
+  [ROUTES.review]: { name: 'review' },
   [ROUTES.history]: { name: 'history' },
   [ROUTES.reports]: { name: 'reports' },
   [ROUTES.products]: { name: 'products' },
@@ -68,7 +69,7 @@ export function useRoute(): string {
   return useSyncExternalStore(subscribe, currentPath, () => '/');
 }
 
-/** `replace` avoids a Back step to screens that make no sense to revisit (e.g. checkout after saving). */
+/** `replace` avoids a Back step to screens that make no sense to revisit (e.g. Review after saving). */
 export function navigate(path: Route, opts: { replace?: boolean } = {}): void {
   if (opts.replace) {
     window.history.replaceState(null, '', `#${path}`);

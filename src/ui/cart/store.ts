@@ -1,5 +1,5 @@
 /**
- * Cart state shared by the order and checkout screens. Kept in session
+ * Cart state shared by the order and Review screens. Kept in session
  * storage so an accidental reload or update mid-sale doesn't lose the order.
  */
 import { createContext, useContext } from 'react';
@@ -28,11 +28,21 @@ export interface CartState {
   cart: Cart;
   beneficiaries: Beneficiary[];
   cashInput: string;
+  /** The Customer field on Review (specs/v4 F3-02). */
+  customerInput: string;
   /** The line the stepper's − just removed, while its Undo toast shows (HANDOFF_v3 E6). Not stored. */
   undo?: RemovedLine;
+  /** The order just saved, for the confirmation on the order screen (F3-07). Not stored. */
+  saved?: SavedNote;
 }
 
-export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '' };
+export interface SavedNote {
+  orderId: string;
+  /** "Saved · Paid · Change ₱62.00". */
+  message: string;
+}
+
+export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '', customerInput: '' };
 
 export type CartAction =
   | { type: 'add'; product: PricedProduct; qty?: number }
@@ -47,11 +57,27 @@ export type CartAction =
   | { type: 'mark'; key: string; discountType: DiscountType }
   | { type: 'setBeneficiaries'; beneficiaries: Beneficiary[] }
   | { type: 'setCash'; cashInput: string }
+  | { type: 'setCustomer'; customerInput: string }
+  /** The order was saved: empty the cart and show the confirmation. */
+  | { type: 'saved'; note: SavedNote }
+  | { type: 'dismissSaved' }
   | { type: 'clear' };
+
+/** Adding to the next order hides the last confirmation (F3-07). */
+const STARTS_NEXT_ORDER = new Set<CartAction['type']>(['add', 'addConfigured', 'addCustom', 'setProductQty', 'increaseLast']);
+
+export function cartReducer(state: CartState, action: CartAction): CartState {
+  const next = reduce(state, action);
+  if (next.saved && STARTS_NEXT_ORDER.has(action.type) && next.cart !== state.cart) {
+    const { saved: _saved, ...rest } = next;
+    return rest;
+  }
+  return next;
+}
 
 const newKey = () => crypto.randomUUID();
 
-export function cartReducer(state: CartState, action: CartAction): CartState {
+function reduce(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case 'add':
       return { ...state, cart: addProductToCart(state.cart, action.product, action.qty ?? 1, newKey) };
@@ -90,6 +116,14 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return { ...state, beneficiaries: action.beneficiaries };
     case 'setCash':
       return { ...state, cashInput: action.cashInput };
+    case 'setCustomer':
+      return { ...state, customerInput: action.customerInput };
+    case 'saved':
+      return { ...EMPTY_STATE, saved: action.note };
+    case 'dismissSaved': {
+      const { saved: _saved, ...rest } = state;
+      return rest;
+    }
     case 'clear':
       return EMPTY_STATE;
   }
@@ -107,6 +141,7 @@ export function loadCartState(): CartState {
       cart: parsed.cart,
       beneficiaries: Array.isArray(parsed.beneficiaries) ? parsed.beneficiaries : [],
       cashInput: typeof parsed.cashInput === 'string' ? parsed.cashInput : '',
+      customerInput: typeof parsed.customerInput === 'string' ? parsed.customerInput : '',
     };
   } catch {
     return EMPTY_STATE;
@@ -115,10 +150,10 @@ export function loadCartState(): CartState {
 
 export function saveCartState(state: CartState): void {
   try {
-    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput) {
+    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput && !state.customerInput) {
       sessionStorage.removeItem(STORAGE_KEY);
     } else {
-      const { undo: _undo, ...kept } = state;
+      const { undo: _undo, saved: _saved, ...kept } = state;
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
     }
   } catch {

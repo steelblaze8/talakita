@@ -10,7 +10,7 @@ import { listBusinesses } from './seed.ts';
 import { getDb } from './db.ts';
 import { getLastBackupAt } from './backup.ts';
 import { listDayCloses } from './dayCloses.ts';
-import { getOrderWithItems, listOrders, listOrdersWithItems } from './orders.ts';
+import { getOrderWithItems, listOrders, listOrdersWithItems, recentCustomers } from './orders.ts';
 import { listProducts } from './products.ts';
 import { getSettings } from './settings.ts';
 
@@ -52,3 +52,6 @@ export const useBusinesses = () => useLiveQuery(() => listBusinesses(getDb()), [
 
 /** The business this phone last used; null when none yet. */
 export const useLastBusinessId = () => useLiveQuery(async () => (await getLastBusinessId(getDb())) ?? null, []);
+
+/** Customer names to suggest for what's typed (specs/v4 F3-03). */
+export const useCustomerSuggestions = (query: string) => useLiveQuery(() => recentCustomers(getDb(), new Date(), query), [query]);

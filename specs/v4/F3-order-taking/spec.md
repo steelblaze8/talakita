@@ -39,7 +39,12 @@ Scenario: [F3-04] paid without entering cash
 - **Tap counts (F3-08)** apply to a product with no options or with defaults for every required group. A product whose required group has no default (e.g. Chicken Poppers' Flavor) adds the option tap. The E2E test counts taps through the page objects.
 - **Pay-later count:** item → cart bar → Pay later → suggestion → confirm = 5.
 - **Customer suggestions** come from this phone's orders, including synced ones. Labels are trimmed; matching ignores case; the most recent spelling is the one shown.
+- **The confirmation (F3-07)** stays on the order screen until the next item is tapped or it is closed, so "View slip" never vanishes before the seller reaches it.
+- **The Unpaid badge** in the F3-06 scenario arrives with the Unpaid tab (T8). T7 checks the saved unpaid order through the confirmation and the slip.
+- **Payment sheet (F3-04):** chips below the amount due are disabled; Exact fills the amount due. The sheet opens on the chips, not the cash field, so the phone keyboard doesn't cover Done.
+- **The slip (F3-09)** is headed by the business's full name (Settings → Businesses), no longer the business name from setup.
 
 ---
 *Changelog:*
 - v4.0 (2026-12-04): from SPEC_v4 §2 F3.
+- v4.1 (2026-12-05): notes on the confirmation, the Unpaid badge (T8), the payment sheet and the slip heading, T7.

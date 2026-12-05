@@ -39,7 +39,7 @@ test.describe('menu on the order screen', () => {
     await expect(order.productTiles).toHaveCount(1);
     await expect(order.productTile('Piña Colada')).toBeVisible();
     await order.tapProduct('Piña Colada');
-    await expect(order.cart.checkoutButton).toContainText('1 item · ₱130.00');
+    await expect(order.cart.reviewButton).toContainText('1 item · ₱130.00');
 
     await order.search('');
     await expect(order.productTiles).toHaveCount(5);

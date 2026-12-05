@@ -1,7 +1,7 @@
 /** Pay-later rules (specs/v4 F4): paying, paying together, editing unpaid orders, the unpaid list. */
 import { describe, expect, it } from 'vitest';
 import { createOrder, isAllowedItemChange, isAllowedOrderChange, OrderError, voidOrder, type CartLine } from './order.ts';
-import { applyEdit, canEdit, changeCustomer, groupUnpaid, markPaid, payGroup, unpaidAge, type EditLine } from './payment.ts';
+import { applyEdit, canEdit, changeCustomer, customerSuggestions, groupUnpaid, markPaid, payGroup, saveConfirmation, unpaidAge, type EditLine } from './payment.ts';
 import type { Order, OrderItem } from './types.ts';
 
 const TODAY = '2026-12-05T02:00:00.000Z'; // 10:00 AM Manila, Dec 5
@@ -190,5 +190,58 @@ describe('the unpaid list', () => {
     expect(unpaidAge('2026-12-05T01:00:00.000Z', now)).toBe('1 hr');
     expect(unpaidAge('2026-12-04T15:30:00.000Z', now)).toBe('yesterday'); // 11:30 PM Manila, Dec 4: under 24 hours, but yesterday
     expect(unpaidAge('2026-12-02T03:00:00.000Z', now)).toBe('3 days');
+  });
+});
+
+describe('saving from Review: Paid or Pay later', () => {
+  const base = { deviceId: 'dev-a', staffName: 'A', businessId: 'grumpys', lines: [line('Beef Tapa', 10_900)] };
+
+  it('[F3-05] Paid saves paid now, with cash and change when entered', () => {
+    const { order } = createOrder({ ...base, cashReceivedCentavos: 20_000 }, { now: TODAY, newId });
+    expect(order).toMatchObject({ paymentStatus: 'paid', paidAt: TODAY, createdAt: TODAY, cashReceivedCentavos: 20_000, changeCentavos: 9100 });
+    const noCash = createOrder(base, { now: TODAY, newId }).order;
+    expect(noCash).toMatchObject({ paymentStatus: 'paid', paidAt: TODAY });
+    expect(noCash).not.toHaveProperty('changeCentavos');
+  });
+
+  it('[F3-06] Pay later saves unpaid for a customer, with no cash and no paidAt', () => {
+    const { order } = createOrder({ ...base, payLater: true, customerLabel: '  Ate  Joy ' }, { now: TODAY, newId });
+    expect(order).toMatchObject({ paymentStatus: 'unpaid', customerLabel: 'Ate Joy', businessId: 'grumpys', netCentavos: 10_900 });
+    expect(order).not.toHaveProperty('paidAt');
+    expect(order).not.toHaveProperty('cashReceivedCentavos');
+    expect(() => createOrder({ ...base, payLater: true }, { now: TODAY, newId })).toThrow('Who will pay later?');
+    expect(() => createOrder({ ...base, payLater: true, customerLabel: ' ' }, { now: TODAY, newId })).toThrow('Who will pay later?');
+    expect(() => createOrder({ ...base, payLater: true, customerLabel: 'X', cashReceivedCentavos: 20_000 }, { now: TODAY, newId })).toThrow(OrderError);
+  });
+
+  it('[F3-02] a paid order may carry a customer too; a blank one is left out', () => {
+    expect(createOrder({ ...base, customerLabel: 'Table 2' }, { now: TODAY, newId }).order).toMatchObject({ customerLabel: 'Table 2', paymentStatus: 'paid' });
+    expect(createOrder({ ...base, customerLabel: '  ' }, { now: TODAY, newId }).order).not.toHaveProperty('customerLabel');
+  });
+
+  it('[F3-07] the confirmation after saving', () => {
+    const unpaidOrder = createOrder({ ...base, lines: [line('Silog', 23_800)], payLater: true, customerLabel: 'Ate Joy' }, { now: TODAY, newId }).order;
+    expect(saveConfirmation(unpaidOrder)).toBe('Saved · Unpaid · Ate Joy · ₱238.00');
+    const withChange = createOrder({ ...base, lines: [line('Okinawa', 13_800)], cashReceivedCentavos: 20_000 }, { now: TODAY, newId }).order;
+    expect(saveConfirmation(withChange)).toBe('Saved · Paid · Change ₱62.00');
+    expect(saveConfirmation(createOrder(base, { now: TODAY, newId }).order)).toBe('Saved · Paid · ₱109.00');
+  });
+});
+
+describe('customer suggestions', () => {
+  it('[F3-03] labels from the last 30 days, any business, most recent first, one per name, matched ignoring case', () => {
+    const now = new Date(TODAY);
+    const o = (label: string, at: string, businessId = 'stall') => unpaid([line('Lomi', 9000)], { customerLabel: label, businessId }, at).order;
+    const orders = [
+      o('ate joy', '2026-11-20T00:00:00.000Z'),
+      o('Kuya Ben', '2026-12-01T00:00:00.000Z', 'grumpys'),
+      o('Ate Joy', '2026-12-04T00:00:00.000Z'),
+      o('Table 2', '2026-11-01T00:00:00.000Z'), // over 30 days ago
+      markPaid(o('Table 3', '2026-12-03T00:00:00.000Z'), { now: TODAY }),
+    ];
+    expect(customerSuggestions(orders, now)).toEqual(['Ate Joy', 'Table 3', 'Kuya Ben']);
+    expect(customerSuggestions(orders, now, 'JO')).toEqual(['Ate Joy']);
+    expect(customerSuggestions(orders, now, ' kuya ')).toEqual(['Kuya Ben']);
+    expect(customerSuggestions([...orders, { ...o('Zed', TODAY), customerLabel: undefined } as unknown as Order], now)).toHaveLength(3);
   });
 });

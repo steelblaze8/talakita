@@ -1,6 +1,7 @@
 /**
- * Orders repository. Append-only (HANDOFF §4): the only writes are adding a
- * new order, voiding, and changing printStatus. There is no delete.
+ * Orders repository. Paid orders are append-only (HANDOFF §4): adding,
+ * voiding and printStatus. Unpaid orders may also be edited and paid
+ * (specs/v4 F4). There is no delete.
  *
  * Since schema v4 an order's Senior/PWD details are stored apart, in the
  * local-only `beneficiaries` table, so they never sync (HANDOFF_E9 §4).
@@ -10,6 +11,8 @@
 import {
   OrderError,
   createOrder,
+  customerSuggestions,
+  SUGGESTION_DAYS,
   dayRangeToUtc,
   isAllowedOrderChange,
   setPrintStatus,
@@ -30,6 +33,10 @@ export interface Sale {
   businessId?: string;
   beneficiaries?: readonly Beneficiary[];
   cashReceivedCentavos?: number;
+  /** "Ate Joy" (F3-02); required with payLater. */
+  customerLabel?: string;
+  /** Save unpaid (F3-06). */
+  payLater?: boolean;
 }
 
 export interface OrderWithItems {
@@ -148,4 +155,11 @@ export async function listOrdersWithItems(
 /** Every order on this phone, with this phone's Senior/PWD details (backup, merge). */
 export async function allOrders(db: TalaKitaDB): Promise<Order[]> {
   return withBeneficiaries(db, await db.orders.toArray());
+}
+
+/** Customer suggestions from this phone's recent orders, synced ones included (F3-03). */
+export async function recentCustomers(db: TalaKitaDB, now: Date, query = ''): Promise<string[]> {
+  const since = new Date(now.getTime() - SUGGESTION_DAYS * 86_400_000).toISOString();
+  const recent = await db.orders.where('createdAt').aboveOrEqual(since).toArray();
+  return customerSuggestions(recent.map((o) => ({ ...o, beneficiaries: [] })), now, query);
 }

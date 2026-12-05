@@ -153,6 +153,10 @@ export interface OrderSpec {
   cashReceived?: number;
   beneficiaries?: Beneficiary[];
   voidReason?: string;
+  /** "Ate Joy" (specs/v4 F3-02). */
+  customer?: string;
+  /** Saved unpaid (F3-06); needs `customer`. */
+  payLater?: boolean;
 }
 
 function cartLine({ product, qty = 1, discount = 'none', options = [] }: LineSpec): CartLine {
@@ -185,6 +189,8 @@ export function anOrder(spec: OrderSpec): { order: Order; items: OrderItem[] } {
       staffName: spec.staffName ?? "Ana's phone",
       ...(spec.cashReceived !== undefined ? { cashReceivedCentavos: pesos(spec.cashReceived) } : {}),
       ...(spec.beneficiaries ? { beneficiaries: spec.beneficiaries } : {}),
+      ...(spec.customer !== undefined ? { customerLabel: spec.customer } : {}),
+      ...(spec.payLater ? { payLater: true } : {}),
     },
     { now, newId: () => crypto.randomUUID() },
   );

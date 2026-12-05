@@ -36,6 +36,9 @@ export class OrderPage {
   readonly backupBanner: BackupBanner;
   /** Dots on tiles whose price still needs checking (template products). */
   readonly priceDots: Locator;
+  /** "Saved · Paid · Change ₱62.00" after saving (specs/v4 F3-07). */
+  readonly savedNote: Locator;
+  readonly viewSlipLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -54,6 +57,13 @@ export class OrderPage {
     this.optionSheet = new OptionSheet(page);
     this.backupBanner = new BackupBanner(page);
     this.priceDots = page.getByTestId('price-dot');
+    this.savedNote = page.getByRole('status').filter({ hasText: /^Saved · / });
+    this.viewSlipLink = this.savedNote.getByRole('link', { name: 'View slip' });
+  }
+
+  /** The slip of the order just saved, from the confirmation. */
+  async viewSlip(): Promise<void> {
+    await this.viewSlipLink.click();
   }
 
   categoryTab(name: string): Locator {
@@ -98,7 +108,7 @@ export class OrderPage {
   /** Long-press on a product with options whose usual choice is complete: adds one without a sheet. */
   async longPressToQuickAdd(name: string): Promise<void> {
     const before = await this.cart.summaryText();
-    await this.holdUntil(name, before === null ? this.cart.checkoutButton : this.cart.checkoutButton.filter({ hasNotText: before }));
+    await this.holdUntil(name, before === null ? this.cart.reviewButton : this.cart.reviewButton.filter({ hasNotText: before }));
   }
 
   /** Long-press, then set the quantity in the sheet (0 removes the product from the order). */

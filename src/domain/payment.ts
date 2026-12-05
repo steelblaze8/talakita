@@ -4,7 +4,7 @@
  * Unpaid list. Pure: ids and time are injected.
  */
 import { centavosToDisplay, sumCentavos } from './money.ts';
-import { computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
+import { cleanCustomerLabel, computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
 import { addDays, manilaDateKey } from './time.ts';
 import type { Order, OrderItem, PaymentGroup } from './types.ts';
 
@@ -30,11 +30,6 @@ function cashShort(cash: number, due: number, who = ''): number {
   const change = computeChange(cash, due);
   if (!change.ok) throw new OrderError(`Cash${who ? ` for ${who}` : ''} is ${centavosToDisplay(change.shortByCentavos)} short.`);
   return change.changeCentavos;
-}
-
-/** "Ate  Joyce " → "Ate Joyce". */
-export function cleanCustomerLabel(label: string): string {
-  return label.trim().replace(/\s+/g, ' ');
 }
 
 /** Mark paid (F4-04): paidAt is now (today), even for an older order; cash and change if entered. */
@@ -273,4 +268,39 @@ export function groupUnpaid(orders: readonly Order[], now: Date, businessId?: st
     businessIds: [...new Set(list.map((o) => o.businessId))],
     age: unpaidAge(list[0]!.createdAt, now),
   }));
+}
+
+/** How far back customer suggestions look (F3-03). */
+export const SUGGESTION_DAYS = 30;
+
+/**
+ * Customer suggestions (F3-03): labels used in the last 30 days on any
+ * business, most recent first, one per name (its latest spelling), matching
+ * the typed text anywhere, ignoring case.
+ */
+export function customerSuggestions(orders: readonly Order[], now: Date, query = '', limit = 6): string[] {
+  const since = new Date(now.getTime() - SUGGESTION_DAYS * 86_400_000).toISOString();
+  const q = cleanCustomerLabel(query).toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const recent = orders.filter((o) => o.customerLabel && o.createdAt >= since).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const o of recent) {
+    const label = cleanCustomerLabel(o.customerLabel!);
+    const key = label.toLowerCase();
+    if (!label || seen.has(key) || !key.includes(q)) continue;
+    seen.add(key);
+    out.push(label);
+    if (out.length === limit) break;
+  }
+  return out;
+}
+
+/** The short note after saving (F3-07): "Saved · Unpaid · Ate Joy · ₱238.00", "Saved · Paid · Change ₱62.00". */
+export function saveConfirmation(order: Order): string {
+  if (order.paymentStatus === 'unpaid') {
+    return `Saved · Unpaid · ${order.customerLabel ?? ''} · ${centavosToDisplay(order.netCentavos)}`;
+  }
+  return order.changeCentavos !== undefined
+    ? `Saved · Paid · Change ${centavosToDisplay(order.changeCentavos)}`
+    : `Saved · Paid · ${centavosToDisplay(order.netCentavos)}`;
 }

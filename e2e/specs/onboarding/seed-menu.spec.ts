@@ -42,8 +42,8 @@ test.describe('seed menu on first setup', () => {
     await order.optionSheet.choose('Flavored');
     await expect(order.optionSheet.unitPrice).toHaveText('₱100.00');
     await order.optionSheet.add([]);
-    await order.cart.checkout();
-    await expect(app.checkout.line('Lemon – Flavored')).toContainText('₱100.00 × 1');
+    await order.cart.review();
+    await expect(app.review.line('Lemon – Flavored')).toContainText('₱100.00 × 1');
 
     // A second launch doesn't add the seed again.
     await page.reload();

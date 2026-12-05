@@ -1289,3 +1289,70 @@ button.chip {
   height: 2.75rem;
   padding: 0.2rem;
 }
+
+/* ---------- Review, Paid, Pay later (specs/v4 F3) ---------- */
+
+.review-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.review-actions .cart-bar-button {
+  margin: 0;
+}
+
+.review-actions .cart-bar-button.secondary {
+  flex: 0 0 38%;
+  max-width: 14rem;
+}
+
+.payment-due {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.1rem;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+}
+
+.saved-toast span {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-toast .undo-toast-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.undo-toast-close {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.screen-header h1 .business-tag {
+  vertical-align: middle;
+  font-size: 0.9rem;
+}
+
+.slip-status {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.slip-status.is-unpaid {
+  color: var(--color-danger);
+}

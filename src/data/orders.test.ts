@@ -5,6 +5,7 @@ import {
   listItemsForOrders,
   listOrders,
   listOrdersWithItems,
+  recentCustomers,
   recordSale,
   setOrderPrintStatus,
   voidOrderById,
@@ -172,5 +173,17 @@ describe('listing', () => {
 
   it('unknown order id gives undefined', async () => {
     expect(await getOrderWithItems(freshDb(), 'nope')).toBeUndefined();
+  });
+});
+
+describe('pay later and customers (specs/v4 F3)', () => {
+  it('[F3-06] a pay-later sale is stored unpaid for its customer; [F3-03] suggestions come from recent orders', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const { order } = await recordSale(db, { lines: [teaTwo], businessId: 'grumpys', payLater: true, customerLabel: 'Ate Joy' }, deps);
+    expect(await db.orders.get(order.id)).toMatchObject({ paymentStatus: 'unpaid', customerLabel: 'Ate Joy', businessId: 'grumpys' });
+    await recordSale(db, { lines: [teaTwo], customerLabel: 'Table 2' }, deps);
+    expect(await recentCustomers(db, new Date('2026-04-10T05:00:00.000Z'), 'a')).toEqual(['Table 2', 'Ate Joy']);
+    await expect(recordSale(db, { lines: [teaTwo], payLater: true }, deps)).rejects.toThrow('Who will pay later?');
   });
 });
