@@ -1043,3 +1043,21 @@ The owner asked to turn cloud sync (HANDOFF_E9, v4 T12) on for the live GitHub P
 - **Owner's open items:**
   - Dexie Cloud's plan and seat limits (the evaluation plan has few sign-in places).
   - The E9 two-phone manual test, now possible on the live site.
+
+## D72 — Records that existed before sync now reach the store (owner report, 2026-12-06)
+
+The owner and a second owner were both in the live store, but their menus didn't match. A read-only export of the cloud data showed why. The store held the second owner's 42 default menu rows and only one row from the owner's phone: the one item they had added after sync was on. None of the owner's earlier menu edits or sales were in the cloud.
+
+- **Cause:**
+  - Joining or creating a store moved this phone's records in with `modify({ realmId })`.
+  - Dexie Cloud sends that as an *update*, and an update doesn't create a record the server lacks.
+  - Records written before the phone had sync (the sync-off build) had never been uploaded. Dexie Cloud's own first-sign-in upload skipped them because the tables were already marked synced from the signed-out start.
+  - So these records stayed on the phone with the store's realmId, but the cloud never had them.
+- **Fix:**
+  - `moveIntoStore` now writes each record back whole (`bulkPut`). Dexie Cloud sends that as an upsert, which creates the record in the cloud.
+  - The claim that runs after each sync now also picks up store records with **no `owner`**. The addon stamps `owner` on every record it sends or receives, so a missing owner means the record never reached the cloud.
+  - Owners re-send all of them. Staff re-send only their own sales, items, day closes and phone-sync row, as before.
+  - Re-sending stamps `owner`, so it happens once.
+- **Effect on the live store:** once the owner's phone runs this version, its menu (with its price edits) and its old sales upload. The cloud's copies of the default items are replaced by the owner's, and the second owner's phone receives them. Rows the second owner's phone created already have an owner, so that phone doesn't push its defaults back.
+- **Known leftover:** each phone created its own store-settings row before joining. Both are in the store now and hold the same values. Choosing one is left for later.
+- **Tests:** `src/sync/dexie-cloud.test.ts` has a write spy that stands in for the addon's write layer. Three new tests check whole-row moves, the one-time re-send for owners, and staff limits.

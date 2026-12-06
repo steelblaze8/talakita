@@ -47,6 +47,53 @@ class Events<T> {
 
 const SYNCED = ['products', 'orders', 'orderItems', 'dayCloses', 'storeSettings', 'phoneSyncs'];
 const dbs: Dexie[] = [];
+
+/** One local write as Dexie Cloud sees it: a whole row (`put`, which the cloud can create) or field changes (`update`, which it can't). */
+type Write = { table: string; kind: 'put' | 'update'; ids: string[] };
+const writesOf = new WeakMap<Dexie, Write[]>();
+/** While set, writes skip the spy, like records an older (sync-off) version wrote. */
+let writingAsOldVersion = false;
+async function asOldVersion(write: () => Promise<unknown>) {
+  writingAsOldVersion = true;
+  try {
+    await write();
+  } finally {
+    writingAsOldVersion = false;
+  }
+}
+
+/**
+ * Stands in for the addon's write layer: logs each write the way Dexie Cloud
+ * would send it, and stamps `owner` on whole rows that lack one, as the addon does.
+ */
+function spyWrites(db: Dexie, ownerId: () => string) {
+  const log: Write[] = [];
+  writesOf.set(db, log);
+  db.use({
+    stack: 'dbcore',
+    name: 'cloud-write-spy',
+    create: (down) => ({
+      ...down,
+      table: (name) => {
+        const table = down.table(name);
+        if (!SYNCED.includes(name)) return table;
+        return {
+          ...table,
+          mutate: (req) => {
+            if (!writingAsOldVersion && (req.type === 'put' || req.type === 'add')) {
+              const partial = 'changeSpec' in req && req.changeSpec !== undefined || 'updates' in req && req.updates !== undefined;
+              const values = req.values as Record<string, unknown>[];
+              if (!partial) for (const v of values) v.owner ??= ownerId();
+              const key = name === 'phoneSyncs' ? 'deviceId' : 'id';
+              log.push({ table: name, kind: partial ? 'update' : 'put', ids: values.map((v) => String(v[key])) });
+            }
+            return table.mutate(req);
+          },
+        };
+      },
+    }),
+  });
+}
 afterEach(async () => {
   await Promise.all(dbs.splice(0).map((d) => d.delete()));
 });
@@ -73,6 +120,7 @@ function localDb() {
 
 function setup(opts: { online?: boolean } = {}) {
   const db = localDb();
+  spyWrites(db, () => cloud.currentUser.value.userId ?? 'unauthorized');
   let online = opts.online ?? true;
   const login = { resolve: () => {}, reject: (_e: Error) => {} };
   const cloud = {
@@ -120,7 +168,20 @@ function setup(opts: { online?: boolean } = {}) {
   const signInAs = (userId: string, email: string) => {
     cloud.currentUser.next({ userId, email, isLoggedIn: true });
   };
-  return { db, cloud, phone, kept, adapter, login, prompt, signInAs, setOnline: (v: boolean) => (online = v) };
+  return {
+    db,
+    cloud,
+    phone,
+    kept,
+    adapter,
+    login,
+    prompt,
+    signInAs,
+    setOnline: (v: boolean) => (online = v),
+    /** Writes so far, from the spy; clearWrites() starts a fresh log. */
+    writes: () => [...(writesOf.get(db) ?? [])],
+    clearWrites: () => void writesOf.get(db)?.splice(0),
+  };
 }
 
 /** Lets liveQuery and promise callbacks run. */
@@ -527,7 +588,7 @@ describe('DexieCloudAdapter: new records go into the store (seen live: they went
     expect((await t.db.table('products').get('p-other')).realmId).toBe('rlm-elsewhere');
     // A whole-object put (backup import, settings save) without realmId keeps the store.
     await t.db.table('products').put({ id: 'p-new', name: 'Renamed' });
-    expect(await t.db.table('products').get('p-new')).toEqual({ id: 'p-new', name: 'Renamed', realmId: 'rlm-store' });
+    expect(await t.db.table('products').get('p-new')).toEqual({ id: 'p-new', name: 'Renamed', realmId: 'rlm-store', owner: 'usr-me' });
   });
 
   it('staff: sales go into the store, but not menu items (staff may not add those to the store)', async () => {
@@ -546,6 +607,13 @@ describe('DexieCloudAdapter: new records go into the store (seen live: they went
 });
 
 describe('DexieCloudAdapter: claiming the records of this phone for the store', () => {
+  async function ownerPhone() {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    await settle();
+    return t;
+  }
+
   it('owner: records made signed out (now in the private realm) move into the store when it is found, and after syncs', async () => {
     const t = setup();
     t.signInAs('usr-me', 'me@example.com');
@@ -567,6 +635,67 @@ describe('DexieCloudAdapter: claiming the records of this phone for the store', 
     t.cloud.events.syncComplete.next();
     await settle();
     expect((await t.db.table('orders').get('o-later')).realmId).toBe('rlm-store');
+  });
+
+  it('records move into the store as whole rows, so the cloud creates the ones it never had (D72)', async () => {
+    const t = await ownerPhone();
+    // Made before this phone had sync: no owner, no realm, never uploaded.
+    await asOldVersion(async () => {
+      await t.db.table('products').add({ id: 'seed-tapa', priceCentavos: 12_000 });
+      await t.db.table('orders').add({ id: 'o-old', deviceId: 'dev-a' });
+    });
+    t.clearWrites();
+    await t.adapter.createStore('Store');
+    const [{ realmId }] = await t.db.table('realms').toArray();
+    const moved = t.writes().filter((w) => w.table === 'products' || w.table === 'orders');
+    expect(moved).toEqual([
+      { table: 'products', kind: 'put', ids: ['seed-tapa'] },
+      { table: 'orders', kind: 'put', ids: ['o-old'] },
+    ]);
+    expect(await t.db.table('products').get('seed-tapa')).toEqual({ id: 'seed-tapa', priceCentavos: 12_000, realmId, owner: 'usr-me' });
+  });
+
+  it('owner: store records the cloud never received (no owner) are sent again whole, once; synced ones are left alone (D72)', async () => {
+    const t = await ownerPhone();
+    // Moved into the store by an older version that only changed realmId: the cloud dropped them.
+    await asOldVersion(async () => {
+      await t.db.table('products').bulkAdd([
+        { id: 'seed-tapa', priceCentavos: 12_000, realmId: 'rlm-store' },
+        { id: 'p-synced', priceCentavos: 5_000, realmId: 'rlm-store', owner: 'usr-co' },
+      ]);
+      await t.db.table('orders').add({ id: 'o-old', deviceId: 'dev-a', realmId: 'rlm-store' });
+    });
+    t.clearWrites();
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-me' }); // the phone finds its store
+    await settle();
+    expect(t.writes().filter((w) => w.table !== 'phoneSyncs')).toEqual([
+      { table: 'products', kind: 'put', ids: ['seed-tapa'] },
+      { table: 'orders', kind: 'put', ids: ['o-old'] },
+    ]);
+    expect(await t.db.table('products').get('seed-tapa')).toMatchObject({ priceCentavos: 12_000, realmId: 'rlm-store', owner: 'usr-me' });
+    expect(await t.db.table('products').get('p-synced')).toEqual({ id: 'p-synced', priceCentavos: 5_000, realmId: 'rlm-store', owner: 'usr-co' });
+
+    t.clearWrites();
+    t.cloud.events.syncComplete.next();
+    await settle();
+    expect(t.writes().filter((w) => w.table !== 'phoneSyncs')).toEqual([]); // once only
+  });
+
+  it('staff: only its own unsent sales are sent again; the store menu without an owner is not touched (D72)', async () => {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    await asOldVersion(async () => {
+      await t.db.table('orders').bulkAdd([
+        { id: 'o-mine', deviceId: 'dev-a', realmId: 'rlm-store' },
+        { id: 'o-theirs', deviceId: 'dev-b', realmId: 'rlm-store' },
+      ]);
+      await t.db.table('products').add({ id: 'p', realmId: 'rlm-store' });
+    });
+    t.clearWrites();
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-boss' });
+    await t.db.table('members').add({ realmId: 'rlm-store', userId: 'usr-me', accepted: new Date(), permissions: ROLE_PERMISSIONS.staff });
+    await settle();
+    expect(t.writes().filter((w) => w.table !== 'phoneSyncs')).toEqual([{ table: 'orders', kind: 'put', ids: ['o-mine'] }]);
   });
 
   it('staff: only the own sales of this phone and their items; private records of another phone and the menu stay', async () => {
