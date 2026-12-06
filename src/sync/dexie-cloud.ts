@@ -227,7 +227,11 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
    * items, day closes and phone-sync row (the store's menu and settings win).
    */
   async function claimForStore(s: StoreRef, userId: string): Promise<void> {
-    const outside = (r: { realmId?: string }) => !r.realmId || r.realmId === userId || r.realmId === UNAUTHORIZED;
+    // Also store records the cloud never received (D72): an older version moved them by
+    // changing realmId only, and the cloud drops a change to a record it doesn't have.
+    // The addon stamps `owner` on every record it sends or receives, so no owner = never sent.
+    const outside = (r: { realmId?: string; owner?: string }) =>
+      !r.realmId || r.realmId === userId || r.realmId === UNAUTHORIZED || (r.realmId === s.id && !r.owner);
     const keys = (t: string, pred: (r: Record<string, unknown>) => boolean) =>
       db.table(t).filter((r: Record<string, unknown>) => outside(r) && pred(r)).primaryKeys() as Promise<string[]>;
     if (s.role === 'owner') {
@@ -409,12 +413,19 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
 
   let login: Promise<unknown> | undefined;
 
+  /**
+   * Writes the given records into the store as whole rows (D72). A whole-row write
+   * reaches Dexie Cloud as an upsert, which creates a record the cloud never had;
+   * a field change (`modify`) is an update, which the cloud drops for such records.
+   */
   async function moveIntoStore(realmId: string, rows: (t: string) => Promise<string[]>) {
     const tables = deps.syncedTables.map((t) => db.table(t));
     await db.transaction('rw', tables, async () => {
       for (const t of deps.syncedTables) {
         const ids = await rows(t);
-        if (ids.length > 0) await db.table(t).where(':id').anyOf(ids).modify({ realmId });
+        if (ids.length === 0) continue;
+        const records = (await db.table(t).bulkGet(ids)).filter((r): r is Record<string, unknown> => r !== undefined);
+        await db.table(t).bulkPut(records.map((r) => ({ ...r, realmId })));
       }
     });
   }
