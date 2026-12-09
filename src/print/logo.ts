@@ -15,7 +15,7 @@ export interface MonoBitmap {
 
 /** The PT-210 prints 384 dots across (48mm). */
 export const PAPER_DOTS = 384;
-/** Largest logo, in dots (about 28mm square): a little under the 32mm (256 dots) the owner tried (2026-12-09). */
+/** Largest logo, in dots (about 28mm square): the owner's pick after printing 48mm, 32mm and 28mm (D80). */
 export const LOGO_MAX_DOTS = 224;
 
 export interface Box {

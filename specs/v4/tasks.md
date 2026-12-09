@@ -34,7 +34,7 @@ For each task:
 | T8.4 | ☑ | Print buttons, Off/Ask/Always, paid-slip offer (F8-07 withdrawn: no REPRINT line) | F8-05, 06, 08 |
 | T8.5 | ☑ | Queue, local print status, void removes from the queue (D77); slip logo in place of the name (owner, D78) | F8-09..12, F8-20 |
 | T8.6 | ☑ | E2E with FakePrinter, manual checklist `docs/F8_manual_test.md` (D79) | F8-18, 19 |
-| T8.7 | ☐ | Regression, trace check, deploy (after owner approval) | all |
+| T8.7 | ☑ | Regression, trace check, deploy (owner approved 2026-12-09; merging the PR deploys) | all |
 
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
@@ -55,3 +55,4 @@ For each task:
 - v4.6 (2026-12-09): T8.5 done (D77), with the slip logo F8-20 added to it (owner, D78).
 - v4.7 (2026-12-09): T8.6 done (D79). Every F8 MUST has a test; the real-printer checklist waits for the owner.
 - v4.8 (2026-12-09): the slip logo is synced with the business; footer centred; logo about 28mm (D80).
+- v4.9 (2026-12-09): T8.7: logo size 28mm confirmed by the owner; full regression; PR to main.
