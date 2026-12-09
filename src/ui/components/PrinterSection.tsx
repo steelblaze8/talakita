@@ -18,6 +18,8 @@ export function PrinterSection() {
     return (
       <Section title="Printer">
         <p className="notice" role="note">{PRINTER_COPY.needsChrome}</p>
+        {/* The logo is saved with the business and syncs (D80), so any phone can set it. */}
+        <SlipLogos />
       </Section>
     );
   }

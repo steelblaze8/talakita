@@ -21,7 +21,7 @@ describe('the owner\'s real-printer checklist (specs/v4 F8-19)', () => {
   });
 
   it('[F8-19] every step has an empty Result column for the owner', () => {
-    const rows = doc.split('\n').filter((l) => /^\| [A-Z]\d+ \|/.test(l));
+    const rows = doc.split(/\r?\n/).filter((l) => /^\| [A-Z]\d+ \|/.test(l));
     expect(rows.length).toBeGreaterThanOrEqual(25);
     for (const row of rows) expect(row, row).toMatch(/\| \|$/);
   });

@@ -14,8 +14,6 @@ export class PrinterSettingsPage {
   readonly testSent: Locator;
   /** F8-03 (iPhone). */
   readonly needsChrome: Locator;
-  /** Every print-related button in the section. */
-  readonly buttons: Locator;
   private readonly nav: BottomNav;
 
   constructor(page: Page) {
@@ -29,7 +27,6 @@ export class PrinterSettingsPage {
     this.forgetButton = this.root.getByRole('button', { name: 'Forget printer' });
     this.testSent = this.root.getByRole('status').filter({ hasText: 'Test slip sent.' });
     this.needsChrome = this.root.getByRole('note');
-    this.buttons = this.root.getByRole('button');
   }
 
   /** Print after saving an order: Off / Ask / Always (F8-05). */

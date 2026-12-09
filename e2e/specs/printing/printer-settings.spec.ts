@@ -1,6 +1,7 @@
 /** Settings → Printer (specs/v4 F8-01..04) against a pretend PT-210 (F8-18). */
 import { expect, test } from '../../fixtures/index.ts';
 import { PRINTER_COPY } from '../../../src/copy.ts';
+import { aLogoPng } from '../../data/logoPng.ts';
 
 test.describe('Settings → Printer', () => {
   test.beforeEach(({ browserName }) => {
@@ -91,7 +92,17 @@ test.describe('Settings → Printer on iPhone', () => {
     test.skip(browserName !== 'webkit', 'iPhone (Safari) has no Web Bluetooth');
     await seedApp();
     await app.printerSettings.open();
-    await expect(app.printerSettings.needsChrome).toHaveText(PRINTER_COPY.needsChrome);
-    await expect(app.printerSettings.buttons).toHaveCount(0);
+    const printer = app.printerSettings;
+    await expect(printer.needsChrome).toHaveText(PRINTER_COPY.needsChrome);
+    for (const button of [printer.connectButton, printer.reconnectButton, printer.testPrintButton, printer.forgetButton]) await expect(button).toBeHidden();
+    await expect(printer.autoPrintOption('Off')).toBeHidden();
+  });
+
+  test('[F8-20] the slip logo can still be set on iPhone: it is saved with the business', { tag: '@regression' }, async ({ browserName, seedApp, app }) => {
+    test.skip(browserName !== 'webkit', 'iPhone (Safari) has no Web Bluetooth');
+    await seedApp();
+    await app.printerSettings.open();
+    await app.printerSettings.addLogo("Grumpy's", aLogoPng());
+    await expect(app.printerSettings.logoPreview("Grumpy's")).toBeVisible();
   });
 });

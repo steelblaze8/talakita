@@ -57,8 +57,7 @@ test.describe('two phones, one store', () => {
     expect(sent).not.toContain('SC-12345');
   });
 
-  test('[F8-20] a slip logo added on the owner phone reaches the staff phone, and so does removing it', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn, browserName }) => {
-    test.skip(browserName === 'webkit', 'Slip logos are set in Settings → Printer, which is Chrome on Android only');
+  test('[F8-20] a slip logo added on the owner phone reaches the staff phone, and so does removing it', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn }) => {
     await seedOn(a);
     await seedOn(b, { menu: [], settings: { deviceId: DEVICE_B, staffName: "Ben's phone", menuOwner: false } });
     await shareStore(a, b);
