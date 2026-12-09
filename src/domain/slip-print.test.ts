@@ -34,8 +34,8 @@ describe('renderSlipText: the printed order slip (specs/v4 F8)', () => {
       { text: lr('Cash', 'P200.00') },
       { text: lr('Change', 'P91.00') },
       { text: RULE },
-      { text: 'This is not an official' },
-      { text: 'receipt/invoice.' },
+      { text: 'This is not an official', center: true },
+      { text: 'receipt/invoice.', center: true },
     ]);
   });
 

@@ -20,10 +20,10 @@ describe('slip logo bitmap (specs/v4 F8-20)', () => {
     expect(inkBounds(blank.rgba, blank.width, blank.height)).toBeNull();
   });
 
-  it('[F8-20] fits the logo in the full 384-dot paper width, keeping its shape and never enlarging it', () => {
-    expect(LOGO_MAX_DOTS).toBe(PAPER_DOTS);
-    expect(logoSize(1254, 1210)).toEqual({ width: 384, height: 371 });
-    expect(logoSize(600, 1200)).toEqual({ width: 192, height: 384 });
+  it('[F8-20] fits the logo in 224 dots, keeping its shape and never enlarging it', () => {
+    expect(LOGO_MAX_DOTS).toBe(224);
+    expect(logoSize(1254, 1210)).toEqual({ width: 224, height: 216 });
+    expect(logoSize(600, 1200)).toEqual({ width: 112, height: 224 });
     expect(logoSize(100, 40)).toEqual({ width: 100, height: 40 });
     expect(() => logoSize(0, 10)).toThrow(RangeError);
   });
@@ -68,7 +68,7 @@ describe('slip logo bitmap (specs/v4 F8-20)', () => {
     expect(logoFromJson({ width: 16, height: 2 })).toBeNull();
     expect(logoFromJson({ ...json, width: 12 })).toBeNull();
     expect(logoFromJson({ ...json, height: 3 })).toBeNull();
-    expect(logoFromJson({ ...json, height: LOGO_MAX_DOTS + 1 })).toBeNull();
+    expect(logoFromJson({ ...json, height: PAPER_DOTS + 1 })).toBeNull();
     expect(logoFromJson({ ...json, data: '%%%' })).toBeNull();
   });
 });

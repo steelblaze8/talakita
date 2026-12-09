@@ -1168,6 +1168,8 @@ The owner and a second owner were both in the live store, but their menus didn't
   - Raster data is binary, but it is part of a command, so the Chinese-mode problem (D73) doesn't apply. This still has to be confirmed on the real printer.
 - **[Claude Code: choose] Pacing:** writes larger than 2 KB (only a slip with a logo) pause 20ms after each 100-byte chunk, so at most 5 KB a second, about 3.5s for a full-width logo (18 KB). That gives the PT-210's buffer time to keep up. The spike only proved unpaced writes for small slips (D73). Text slips are not paced.
 - **Not yet tried on the PT-210.** The manual checklist (T8.6, F8-19) adds: the logo prints centred, whole, and not garbled; time to print; battery.
+- **One printing phone (owner, 2026-12-09):** the store runs one phone with the printer; the other phones keep Print after saving on Off, and their orders are printed from the printing phone's History once they sync. So the logo stays on the printing phone and isn't synced. The PT-210 takes one Bluetooth connection at a time; printing from any phone (sending print jobs through sync) would be its own spec.
+- **Full width tried (owner, 2026-12-09):** a 384-dot logo printed whole and centred on the PT-210 (L2). The limit is back at 256 dots for the owner to compare the two sizes; the spec and this entry get the final size once the owner picks.
 
 ## D79 — F8 T8.6: tests with the pretend printer, the owner's checklist (F8-18, F8-19)
 
@@ -1179,3 +1181,18 @@ The owner and a second owner were both in the live store, but their menus didn't
   - running out of paper.
 
   It runs on the normal build through the tunnel (D75), whose data is separate from the live app. `tests/f8-manual-checklist.test.ts` only checks that every case is in the checklist; the results come from the owner.
+
+## D80 — The slip logo is synced with the business; footer centred; logo size (owner, 2026-12-09)
+
+- **Owner: the logo syncs, so every phone's slip looks the same.** This replaces D78's "kept on this phone".
+  - The logo is a new optional field on the business, `Business.slipLogo` (`{ width, height, data }`, the 1-bit bitmap in base64). Businesses already sync, so it reaches every phone in the store, and it is in backups and menu files.
+  - The printer and Off / Ask / Always stay per phone (D75, D76).
+- **[Claude Code: choose] No new Dexie version.** The field is optional and not indexed, and no existing data needs changing. A version bump would upgrade a synced table, which Dexie Cloud advises against (D47). Older copies of the app keep the field as it is. Backups:
+  - check the field when it is present (`isSlipLogo`: whole bytes per row, at most 384 × 384 dots, exact base64 length);
+  - refuse a damaged one;
+  - carry a sound one through.
+- **Who can change it:** like the other business fields, only the owner's changes sync (staff phones can't write `businesses`, permissions.ts). Setting or removing it bumps the business's `updatedAt`, so the newest change wins.
+- **No carry-over** from the phone-only version (`talakita.slipLogos` in localStorage). That version only ever ran in the tunnel preview, never in the live app. Add the logo again once.
+- **Size:** the owner tried full width (48mm, printed whole and centred) and 32mm. It is now at most **224 dots (about 28mm)**, to be confirmed on the printer. Logos already saved at another size still print as saved: the printed size is set when the picture is added.
+- **Footer:** "This is not an official receipt/invoice." is 40 characters, so it takes two lines at 32 columns. It stays word-for-word (copy rule) and is now **centred**, so the two lines read as one block. A smaller font (font B, 42 columns) would fit it on one line, but the spike didn't test font B on the PT-210.
+- **E2E note:** Playwright reuses a server already on port 4173, and Vite refuses a second preview of the same project. While a phone-test preview (`npm run preview` for the tunnel) is running, stop it before `npm run e2e`, or the tests run against that older build.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import bundled from '../seed/seed-menu-v4.json';
-import { BusinessError, editBusiness, resolveBusinessId, sortBusinesses } from './business.ts';
+import { BusinessError, SLIP_LOGO_MAX_DOTS, editBusiness, isSlipLogo, resolveBusinessId, setBusinessSlipLogo, sortBusinesses } from './business.ts';
 import { pricedMenu } from './catalog.ts';
 import { menuSeed, parseSeedMenu } from './seed.ts';
 import { makeProduct } from './testing/fixtures.ts';
@@ -51,5 +51,32 @@ describe('editing a business (Settings → Businesses)', () => {
     expect(() => editBusiness(stall, { label: ' ' }, 'b')).toThrow(BusinessError);
     expect(() => editBusiness(stall, { color: 'teal' }, 'b')).toThrow('choose a colour');
     expect(() => editBusiness(stall, { fullName: 'x'.repeat(61) }, 'b')).toThrow(/longer/);
+  });
+});
+
+describe('the slip logo on a business (specs/v4 F8-20, D80)', () => {
+  const stall = { ...seed.businesses[1]!, createdAt: 'a', updatedAt: 'a' };
+  // 16 × 2 dots = 4 bytes = 8 base64 characters.
+  const logo = { width: 16, height: 2, data: btoa('ÿ') };
+
+  it('[F8-20] a sound logo is up to 384 dots each way, whole bytes per row, exact base64', () => {
+    expect(SLIP_LOGO_MAX_DOTS).toBe(384);
+    expect(isSlipLogo(logo)).toBe(true);
+    expect(isSlipLogo({ width: 384, height: 384, data: 'A'.repeat(Math.ceil((48 * 384) / 3) * 4) })).toBe(true);
+    for (const bad of [null, 'x', { ...logo, width: 12 }, { ...logo, width: 392 }, { ...logo, height: 0 }, { ...logo, height: 385 },
+      { ...logo, height: 1.5 }, { ...logo, data: logo.data.slice(4) }, { ...logo, data: '%%%%%%%%' }, { width: '16', height: 2, data: logo.data }]) {
+      expect(isSlipLogo(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('[F8-20] setting, changing and removing the logo bumps updatedAt; no change keeps the same object', () => {
+    const withLogo = setBusinessSlipLogo(stall, logo, 'b');
+    expect(withLogo).toMatchObject({ slipLogo: logo, updatedAt: 'b' });
+    expect(setBusinessSlipLogo(withLogo, { ...logo }, 'c')).toBe(withLogo);
+    const removed = setBusinessSlipLogo(withLogo, null, 'c');
+    expect(removed).not.toHaveProperty('slipLogo');
+    expect(removed.updatedAt).toBe('c');
+    expect(setBusinessSlipLogo(stall, null, 'c')).toBe(stall);
+    expect(() => setBusinessSlipLogo(stall, { ...logo, width: 12 }, 'b')).toThrow(BusinessError);
   });
 });

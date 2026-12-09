@@ -1,61 +1,9 @@
 /**
- * Each business's slip logo on this phone (specs/v4 F8-20, DECISIONS D78),
- * kept in localStorage as a ready-to-print bitmap. Also turns a picked
- * picture into that bitmap, and the bitmap back into a preview.
+ * The slip logo on this phone's side (specs/v4 F8-20, D78, D80): turns a
+ * picked picture into the printed bitmap, and a bitmap back into a preview.
+ * The logo itself is stored on the business (synced), see updateBusinessSlipLogo.
  */
-import { useSyncExternalStore } from 'react';
-import { inkBounds, logoFromJson, logoSize, logoToJson, toMonoBitmap, type MonoBitmap } from '../../print/logo.ts';
-
-export const SLIP_LOGO_KEY = 'talakita.slipLogos';
-
-const listeners = new Set<() => void>();
-let cache: { raw: string | null; logos: Record<string, MonoBitmap> } | null = null;
-
-function readAll(): Record<string, MonoBitmap> {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(SLIP_LOGO_KEY);
-  } catch {
-    raw = null;
-  }
-  if (cache && cache.raw === raw) return cache.logos;
-  const logos: Record<string, MonoBitmap> = {};
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    if (parsed && typeof parsed === 'object') {
-      for (const [id, v] of Object.entries(parsed)) {
-        const logo = logoFromJson(v);
-        if (logo) logos[id] = logo;
-      }
-    }
-  } catch {
-    // Unreadable: no logos, the name prints.
-  }
-  cache = { raw, logos };
-  return logos;
-}
-
-export function getSlipLogo(businessId: string): MonoBitmap | null {
-  return readAll()[businessId] ?? null;
-}
-
-/** Sets (or with null removes) a business's logo. Throws when the phone's storage is full. */
-export function setSlipLogo(businessId: string, logo: MonoBitmap | null): void {
-  const next: Record<string, ReturnType<typeof logoToJson>> = {};
-  for (const [id, l] of Object.entries(readAll())) if (id !== businessId) next[id] = logoToJson(l);
-  if (logo) next[businessId] = logoToJson(logo);
-  localStorage.setItem(SLIP_LOGO_KEY, JSON.stringify(next));
-  for (const l of listeners) l();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useSlipLogo(businessId: string): MonoBitmap | null {
-  return useSyncExternalStore(subscribe, () => getSlipLogo(businessId), () => null);
-}
+import { inkBounds, logoSize, toMonoBitmap, type MonoBitmap } from '../../print/logo.ts';
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');

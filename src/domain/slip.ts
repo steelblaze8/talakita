@@ -306,7 +306,8 @@ export function renderSlipText(
     if (slip.paidTogether) out.push(...plain(wrap(slip.paidTogether, W)));
   }
 
-  out.push(rule, ...plain(wrap(toPrintable(slip.footer), W)));
+  // Centred: the footer is two lines at 32 columns, and centred they read as one block (owner, 2026-12-09).
+  out.push(rule, ...wrap(toPrintable(slip.footer), W).map((text): PrintLine => ({ text, center: true })));
   return out;
 }
 

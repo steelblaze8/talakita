@@ -1,19 +1,23 @@
 import { useMemo, useState } from 'react';
-import { useBusinesses } from '../../data/index.ts';
+import { getDb, updateBusinessSlipLogo, useBusinesses } from '../../data/index.ts';
 import type { Business } from '../../domain/index.ts';
+import { logoFromJson, logoToJson } from '../../print/logo.ts';
 import { errorMessage } from '../format.ts';
-import { logoFromFile, logoPreviewUrl, setSlipLogo, useSlipLogo } from '../print/slipLogo.ts';
+import { logoFromFile, logoPreviewUrl } from '../print/slipLogo.ts';
 import { FilePickButton } from './FilePickButton.tsx';
 
 function LogoRow({ business }: { business: Business }) {
-  const logo = useSlipLogo(business.id);
-  const preview = useMemo(() => (logo ? logoPreviewUrl(logo) : null), [logo]);
+  const stored = business.slipLogo;
+  const preview = useMemo(() => {
+    const logo = logoFromJson(stored);
+    return logo ? logoPreviewUrl(logo) : null;
+  }, [stored]);
   const [error, setError] = useState<string | null>(null);
 
   async function pick(file: File) {
     setError(null);
     try {
-      setSlipLogo(business.id, await logoFromFile(file));
+      await updateBusinessSlipLogo(getDb(), business.id, logoToJson(await logoFromFile(file)));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -33,7 +37,10 @@ function LogoRow({ business }: { business: Business }) {
           {preview ? 'Change logo' : 'Add logo'}
         </FilePickButton>
         {preview && (
-          <button type="button" className="secondary" onClick={() => setSlipLogo(business.id, null)}>Remove logo</button>
+          <button type="button" className="secondary"
+            onClick={() => void updateBusinessSlipLogo(getDb(), business.id, null).catch((e: unknown) => setError(errorMessage(e)))}>
+            Remove logo
+          </button>
         )}
       </div>
     </div>
@@ -42,7 +49,8 @@ function LogoRow({ business }: { business: Business }) {
 
 /**
  * Settings → Printer → Slip logo (specs/v4 F8-20): a business's logo prints
- * at the top of its slips in place of its name. Kept on this phone.
+ * at the top of its slips in place of its name. Saved with the business, so
+ * with cloud sync on every phone prints the same slip (D80).
  */
 export function SlipLogos() {
   const businesses = useBusinesses() ?? [];

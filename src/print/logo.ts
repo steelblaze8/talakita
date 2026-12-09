@@ -3,6 +3,7 @@
  * into the 1-bit bitmap the PT-210 prints in place of the business name.
  * Pure: the canvas work (decoding, scaling) is in src/ui/print/slipLogo.ts.
  */
+import type { SlipLogo } from '../domain/types.ts';
 
 /** Black-and-white picture, rows top to bottom, 8 pixels per byte, leftmost pixel in the high bit. */
 export interface MonoBitmap {
@@ -14,8 +15,8 @@ export interface MonoBitmap {
 
 /** The PT-210 prints 384 dots across (48mm). */
 export const PAPER_DOTS = 384;
-/** Largest logo, in dots: the full paper width (48mm), and as tall (owner, 2026-12-09: as big as it goes). */
-export const LOGO_MAX_DOTS = PAPER_DOTS;
+/** Largest logo, in dots (about 28mm square): a little under the 32mm (256 dots) the owner tried (2026-12-09). */
+export const LOGO_MAX_DOTS = 224;
 
 export interface Box {
   x: number;
@@ -85,8 +86,8 @@ export function centreOnPaper(bitmap: MonoBitmap, paper = PAPER_DOTS): MonoBitma
   return { width: paper, height: bitmap.height, data };
 }
 
-/** For localStorage: `{ width, height, data: base64 }`. */
-export function logoToJson(bitmap: MonoBitmap): { width: number; height: number; data: string } {
+/** As stored on the business (`Business.slipLogo`, synced): `{ width, height, data: base64 }`. */
+export function logoToJson(bitmap: MonoBitmap): SlipLogo {
   let bin = '';
   for (const b of bitmap.data) bin += String.fromCharCode(b);
   return { width: bitmap.width, height: bitmap.height, data: btoa(bin) };
@@ -97,7 +98,7 @@ export function logoFromJson(v: unknown): MonoBitmap | null {
   if (typeof v !== 'object' || v === null) return null;
   const { width, height, data } = v as Record<string, unknown>;
   if (typeof width !== 'number' || typeof height !== 'number' || typeof data !== 'string') return null;
-  if (!(width > 0 && width % 8 === 0 && width <= PAPER_DOTS && height > 0 && height <= LOGO_MAX_DOTS)) return null;
+  if (!(width > 0 && width % 8 === 0 && width <= PAPER_DOTS && height > 0 && height <= PAPER_DOTS)) return null;
   let bin: string;
   try {
     bin = atob(data);

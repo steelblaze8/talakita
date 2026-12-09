@@ -54,3 +54,4 @@ For each task:
 - v4.5 (2026-12-09): T8.4 done (D76).
 - v4.6 (2026-12-09): T8.5 done (D77), with the slip logo F8-20 added to it (owner, D78).
 - v4.7 (2026-12-09): T8.6 done (D79). Every F8 MUST has a test; the real-printer checklist waits for the owner.
+- v4.8 (2026-12-09): the slip logo is synced with the business; footer centred; logo about 28mm (D80).

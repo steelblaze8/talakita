@@ -6,7 +6,7 @@
 import { getDb, getOrderWithItems, getSettings, listBusinesses } from '../../data/index.ts';
 import { SlipPrinter, type SlipSource } from '../../print/printJobs.ts';
 import { localPrintBook, type PrintBookStore } from '../../print/printQueue.ts';
-import { getSlipLogo } from './slipLogo.ts';
+import { logoFromJson } from '../../print/logo.ts';
 import { printerService } from './usePrinter.ts';
 
 async function loadSources(orderIds: readonly string[]): Promise<SlipSource[]> {
@@ -17,7 +17,7 @@ async function loadSources(orderIds: readonly string[]): Promise<SlipSource[]> {
     const data = await getOrderWithItems(db, id);
     if (!data || data.order.voided) continue;
     const business = businesses.find((b) => b.id === data.order.businessId);
-    sources.push({ ...data, businessName: business?.fullName ?? settings?.businessName ?? '', logo: getSlipLogo(data.order.businessId) });
+    sources.push({ ...data, businessName: business?.fullName ?? settings?.businessName ?? '', logo: logoFromJson(business?.slipLogo) });
   }
   return sources;
 }

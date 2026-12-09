@@ -6,6 +6,7 @@
  */
 import { FAKE_CODE } from '../../../src/sync/fake.ts';
 import { DEVICE_B } from '../../data/builders.ts';
+import { aLogoPng } from '../../data/logoPng.ts';
 import { expect, test } from '../../fixtures/index.ts';
 import type { App } from '../../pages/App.ts';
 
@@ -54,6 +55,23 @@ test.describe('two phones, one store', () => {
     const sent = JSON.stringify(fakeCloud.pushed);
     expect(sent).not.toContain('Lola Nena');
     expect(sent).not.toContain('SC-12345');
+  });
+
+  test('[F8-20] a slip logo added on the owner phone reaches the staff phone, and so does removing it', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn, browserName }) => {
+    test.skip(browserName === 'webkit', 'Slip logos are set in Settings → Printer, which is Chrome on Android only');
+    await seedOn(a);
+    await seedOn(b, { menu: [], settings: { deviceId: DEVICE_B, staffName: "Ben's phone", menuOwner: false } });
+    await shareStore(a, b);
+
+    await a.printerSettings.open();
+    await a.printerSettings.addLogo("Grumpy's", aLogoPng());
+    await expect(a.printerSettings.logoPreview("Grumpy's")).toBeVisible();
+    await b.printerSettings.open();
+    await expect(b.printerSettings.logoPreview("Grumpy's")).toBeVisible();
+    await expect(b.printerSettings.logoPreview('Food Stall')).toHaveCount(0);
+
+    await a.printerSettings.removeLogo("Grumpy's");
+    await expect(b.printerSettings.logoPreview("Grumpy's")).toHaveCount(0);
   });
 
   test('a sale and a void on the staff phone reach the owner phone; reports say all phones synced', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn }) => {
