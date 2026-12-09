@@ -20,3 +20,11 @@ export const SYNC_COPY = {
   signOutNote:
     "Signing out takes the store's sales and menu off this phone. They stay in the cloud and come back when you sign in again. Senior/PWD details and this phone's settings stay here.",
 } as const;
+
+/** Bluetooth slip printing (specs/v4 F8). */
+export const PRINTER_COPY = {
+  /** F8-03: shown instead of every print button where Web Bluetooth is missing (iPhone). */
+  needsChrome: 'Printing needs Chrome on Android',
+  connectHelp: 'Turn the printer on, then tap Connect printer and choose it in the list. No pairing in Android settings needed.',
+  reconnectHelp: 'Chrome asks once each time the app reopens: tap Reconnect printer and choose it.',
+} as const;

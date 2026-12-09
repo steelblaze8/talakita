@@ -467,11 +467,21 @@ describe('[F6-04] backup schema v5 (v4 Grumpy’s refactor; E9 used v4)', () => 
     expect(parseBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
   });
 
+  it('[F8-20] a business’s slip logo travels in the backup', () => {
+    const slipLogo = { width: 8, height: 3, data: btoa('ÿÿ') };
+    const business = { id: 'grumpys', label: "Grumpy's", fullName: "Grumpy's All Day Breakfast", color: '#B45309', sortOrder: 1, categories: [], slipLogo, createdAt: NOW5, updatedAt: NOW5 };
+    const b = buildBackup({ deviceId: 'd', staffName: 'S', products: [], orders: [], orderItems: [], businesses: [business], paymentGroups: [] }, NOW5);
+    expect(parseBackup(JSON.stringify(b))).toMatchObject({ ok: true, backup: { businesses: [{ slipLogo }] } });
+  });
+
   it('[F6-04] damaged v5 records are refused before anything is written', () => {
     const base = { app: 'TalaKita', schemaVersion: SCHEMA_VERSION };
     expect(parseBackup(JSON.stringify({ ...base, products: [{ ...makeProduct(), perBusiness: { stall: { available: 'yes', priceCentavos: 1 } } }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/products #1/) });
     expect(parseBackup(JSON.stringify({ ...base, orders: [{ ...makeOrder(), paymentStatus: 'later' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/orders #1/) });
     expect(parseBackup(JSON.stringify({ ...base, businesses: [{ id: 'x' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/businesses #1/) });
+    const business = { id: 'grumpys', label: "Grumpy's", fullName: "Grumpy's All Day Breakfast", color: '#B45309', sortOrder: 1, categories: [], createdAt: NOW5, updatedAt: NOW5 };
+    expect(parseBackup(JSON.stringify({ ...base, businesses: [{ ...business, slipLogo: { width: 12, height: 1, data: 'AA==' } }] })))
+      .toMatchObject({ ok: false, error: expect.stringMatching(/businesses #1/) });
     expect(parseBackup(JSON.stringify({ ...base, paymentGroups: [{ id: 'g', businessId: 'x', orderIds: 'o1' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/paymentGroups #1/) });
     expect(parseBackup(JSON.stringify({ ...base, dayCloses: [{ ...makeDayClose(), businessId: '' }] }))).toMatchObject({ ok: false, error: expect.stringMatching(/dayCloses #1/) });
   });

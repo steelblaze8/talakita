@@ -1061,3 +1061,138 @@ The owner and a second owner were both in the live store, but their menus didn't
 - **Effect on the live store:** once the owner's phone runs this version, its menu (with its price edits) and its old sales upload. The cloud's copies of the default items are replaced by the owner's, and the second owner's phone receives them. Rows the second owner's phone created already have an owner, so that phone doesn't push its defaults back.
 - **Known leftover:** each phone created its own store-settings row before joining. Both are in the store now and hold the same values. Choosing one is left for later.
 - **Tests:** `src/sync/dexie-cloud.test.ts` has a write spy that stands in for the addon's write layer. Three new tests check whole-row moves, the one-time re-send for owners, and staff limits.
+
+## D73 — F8 T8.0: Bluetooth printer spike (GOOJPRT PT-210)
+
+**Status: done (2026-12-09).** The owner's PT-210 is BLE and prints from Chrome on Android, so F8 goes ahead. Run 2 (ñ with Chinese mode off, `FS .`) changed nothing: the printer stays in Chinese mode, so ñ → `n` is final.
+
+- **Page:** `#/dev/printer`, only in `npm run dev` and the `printer` preview build (`npm run printer:build` + `npm run printer:serve`, port 4175). The live build folds it away and emits no chunk for it (checked: no spike code in `dist/`).
+- **Real-phone access:** Web Bluetooth needs HTTPS, so the phone opens the preview through a Cloudflare quick tunnel, as in D52 (`npx cloudflared tunnel --url http://localhost:4175`). The build is sync-off, so no whitelisting is needed.
+- **What it does:** connects by name (`PT`, `MTP`, `GOOJPRT`, …) or with "show all devices". It opens a broad list of known BLE printer services (`0x18F0`, `e7810a71-…`, `49535343-…`, `0xFF00`, `0xFFE0`, …), logs every service and characteristic, and picks `0x2AF1` when it's there. Tests: plain test print, a 40-line slip, a chunk-size sweep (20–512 bytes), ñ under ESC t 0/2/16/19 and ₱ candidates with the "P"/"PHP" fallbacks, and bold / double height / double width / inverted / alignment. **Copy log** copies the log with the Chrome version for this entry.
+- **Throwaway:** `src/ui/dev/PrinterSpike.tsx`, `src/print/spike/` and the `printer:build` / `printer:serve` scripts were removed in T8.3 (D75). `src/print/webBluetooth.d.ts` (the Web Bluetooth types) stays for `WebBluetoothPrinter`.
+
+**Findings (run 1, owner's phone: Android 10, Chrome 158):**
+
+| Question | Result |
+|---|---|
+| BLE (shows in Chrome's chooser)? | **Yes.** Found by the `PT` name filter; no need for "all devices". |
+| Advertised name | `PT-210` |
+| Service / write characteristic | **`0x18F0` / `0x2AF1`, write without response.** The unit also exposes `49535343-…` (ISSC), `e7810a71-…`, `0xFF00`/`0xFF02` and `0xFEE7`/`0xFEC7`; the app uses `0x18F0` and asks for the others only as optional services. |
+| Largest reliable bytes per write; gap needed | Every size from 20 to **512** printed in full with no gap. **[Claude Code: choose] The app writes 100 bytes per write, no gap:** run 1's default, comfortably inside the range, and a 330-byte slip still takes ~20 ms. |
+| 40-line slip complete? | **Yes**: lines 01–40 and the END line all printed (owner). |
+| ñ | **Not printable as sent.** The printer starts in Chinese double-byte mode: every byte ≥ 0x80 swallowed the next byte (the `a` after ñ vanished, CP1252's `0xF1 0x61` printed as one CJK character, and each ₱ try ate its `1`). **Decision: ñ → `n`, and the encoder sends only printable ASCII as text** (F8-15). Run 2 sent `FS .` (Chinese mode off) first, and the printout was identical to run 1: this firmware ignores it. |
+| ₱ | No code page has it. **Fallback `P`** ("P 245.00" printed cleanly in double height). |
+| Bold, double height, inverted (GS B) | **All work:** `ESC E`, `GS !` 0x01 / 0x10 / 0x11, `GS B` (inverted UNPAID), and `ESC a` alignment. |
+| `getDevices()` | **Not available** on the owner's Chrome 158 (Android). So no silent reconnect after the app reopens: per F8-02, printing shows **Reconnect printer** (one tap, Chrome's chooser) on the first print after a restart. Reconnecting the same device object within a session needs no chooser. |
+| Layout notes | 32 columns of font A confirmed. The slip footer (40 characters) is longer than 32, so `renderSlipText` word-wraps it. |
+
+**Owner decision:** the printed slip has **no** "Powered by TalaKita · Steelblaze Solutions" line (F8-13 item 9 removed). The on-screen slip keeps whatever it shows today.
+
+## D74 — F8 T8.2: printed slip layout, ASCII fallback, encoder, chunking (F8-13..17)
+
+- **`renderSlipText` returns `PrintLine[]`** (`{ text, bold?, tall?, invert?, center? }`), not bare strings. Each `text` is a finished line of at most 32 printable ASCII characters. The style travels with it, so the encoder needs no markers inside the text. `src/print/escpos.ts` turns the lines into bytes.
+- **[Claude Code: choose] Centring is done by the printer** (`ESC a 1`), not by padding with spaces. That way the inverted UNPAID box shades only `" UNPAID "`. The spike confirmed `ESC a` works.
+- **Paid slips have no PAID line, and reprints no REPRINT line (owner, 2026-12-09).** A paid slip shows Cash/Change when they were recorded; an unpaid one prints the inverted UNPAID box. F8-07 is withdrawn; `printCount` is still kept (F8-11). The customer line shows only when the order has one. Paid-together orders also print "Paid together with N other orders" with the group's cash and change.
+- **Items:** `qty x name`, with wrapped lines indented under the name and the line total on the last line. Options are listed on the next line, indented by 2. Lines soft-removed from an unpaid order are left out. A voided order prints `*** VOIDED ***` and the reason.
+- **Discount line:** "Senior discount 20%" or "PWD discount 20%" when the order has only one kind, otherwise "Senior/PWD discount 20%". Beneficiary names and IDs are never printed (F8-16).
+- **Text fallback (`toPrintable`):** NFD with the accents dropped (ñ → n, é → e), `₱` → `P`, `·` `–` `—` → `-`, curly quotes → straight quotes, `…` → `...`, `×` → `x`. Anything else (emoji, CJK) becomes `?`. The encoder also maps anything outside printable ASCII to `?`, as a second guard against Chinese mode (D73).
+- **Writes:** `chunkBytes` sends 100 bytes per write by default (`CHUNK_SIZE`, D73). The slip ends with 3 line feeds (no cutter).
+- **The on-screen slip (`slipToText` / `OrderSlip`) is unchanged:** it keeps "Powered by" and ₱. Only the printed slip drops them.
+
+## D75 — F8 T8.3: Settings → Printer, the printer adapter, reconnecting (F8-01..04)
+
+- **Layers:** `PrinterAdapter` (`src/print/adapter.ts`) has two implementations. `WebBluetoothPrinter` is the only app file that touches `navigator.bluetooth`; `FakePrinter` is for unit tests. `PrinterService` (`src/print/printerService.ts`) holds the state (unsupported / none / disconnected / connecting / connected / printing / error) and has no React in it. The UI reads it through `usePrinter()`, and the app has one service (`printerService()`).
+- **[Claude Code: choose] The chosen printer is remembered in `localStorage`** (`talakita.printer`: id and name), not in Dexie. It is per phone, never synced and not in backups, which is what the spec asks for. That also means no schema change.
+- **Reconnecting (F8-02):**
+  - On launch, the app reconnects without a tap where Chrome has `getDevices()`.
+  - The owner's Chrome 158 doesn't (D73). There, Settings shows "PT-210: not connected" and **Reconnect printer**, which opens Chrome's chooser filtered to that printer's name: one tap to pick it.
+  - A printer switched off and on again in the same session reconnects without the chooser (the same device object).
+- **Connection:** Chrome lists devices by name prefix (`PT`, `MTP`, `GOOJPRT`, `RPP`, `MPT`). The app tries `0x18F0`/`0x2AF1` first, then the other common 58mm printer services. Writes go one at a time, 100 bytes each. Closing the chooser isn't treated as an error.
+- **Test print:** `renderTestSlip` prints "TalaKita test print", the printer's name, the time, a sample line and a bold double-height TOTAL.
+- **iPhone (F8-03):** the section shows only "Printing needs Chrome on Android", with no buttons.
+- **E2E:** `e2e/utils/fakeBluetooth.ts` injects a pretend PT-210 behind `navigator.bluetooth` with an init script, so the real `WebBluetoothPrinter` runs. The `fakePrinter` fixture reads back the bytes it received. The page object is `PrinterSettingsPage`.
+- **The spike page is removed**, along with its preview scripts. To try printing on the phone, run the normal build through the tunnel: `npm run build`, `npm run preview`, then `npx cloudflared tunnel --url http://localhost:4173`.
+- **Customer name (owner, 2026-12-09):** optional on the printed slip (shown only when there is one). Pay-later orders still require a name (F3-05/F3-06 unchanged).
+
+## D76 — F8 T8.4: Print buttons, Off / Ask / Always, printing after paying (F8-04..06, F8-08)
+
+- **[Claude Code: choose] "Print after saving an order" is kept on this phone** (`localStorage` `talakita.autoPrint`, default Off), next to the remembered printer (D75). Printing is per phone, so it isn't synced and isn't in backups. Settings → Printer has the three choices, and they also apply after Mark paid and Pay all (F8-08).
+- **The Print button (F8-04, F8-06)** sits on every slip view (after saving, History, Unpaid), except voided orders. Its text says what a tap does:
+  - **Print slip** when connected;
+  - **Connect printer** or **Reconnect printer** when not, and then it prints, so one tap does both;
+  - **Printing…** while sending.
+
+  Below it, a line shows the printer's state, any error, and "Slip sent to the printer." when it's done. It's hidden on iPhone (F8-03).
+- **Ask:** the save confirmation on the order screen gets a large **Print slip** button under it. After Mark paid, the slip shows "Paid. Print the updated slip?" with **Print updated slip**. After Pay all, a sheet offers **Print N slips** (one per order) or **Not now**.
+- **Always:** prints right after saving, Mark paid or Pay all. **[Claude Code: choose] It only prints when the printer is already connected**, and never opens Chrome's chooser by itself. Saving and paying never wait for it (F8-09). A slip that can't print yet is left for the queue (T8.5).
+- **[Claude Code: choose] Pay all prints one slip per order** (the spec's default), each with "Paid together with N other orders" and the group's cash and change.
+- **Slips are loaded fresh when they print**, so a slip printed after paying shows the payment. Printing stops at the first failure.
+
+## D77 — F8 T8.5: waiting slips, print records, voids (F8-09..12)
+
+- **[Claude Code: choose] The queue and print records live in this phone's print book**, in `localStorage` (`talakita.printBook`), next to the remembered printer and the Off/Ask/Always choice (D75, D76). They are not on the order:
+  - `Order.printStatus` is a synced field, and the spec says print status is per phone.
+  - Keeping it local means no Dexie version, no migration, and nothing new in backups.
+  - `Order.printStatus` stays `'none'`; the spec's design note is updated to match.
+  - Each record is the last `printedAt` and the `printCount`. Only the newest 500 records are kept, so `localStorage` stays small.
+- **What gets queued:**
+  - **Always** with the printer not connected queues the slip (it never opens Chrome's chooser, D76).
+  - A failed print queues every slip of that job that didn't go out, whether it was started by a tap or by Always.
+  - Closing Chrome's chooser after a tap queues nothing: the seller said "not now".
+- **Printing the queue:**
+  - The queue prints by itself, oldest first, whenever the printer goes from not connected to connected. That covers Reconnect in Settings, a tap on any Print button, and the silent reconnect on launch where Chrome allows it.
+  - **Print waiting slips** does the same on a tap, connecting first when needed.
+  - One print job runs at a time (`SlipPrinter`), so slips never interleave.
+  - A slip the queue printed during a tap isn't printed a second time by that tap.
+- **"N slips waiting"** is a bar at the top of every screen, shown only while something is waiting (not on iPhone). It has **Print waiting slips** and **Show**. Show opens the list: order number, total and customer, each with **Remove**.
+- **Voids (F8-12):**
+  - Voiding on this phone takes the order off the queue.
+  - An order voided on another phone (it arrives by sync) is dropped when the queue next prints, and never printed.
+- **Saving never waits (F8-09):** nothing awaits the printer. An E2E test checks that with a printer that takes bytes and never answers.
+
+## D78 — F8-20: the slip logo (owner, 2026-12-09)
+
+- **Owner request:** Grumpy's logo at the top of the printed slip instead of "Grumpy's All Day Breakfast".
+- **[Claude Code: choose] Per business, chosen in Settings → Printer → Slip logo, kept on this phone** (`localStorage` `talakita.slipLogos`, about 12 KB per logo):
+  - The printer is per phone (D75), so its logo is too. No schema change, not synced, not in backups.
+  - A business without a logo keeps its name. The Food Stall stays as it is unless a logo is added for it too.
+  - On a second phone the logo would be added again there. If that matters later, it can move to the synced `businesses` table with a schema version.
+- **[Claude Code: choose] How the picture becomes a printed logo:**
+  1. White and transparent margins are trimmed.
+  2. It is scaled to fit **384 × 384 dots**, the full printable width (48mm), never enlarged. *(First 256 dots; the owner asked for 3× the size on 2026-12-09, and 384 is as wide as the PT-210 prints. Grumpy's logo is 384 × 371 dots, about 48 × 46mm.)*
+  3. It becomes black and white at mid-grey; the printer has no grey. Fine shading prints solid black or white, so a bold black-and-white logo like Grumpy's prints best.
+  4. It is stored ready to print.
+  5. Settings shows the stored bitmap itself, so the preview is exactly what prints.
+- **ESC/POS:** `GS v 0` raster, in bands of 24 rows, right after `ESC @` and before "ORDER SLIP".
+  - The logo is centred by padding it to the full 384-dot width, not with `ESC a`, which some printers ignore for pictures.
+  - Raster data is binary, but it is part of a command, so the Chinese-mode problem (D73) doesn't apply. This still has to be confirmed on the real printer.
+- **[Claude Code: choose] Pacing:** writes larger than 2 KB (only a slip with a logo) pause 20ms after each 100-byte chunk, so at most 5 KB a second, about 3.5s for a full-width logo (18 KB). That gives the PT-210's buffer time to keep up. The spike only proved unpaced writes for small slips (D73). Text slips are not paced.
+- **Not yet tried on the PT-210.** The manual checklist (T8.6, F8-19) adds: the logo prints centred, whole, and not garbled; time to print; battery.
+- **One printing phone (owner, 2026-12-09):** the store runs one phone with the printer; the other phones keep Print after saving on Off, and their orders are printed from the printing phone's History once they sync. So the logo stays on the printing phone and isn't synced. The PT-210 takes one Bluetooth connection at a time; printing from any phone (sending print jobs through sync) would be its own spec.
+- **Full width tried (owner, 2026-12-09):** a 384-dot logo printed whole and centred on the PT-210 (L2). The limit is back at 256 dots for the owner to compare the two sizes; the spec and this entry get the final size once the owner picks.
+
+## D79 — F8 T8.6: tests with the pretend printer, the owner's checklist (F8-18, F8-19)
+
+- **[Claude Code: choose] The print record shows on the slip:** under a single slip's Print button, "Printed once · last 9:41 AM", "Printed 2 times · last …" (the date instead of the time on another day), or "Waiting for the printer". It answers "did this one print already?" at the counter. It also makes F8-18's "a second print counted but identical" visible to the E2E test, which compares the two printouts byte for byte.
+- **F8-18 is covered across** `e2e/specs/printing/printer-settings.spec.ts`, `print-slips.spec.ts` and `print-queue.spec.ts`: connect, Off/Ask/Always, Print from History, the reprint, queue then print on reconnect, a printer that never answers, and the iPhone note.
+- **F8-19:** `docs/F8_manual_test.md`, written in the same way as the E9 checklist: tables with an empty Result column. Besides the spec's list it covers:
+  - the full-width logo: centred, whole, how long it takes, three logo slips in a row;
+  - the printer out of range;
+  - running out of paper.
+
+  It runs on the normal build through the tunnel (D75), whose data is separate from the live app. `tests/f8-manual-checklist.test.ts` only checks that every case is in the checklist; the results come from the owner.
+
+## D80 — The slip logo is synced with the business; footer centred; logo size (owner, 2026-12-09)
+
+- **Owner: the logo syncs, so every phone's slip looks the same.** This replaces D78's "kept on this phone".
+  - The logo is a new optional field on the business, `Business.slipLogo` (`{ width, height, data }`, the 1-bit bitmap in base64). Businesses already sync, so it reaches every phone in the store, and it is in backups and menu files.
+  - The printer and Off / Ask / Always stay per phone (D75, D76).
+- **[Claude Code: choose] No new Dexie version.** The field is optional and not indexed, and no existing data needs changing. A version bump would upgrade a synced table, which Dexie Cloud advises against (D47). Older copies of the app keep the field as it is. Backups:
+  - check the field when it is present (`isSlipLogo`: whole bytes per row, at most 384 × 384 dots, exact base64 length);
+  - refuse a damaged one;
+  - carry a sound one through.
+- **Who can change it:** like the other business fields, only the owner's changes sync (staff phones can't write `businesses`, permissions.ts). Setting or removing it bumps the business's `updatedAt`, so the newest change wins.
+- **No carry-over** from the phone-only version (`talakita.slipLogos` in localStorage). That version only ever ran in the tunnel preview, never in the live app. Add the logo again once.
+- **Size:** the owner tried full width (48mm, printed whole and centred) and 32mm. It is now at most **224 dots (about 28mm)**: chosen by the owner after printing it (2026-12-09). Logos already saved at another size still print as saved: the printed size is set when the picture is added.
+- **Footer:** "This is not an official receipt/invoice." is 40 characters, so it takes two lines at 32 columns. It stays word-for-word (copy rule) and is now **centred**, so the two lines read as one block. A smaller font (font B, 42 columns) would fit it on one line, but the spike didn't test font B on the PT-210.
+- **E2E note:** Playwright reuses a server already on port 4173, and Vite refuses a second preview of the same project. While a phone-test preview (`npm run preview` for the tunnel) is running, stop it before `npm run e2e`, or the tests run against that older build.

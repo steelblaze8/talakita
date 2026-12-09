@@ -2,11 +2,13 @@ import type { Page } from '@playwright/test';
 import { BottomNav } from '../components/BottomNav.ts';
 import { SyncChip } from '../components/SyncChip.ts';
 import { Toast } from '../components/Toast.ts';
+import { WaitingSlips } from '../components/WaitingSlips.ts';
 import { AppShellPage } from './AppShellPage.ts';
 import { ReviewPage } from './ReviewPage.ts';
 import { DayClosePage } from './DayClosePage.ts';
 import { HistoryPage } from './HistoryPage.ts';
 import { OrderPage } from './OrderPage.ts';
+import { PrinterSettingsPage } from './PrinterSettingsPage.ts';
 import { ProductEditorPage } from './ProductEditorPage.ts';
 import { ProductsPage } from './ProductsPage.ts';
 import { ReportsPage } from './ReportsPage.ts';
@@ -33,7 +35,11 @@ export class App {
   readonly dayClose: DayClosePage;
   readonly products: ProductsPage;
   readonly settings: SettingsPage;
+  /** Settings → Printer (specs/v4 F8). */
+  readonly printerSettings: PrinterSettingsPage;
   readonly syncChip: SyncChip;
+  /** "N slips waiting" (specs/v4 F8-10). */
+  readonly waitingSlips: WaitingSlips;
 
   constructor(page: Page, browserName: string) {
     this.page = page;
@@ -50,7 +56,9 @@ export class App {
     this.dayClose = new DayClosePage(page);
     this.products = new ProductsPage(page);
     this.settings = new SettingsPage(page);
+    this.printerSettings = new PrinterSettingsPage(page);
     this.syncChip = new SyncChip(page);
+    this.waitingSlips = new WaitingSlips(page);
   }
 
   /** The editor of one product (open it with products.edit(name)). */

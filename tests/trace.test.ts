@@ -66,7 +66,8 @@ describe('npm run trace', () => {
     const ids = report.requirements.map((r) => r.id);
     expect(ids).toContain('F1-01');
     expect(ids).toContain('F7-06');
-    expect(report.requirements.filter((r) => r.level === 'MUST')).toHaveLength(56);
+    expect(ids).toContain('F8-20');
+    expect(report.requirements.filter((r) => r.level === 'MUST')).toHaveLength(74); // F1–F7: 56, F8 printing: 18 (F8-07 withdrawn, F8-20 slip logo)
     expect(report.duplicates).toEqual([]);
     expect(report.unknown).toEqual([]);
   });

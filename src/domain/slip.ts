@@ -3,12 +3,12 @@
  * renderers: the on-screen slip today, ESC/POS text and an image in Phase 2.
  * The footer is mandatory and is part of the model so no renderer can drop it.
  */
-import { POWERED_BY } from '../config/brand.ts';
+import { BRAND, POWERED_BY } from '../config/brand.ts';
 import { SLIP_FOOTER, SLIP_NAME } from '../copy.ts';
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { centavosToDisplay } from './money.ts';
 import { manilaDateTime } from './time.ts';
-import type { Beneficiary, DiscountType, Order, OrderItem, PaymentGroup } from './types.ts';
+import type { Beneficiary, Business, DiscountType, Order, OrderItem, PaymentGroup } from './types.ts';
 
 /** Copy rule (§1): every slip carries the footer from src/copy.ts. */
 export const SLIP_FOOTER_TEXT = SLIP_FOOTER;
@@ -178,4 +178,150 @@ export function slipToText(slip: SlipModel, width = 32): string {
   if (slip.paidTogether) out.push(...center(slip.paidTogether, width));
   out.push(rule, ...wrap(slip.poweredBy, width), ...wrap(slip.footer, width));
   return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Printed slip for the PT-210 (specs/v4 F8-13..16, DECISIONS D73).
+
+/** 58 mm paper, font A. Double height keeps the width, so tall lines fit too. */
+export const SLIP_WIDTH = 32;
+
+/**
+ * One printed line and its style. The text is already laid out (wrapped,
+ * right-aligned) and printable ASCII; `center` is left to the printer
+ * (ESC a), so an inverted line is shaded only behind its text.
+ */
+export interface PrintLine {
+  text: string;
+  bold?: true;
+  /** Double height (GS ! 0x01). */
+  tall?: true;
+  /** White on black (GS B). */
+  invert?: true;
+  center?: true;
+}
+
+export interface PrintSlipOptions {
+  /** The order's payment group, when it was paid together with others (F4-05). */
+  group?: PaymentGroup | undefined;
+  /** The business has a slip logo: it prints in place of the name (F8-20). */
+  logo?: boolean | undefined;
+}
+
+/** What the PT-210 can't print, in ASCII (F8-15). Accents are dropped by NFD first. */
+const FALLBACK: Readonly<Record<string, string>> = {
+  '₱': 'P',
+  '·': '-',
+  '–': '-',
+  '—': '-',
+  '‘': "'",
+  '’': "'",
+  '“': '"',
+  '”': '"',
+  '…': '...',
+  '×': 'x',
+};
+
+/**
+ * Printable ASCII only (F8-15, D73): ₱ → P, "Piña" → "Pina", other symbols
+ * → "?". The PT-210 starts in Chinese double-byte mode, where any byte
+ * ≥ 0x80 swallows the next one, so nothing else may reach it as text.
+ */
+export function toPrintable(text: string): string {
+  return [...text.normalize('NFD')]
+    .map((ch) => {
+      const c = ch.codePointAt(0) ?? 0;
+      if (c >= 0x20 && c < 0x7f) return ch;
+      if (c >= 0x300 && c <= 0x36f) return ''; // combining accent left by NFD
+      if (ch === '\t' || ch === '\n' || ch === '\r') return ' ';
+      return FALLBACK[ch] ?? '?';
+    })
+    .join('');
+}
+
+function discountText(items: readonly OrderItem[]): string {
+  const types = new Set(items.flatMap((i) => (i.discountType === 'none' ? [] : [i.discountType])));
+  const [only] = [...types];
+  return types.size === 1 && only ? discountLabel(only) : `Senior/PWD discount ${PCT}`;
+}
+
+/** "2 x " then the name wrapped under itself (hanging indent), the total on the last line. */
+function itemLines(prefix: string, name: string, right: string, width: number): string[] {
+  const pad = ' '.repeat(prefix.length);
+  const lines = wrap(name, Math.max(1, width - prefix.length - right.length - 1)).map((l, i) => (i === 0 ? prefix : pad) + l);
+  const last = lines.pop() ?? prefix;
+  return [...lines, last.padEnd(width - right.length) + right];
+}
+
+/**
+ * The customer order slip as 32-column lines (F8-13, F8-14). The customer
+ * line shows only when the order has one. Beneficiary names and IDs are never
+ * printed (F8-16); lines removed from an unpaid order
+ * are left out. The encoder in src/print/escpos.ts turns this into bytes and
+ * adds the 3-line feed.
+ */
+export function renderSlipText(
+  order: Order,
+  items: readonly OrderItem[],
+  business: Pick<Business, 'fullName'>,
+  opts: PrintSlipOptions = {},
+): PrintLine[] {
+  const W = SLIP_WIDTH;
+  const kept = items.filter((i) => !i.removed).sort((a, b) => a.lineNo - b.lineNo);
+  const slip = buildSlip(order, kept, business.fullName, opts.group);
+  const money = (c: number) => toPrintable(centavosToDisplay(c));
+  const plain = (texts: string[]) => texts.map((text): PrintLine => ({ text }));
+  const rule: PrintLine = { text: '-'.repeat(W) };
+
+  const out: PrintLine[] = [
+    ...(opts.logo ? [] : wrap(toPrintable(slip.businessName), W).map((text): PrintLine => ({ text, bold: true, center: true }))),
+    { text: slip.title.toUpperCase(), center: true },
+  ];
+  if (slip.voided) {
+    out.push({ text: '*** VOIDED ***', bold: true, center: true });
+    if (slip.voidReason) out.push(...plain(wrap(toPrintable(slip.voidReason), W)));
+  }
+  out.push(...plain(leftRight(slip.dateTime, `#${slip.orderRef}`, W)));
+  if (slip.customer) out.push(...plain(wrap(toPrintable(`Customer: ${slip.customer}`), W)));
+  out.push(rule);
+
+  for (const it of kept) {
+    const options = it.selectedOptions.map((o) => o.optionName).join(', ');
+    const name = options ? it.productName : it.displayName || it.productName;
+    out.push(...plain(itemLines(`${it.qty} x `, toPrintable(name), money(it.lineTotalCentavos), W)));
+    if (options) out.push(...plain(wrap(toPrintable(options), W - 2).map((l) => `  ${l}`)));
+  }
+
+  out.push(rule, ...plain(leftRight('Subtotal', money(slip.grossCentavos), W)));
+  if (slip.discountCentavos > 0) out.push(...plain(leftRight(discountText(kept), `-${money(slip.discountCentavos)}`, W)));
+  out.push(...leftRight('TOTAL', money(slip.netCentavos), W).map((text): PrintLine => ({ text, bold: true, tall: true })));
+
+  if (slip.status === 'UNPAID') {
+    out.push({ text: ' UNPAID ', bold: true, tall: true, invert: true, center: true });
+  } else {
+    // No PAID line and no REPRINT line (owner, 2026-12-09): a paid slip just shows cash and change.
+    if (slip.cashCentavos !== undefined && slip.changeCentavos !== undefined) {
+      out.push(...plain(leftRight('Cash', money(slip.cashCentavos), W)), ...plain(leftRight('Change', money(slip.changeCentavos), W)));
+    }
+    if (slip.paidTogether) out.push(...plain(wrap(slip.paidTogether, W)));
+  }
+
+  // Centred: the footer is two lines at 32 columns, and centred they read as one block (owner, 2026-12-09).
+  out.push(rule, ...wrap(toPrintable(slip.footer), W).map((text): PrintLine => ({ text, center: true })));
+  return out;
+}
+
+/** Settings → Printer → Test print (F8-01): proves text, bold, double height and the 32 columns. */
+export function renderTestSlip(printerName: string, at: string): PrintLine[] {
+  const W = SLIP_WIDTH;
+  return [
+    { text: toPrintable(`${BRAND.appName} test print`), bold: true, center: true },
+    ...wrap(toPrintable(`Printer: ${printerName}`), W).map((text): PrintLine => ({ text })),
+    { text: manilaDateTime(at) },
+    { text: '-'.repeat(W) },
+    { text: leftRight('1 x Sample item', toPrintable(centavosToDisplay(12_000)), W).join('') },
+    { text: leftRight('TOTAL', toPrintable(centavosToDisplay(12_000)), W).join(''), bold: true, tall: true },
+    { text: '-'.repeat(W) },
+    ...wrap('If you can read this, printing works.', W).map((text): PrintLine => ({ text })),
+  ];
 }

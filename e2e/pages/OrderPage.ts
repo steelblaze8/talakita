@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { PrintButton } from '../components/PrintButton.ts';
 import { BackupBanner } from '../components/BackupBanner.ts';
 import { BottomNav } from '../components/BottomNav.ts';
 import { BusinessSwitcher } from '../components/BusinessSwitcher.ts';
@@ -39,6 +40,8 @@ export class OrderPage {
   /** "Saved · Paid · Change ₱62.00" after saving (specs/v4 F3-07). */
   readonly savedNote: Locator;
   readonly viewSlipLink: Locator;
+  /** "Ask": the big Print slip button with the save confirmation (specs/v4 F8-05). */
+  readonly savedPrint: PrintButton;
   /** "Editing Ate Joy's order · ₱238.00 · Cancel" (specs/v4 F4-06). */
   readonly editBanner: Locator;
   readonly cancelEditButton: Locator;
@@ -64,6 +67,7 @@ export class OrderPage {
     this.priceDots = page.getByTestId('price-dot');
     this.savedNote = page.getByRole('status').filter({ hasText: /^Saved · / });
     this.viewSlipLink = this.savedNote.getByRole('link', { name: 'View slip' });
+    this.savedPrint = new PrintButton(page);
     this.editBanner = page.getByRole('region', { name: 'Edit mode' });
     this.cancelEditButton = this.editBanner.getByRole('button', { name: 'Cancel' });
     this.tips = page.getByRole('note', { name: 'Tip' });

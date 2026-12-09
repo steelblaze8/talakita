@@ -6,6 +6,7 @@
 import { SCHEMA_VERSION } from './schema.ts';
 import { manilaStamp, normalizeIso } from './time.ts';
 import { LEGACY_BUSINESS_ID } from './product.ts';
+import { isSlipLogo } from './business.ts';
 import type {
   Beneficiary,
   Business,
@@ -256,7 +257,8 @@ export function isBusiness(v: unknown): v is Business {
     isStr(v.color) &&
     isInt(v.sortOrder) &&
     Array.isArray(v.categories) &&
-    v.categories.every(isStr)
+    v.categories.every(isStr) &&
+    (v.slipLogo === undefined || isSlipLogo(v.slipLogo))
   );
 }
 

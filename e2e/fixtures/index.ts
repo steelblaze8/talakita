@@ -7,6 +7,7 @@
  *                 phoneA / phoneB (two separate phones; seed them with seedPhone),
  *                 fakeSync(phone?) (Cloud sync screens without a server; every phone
  *                 of a test shares one fakeCloud, so two phones can sync)
+ *                 fakePrinter (a pretend PT-210 behind navigator.bluetooth; install() before anything loads the app)
  * Options:        test.use({ appSettings: aSettings({...}) }); other menus: seedApp({ menu: [...] })
  *                 (not a menu option: Playwright reads an array passed to test.use as [value, options])
  *
@@ -25,6 +26,7 @@ import type { SlipPage } from '../pages/SlipPage.ts';
 import type { UnpaidPage } from '../pages/UnpaidPage.ts';
 import { BASE_URL, PHONES, isPhoneName } from '../utils/devices.ts';
 import { prepareFileSharing } from '../utils/files.ts';
+import { chooserCalls, installFakeBluetooth, printedText, setFakePrinter, type FakePrinterOptions } from '../utils/fakeBluetooth.ts';
 import { seedDatabase } from '../utils/idb.ts';
 import { businessesFor } from '../data/businesses.ts';
 import { FakeCloud } from '../../src/sync/fake.ts';
@@ -109,7 +111,19 @@ interface Fixtures {
   fakeCloud: FakeCloud;
   /** Cloud sync backed by fakeCloud (code '123456') on `phone` (default: this test's page). Call before anything loads the app. */
   fakeSync: (phone?: App) => Promise<void>;
+  /** A pretend PT-210 behind navigator.bluetooth (specs/v4 F8-18). */
+  fakePrinter: FakePrinterFixture;
   _requireTag: void;
+}
+
+export interface FakePrinterFixture {
+  /** Call before anything loads the app. */
+  install: (opts?: FakePrinterOptions) => Promise<void>;
+  /** Everything the printer received, as text (commands included). */
+  printed: () => Promise<string>;
+  /** How many times Chrome's device chooser opened. */
+  chooserCalls: () => Promise<number>;
+  set: (change: { failWrites?: boolean; hangWrites?: boolean; cancelChooser?: boolean; powerOff?: boolean }) => Promise<void>;
 }
 
 async function newPhone(browser: Browser, projectName: string, browserName: string, baseURL = BASE_URL) {
@@ -169,6 +183,15 @@ export const test = base.extend<Options & Fixtures>({
         if (typeof fn !== 'function') throw new Error(`unknown fake cloud call ${method}`);
         return fn.apply(fakeCloud, args);
       });
+    });
+  },
+
+  fakePrinter: async ({ page }, use) => {
+    await use({
+      install: (opts) => installFakeBluetooth(page, opts),
+      printed: () => printedText(page),
+      chooserCalls: () => chooserCalls(page),
+      set: (change) => setFakePrinter(page, change),
     });
   },
 

@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { DEVICE_KEY } from './db.ts';
-import { getLastBusinessId, setCurrentBusiness, updateBusiness } from './businesses.ts';
+import { getLastBusinessId, setCurrentBusiness, updateBusiness, updateBusinessSlipLogo } from './businesses.ts';
 import { addProduct, updateProduct } from './products.ts';
 import { recordSale } from './orders.ts';
 import { listBusinesses } from './seed.ts';
 import { updateSettings } from './settings.ts';
 import { freshDb, onboardedDb, testDeps } from './testing/setup.ts';
+
+describe('the slip logo (specs/v4 F8-20)', () => {
+  it('[F8-20] is saved on the business (synced table) and can be removed', async () => {
+    const deps = testDeps();
+    const db = await onboardedDb(deps);
+    const logo = { width: 8, height: 1, data: btoa('ÿ') };
+    await updateBusinessSlipLogo(db, 'grumpys', logo, deps);
+    expect((await db.businesses.get('grumpys'))?.slipLogo).toEqual(logo);
+    await updateBusinessSlipLogo(db, 'grumpys', null, deps);
+    expect(await db.businesses.get('grumpys')).not.toHaveProperty('slipLogo');
+    await expect(updateBusinessSlipLogo(db, 'nope', null, deps)).rejects.toThrow('business not found');
+  });
+});
 
 describe('businesses on this phone', () => {
   it('[F1-01] a fresh install starts with both businesses, label, full name, colour and order', async () => {

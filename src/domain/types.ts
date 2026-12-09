@@ -186,6 +186,18 @@ export interface DeviceSettings {
 }
 
 /** One of the owner's businesses (schema v5, F1-01). Synced. */
+/**
+ * A business's slip logo (specs/v4 F8-20, D80): a 1-bit bitmap ready for the
+ * printer. Rows top to bottom, 8 pixels per byte, high bit first; `data` is base64.
+ */
+export interface SlipLogo {
+  /** Pixels; a multiple of 8, at most 384 (the paper). */
+  width: number;
+  /** Pixels; at most 384. */
+  height: number;
+  data: string;
+}
+
 export interface Business {
   id: string;
   label: string;
@@ -195,6 +207,8 @@ export interface Business {
   sortOrder: number;
   /** Category names in menu order (F2-05). */
   categories: string[];
+  /** Printed in place of the name (F8-20). Synced, so every phone prints the same slip. */
+  slipLogo?: SlipLogo;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,7 +1,7 @@
 /** The owner's businesses (specs/v4 F1): which one is current. */
 import { isOnMenu } from './catalog.ts';
 import { DEFAULT_BUSINESS_ID } from './product.ts';
-import type { Business, Product } from './types.ts';
+import type { Business, Product, SlipLogo } from './types.ts';
 
 /** Switcher order: sortOrder, then label. */
 export function sortBusinesses<T extends Pick<Business, 'sortOrder' | 'label'>>(businesses: readonly T[]): T[] {
@@ -33,6 +33,31 @@ export class BusinessError extends Error {
 
 export const MAX_BUSINESS_LABEL = 20;
 export const MAX_BUSINESS_FULL_NAME = 60;
+
+/** Largest slip logo side, in dots: the PT-210's paper width (F8-20). */
+export const SLIP_LOGO_MAX_DOTS = 384;
+
+/** A sound slip logo: sizes in range and exactly width/8 × height bytes of base64. */
+export function isSlipLogo(v: unknown): v is SlipLogo {
+  if (typeof v !== 'object' || v === null) return false;
+  const { width, height, data } = v as Record<string, unknown>;
+  if (typeof width !== 'number' || typeof height !== 'number' || typeof data !== 'string') return false;
+  if (!(Number.isInteger(width) && Number.isInteger(height))) return false;
+  if (!(width > 0 && width % 8 === 0 && width <= SLIP_LOGO_MAX_DOTS && height > 0 && height <= SLIP_LOGO_MAX_DOTS)) return false;
+  const bytes = (width / 8) * height;
+  // Standard base64 with padding: 4 characters per 3 bytes.
+  return data.length === Math.ceil(bytes / 3) * 4 && /^[A-Za-z0-9+/]*={0,2}$/.test(data);
+}
+
+/** Settings → Printer → Slip logo (F8-20): sets or (with null) removes it. Same object when unchanged. */
+export function setBusinessSlipLogo(b: Business, logo: SlipLogo | null, now: string): Business {
+  if (logo !== null && !isSlipLogo(logo)) throw new BusinessError('that logo can’t be printed');
+  const same = logo === null ? b.slipLogo === undefined
+    : b.slipLogo !== undefined && b.slipLogo.width === logo.width && b.slipLogo.height === logo.height && b.slipLogo.data === logo.data;
+  if (same) return b;
+  const { slipLogo: _old, ...rest } = b;
+  return logo === null ? { ...rest, updatedAt: now } : { ...rest, slipLogo: { width: logo.width, height: logo.height, data: logo.data }, updatedAt: now };
+}
 
 export type BusinessPatch = Partial<Pick<Business, 'label' | 'fullName' | 'color'>>;
 

@@ -1495,3 +1495,66 @@ button.chip {
 .tip .small-button {
   flex: none;
 }
+
+/* ---------- Printing (specs/v4 F8) ---------- */
+
+.saved-print {
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+}
+
+.saved-print .print-action > button {
+  width: 100%;
+}
+
+/* specs/v4 F8-10: slips waiting for the printer. */
+.waiting-slips {
+  max-width: 38rem;
+  margin: 0.5rem auto;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: #fdf3d6;
+  border: 2px solid var(--color-accent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.waiting-slips p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.waiting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waiting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* specs/v4 F8-20: the slip logo exactly as it prints (1 dot = 1 pixel at 58mm scale). */
+.slip-logo-preview {
+  width: 12rem;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px dashed var(--color-line);
+  padding: 0.25rem;
+  background: #fff;
+}

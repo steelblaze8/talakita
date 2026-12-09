@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { getDb, voidOrderById } from '../../data/index.ts';
 import { centavosToDisplay, type Order } from '../../domain/index.ts';
 import { errorMessage } from '../format.ts';
+import { slipPrinter } from '../print/printOrders.ts';
 import { Sheet } from './Sheet.tsx';
 
 const QUICK_REASONS = ['Wrong item', 'Entered twice', 'Customer cancelled'];
@@ -22,6 +23,7 @@ export function VoidSheet({ order, onClose, onVoided }: { order: Order; onClose:
     setBusy(true);
     try {
       await voidOrderById(getDb(), order.id, reason);
+      slipPrinter().remove([order.id]); // F8-12
       onClose();
       onVoided?.();
     } catch (err) {

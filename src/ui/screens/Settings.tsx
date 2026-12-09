@@ -4,7 +4,7 @@ import { getDb, updateSettings } from '../../data/index.ts';
 import { MAX_BUSINESS_NAME, MAX_STAFF_NAME, type Settings as SettingsRecord, type TaxBase, type TaxRegime } from '../../domain/index.ts';
 import { errorMessage } from '../format.ts';
 
-function Radio<T extends string>(props: { name: string; value: T; current: T; label: string; detail?: string; onPick: (v: T) => void }) {
+export function Radio<T extends string>(props: { name: string; value: T; current: T; label: string; detail?: string; onPick: (v: T) => void }) {
   const id = useId();
   return (
     <label className="choice" htmlFor={id}>
