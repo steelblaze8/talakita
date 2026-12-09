@@ -113,6 +113,8 @@ function walk(dir: string, keep: (path: string) => boolean): string[] {
   } catch {
     return [];
   }
+  // Plain character order, so Windows (case-insensitive by default) and Linux CI write the same table.
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return entries.flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return e.name === 'node_modules' ? [] : walk(path, keep);
