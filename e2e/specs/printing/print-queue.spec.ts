@@ -67,7 +67,7 @@ test.describe('waiting slips and the slip logo', () => {
     await expect(app.waitingSlips.root).toBeHidden();
   });
 
-  test('[F8-09][F8-18] a printer that never answers doesn\'t hold up saving', { tag: '@regression' }, async ({ fakePrinter, seedApp, app }) => {
+  test('[F8-09][F8-18] a printer that never answers doesn’t hold up saving', { tag: '@regression' }, async ({ fakePrinter, seedApp, app }) => {
     await fakePrinter.install();
     await seedApp();
     await app.printerSettings.open();
