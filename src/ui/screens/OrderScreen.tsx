@@ -38,6 +38,8 @@ import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage, formatManilaDate } from '../format.ts';
 import { ROUTES, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
+import { PrintButton } from '../components/PrintButton.tsx';
+import { useAutoPrint } from '../print/autoPrint.ts';
 
 function ProductButton({ product, inCart, onTap, onLongPress }: {
   product: PricedProduct;
@@ -211,12 +213,17 @@ function UndoToast({ removed }: { removed: RemovedLine }) {
  */
 function SavedToast({ note }: { note: SavedNote }) {
   const { dispatch } = useCart();
+  // specs/v4 F8-05 "Ask": a large Print slip button with the confirmation.
+  const ask = useAutoPrint() === 'ask';
   return (
-    <div className="undo-toast saved-toast" role="status">
-      <span>{note.message}</span>
-      <a className="undo-toast-button" href={href(slipRoute(note.orderId))} onClick={() => dispatch({ type: 'dismissSaved' })}>View slip</a>
-      <button type="button" className="undo-toast-close" aria-label="Close" onClick={() => dispatch({ type: 'dismissSaved' })}>✕</button>
-    </div>
+    <>
+      <div className="undo-toast saved-toast" role="status">
+        <span>{note.message}</span>
+        <a className="undo-toast-button" href={href(slipRoute(note.orderId))} onClick={() => dispatch({ type: 'dismissSaved' })}>View slip</a>
+        <button type="button" className="undo-toast-close" aria-label="Close" onClick={() => dispatch({ type: 'dismissSaved' })}>✕</button>
+      </div>
+      {ask && <div className="saved-print"><PrintButton orderIds={[note.orderId]} large /></div>}
+    </>
   );
 }
 

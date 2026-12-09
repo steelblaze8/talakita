@@ -5,10 +5,13 @@ import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart } from '../cart/store.ts';
 import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
 import { OrderSlip } from '../components/OrderSlip.tsx';
+import { PrintButton } from '../components/PrintButton.tsx';
 import { PaymentSheet } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { VoidSheet } from '../components/VoidSheet.tsx';
 import { errorMessage } from '../format.ts';
+import { getAutoPrint } from '../print/autoPrint.ts';
+import { printOrders } from '../print/printOrders.ts';
 import { ROUTES, href, navigate } from '../router.ts';
 
 type Action = 'void' | 'pay' | 'customer' | 'replaceCart';
@@ -43,7 +46,7 @@ function CustomerSheet({ data, onClose }: { data: OrderWithItems; onClose: () =>
 }
 
 /** Mark paid (F4-04): the payment sheet; paid today, with cash and change if entered. */
-function MarkPaidSheet({ data, onClose }: { data: OrderWithItems; onClose: () => void }) {
+function MarkPaidSheet({ data, onClose, onPaid }: { data: OrderWithItems; onClose: () => void; onPaid: () => void }) {
   const [cash, setCash] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -52,6 +55,7 @@ function MarkPaidSheet({ data, onClose }: { data: OrderWithItems; onClose: () =>
     try {
       await markOrderPaid(getDb(), data.order.id, cashCentavos);
       onClose();
+      onPaid();
     } catch (err) {
       setError(errorMessage(err));
       setSaving(false);
@@ -81,6 +85,8 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
   const { state, dispatch } = useCart();
   const { switchTo } = useCurrentBusiness();
   const [action, setAction] = useState<Action | null>(null);
+  /** Ask (F8-08): after Mark paid, offer the updated slip. */
+  const [paidOffer, setPaidOffer] = useState(false);
 
   if (data === undefined) return <main className="screen" aria-busy="true" />;
 
@@ -88,6 +94,13 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
   const business = data ? businesses?.find((b) => b.id === data.order.businessId) : undefined;
   const open = data !== null && canEdit(data.order);
   const close = () => setAction(null);
+
+  /** After Mark paid (F8-08): Always prints the updated slip, Ask offers it. Never awaited (F8-09). */
+  function paid(id: string) {
+    const mode = getAutoPrint();
+    if (mode === 'always') void printOrders([id], { tap: false });
+    else if (mode === 'ask') setPaidOffer(true);
+  }
 
   /** Edit order (F4-06): the order's lines into the cart, on its business, then the order screen. */
   async function startEdit(d: OrderWithItems) {
@@ -127,6 +140,13 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
           {justSaved && !data.order.voided && <p className="notice" role="status">Order saved.</p>}
           <OrderSlip business={business}
             slip={buildSlip(data.order, data.items.filter((i) => !i.removed), business?.fullName ?? settings.businessName, data.group)} />
+          {paidOffer && !open && !data.order.voided && (
+            <div className="stack" role="region" aria-label="Print the paid slip">
+              <p className="notice">Paid. Print the updated slip?</p>
+              <PrintButton orderIds={[data.order.id]} label="Print updated slip" large />
+            </div>
+          )}
+          {!paidOffer && !data.order.voided && <PrintButton orderIds={[data.order.id]} />}
           {open && (
             <div className="slip-actions">
               <button type="button" onClick={() => setAction('pay')}>Mark paid</button>
@@ -140,7 +160,7 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
             </button>
           )}
           {action === 'void' && <VoidSheet order={data.order} onClose={close} />}
-          {action === 'pay' && <MarkPaidSheet data={data} onClose={close} />}
+          {action === 'pay' && <MarkPaidSheet data={data} onClose={close} onPaid={() => paid(data.order.id)} />}
           {action === 'customer' && <CustomerSheet data={data} onClose={close} />}
           {action === 'replaceCart' && (
             <Sheet title="Clear the cart and edit this order?" onClose={close}>

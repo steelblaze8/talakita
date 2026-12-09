@@ -7,6 +7,8 @@
  */
 import { useId, useState, type FormEvent } from 'react';
 import { getDb, recordSale, saveOrderEdit, useOrder } from '../../data/index.ts';
+import { getAutoPrint } from '../print/autoPrint.ts';
+import { printOrders } from '../print/printOrders.ts';
 import {
   cartLines,
   cartTotals,
@@ -232,6 +234,8 @@ export function Review() {
       });
       dispatch({ type: 'saved', note: { orderId: order.id, message: saveConfirmation(order) } });
       navigate(ROUTES.order, { replace: true });
+      // specs/v4 F8-05 "Always": print after saving, never waiting for the printer (F8-09).
+      if (getAutoPrint() === 'always') void printOrders([order.id], { tap: false });
     } catch (e) {
       setError(errorMessage(e));
       setSaving(false);

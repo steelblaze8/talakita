@@ -21,6 +21,9 @@ import { PaymentSheet, type PaymentPart } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
 import { errorMessage } from '../format.ts';
+import { PrintButton } from '../components/PrintButton.tsx';
+import { getAutoPrint } from '../print/autoPrint.ts';
+import { printOrders } from '../print/printOrders.ts';
 import { href, unpaidOrderRoute } from '../router.ts';
 
 const SHORT_DATE = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
@@ -32,7 +35,12 @@ function when(createdAt: string, today: string): string {
 }
 
 /** Pay all (F4-05, F4-12): the group's orders, one payment per business; one cash amount for all. */
-function PayAllSheet({ group, businesses, onClose }: { group: UnpaidGroup; businesses: Map<string, Business>; onClose: () => void }) {
+function PayAllSheet({ group, businesses, onClose, onPaid }: {
+  group: UnpaidGroup;
+  businesses: Map<string, Business>;
+  onClose: () => void;
+  onPaid: (orderIds: string[]) => void;
+}) {
   const [cash, setCash] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,8 +52,10 @@ function PayAllSheet({ group, businesses, onClose }: { group: UnpaidGroup; busin
   async function done(cashCentavos: number | undefined) {
     setSaving(true);
     try {
-      await payOrders(getDb(), group.orders.map((o) => o.id), cashCentavos, undefined, labels);
+      const ids = group.orders.map((o) => o.id);
+      await payOrders(getDb(), ids, cashCentavos, undefined, labels);
       onClose();
+      onPaid(ids);
     } catch (e) {
       setError(errorMessage(e));
       setSaving(false);
@@ -127,6 +137,15 @@ export function Unpaid() {
   const [filter, setFilter] = useState<string | null>(null);
   const [paying, setPaying] = useState<UnpaidGroup | null>(null);
   const [summary, setSummary] = useState<UnpaidGroup | null>(null);
+  /** Ask (F8-08): the orders just paid with Pay all, to offer their slips. */
+  const [printOffer, setPrintOffer] = useState<string[] | null>(null);
+
+  /** After Pay all (F8-08): one slip per order. Always prints, Ask offers. Never awaited (F8-09). */
+  function paid(ids: string[]) {
+    const mode = getAutoPrint();
+    if (mode === 'always') void printOrders(ids, { tap: false });
+    else if (mode === 'ask') setPrintOffer(ids);
+  }
 
   if (!data || !businessList) return <main className="screen" aria-busy="true" />;
 
@@ -161,7 +180,14 @@ export function Unpaid() {
           onPayAll={() => setPaying(g)} onSummary={() => setSummary(g)} />
       ))}
 
-      {paying && <PayAllSheet group={paying} businesses={businesses} onClose={() => setPaying(null)} />}
+      {paying && <PayAllSheet group={paying} businesses={businesses} onClose={() => setPaying(null)} onPaid={paid} />}
+      {printOffer && (
+        <Sheet title={`Paid ${printOffer.length} ${printOffer.length === 1 ? 'order' : 'orders'}`} onClose={() => setPrintOffer(null)}>
+          <p>Print the updated {printOffer.length === 1 ? 'slip' : 'slips'}? One slip per order.</p>
+          <PrintButton orderIds={printOffer} label={printOffer.length === 1 ? 'Print slip' : `Print ${printOffer.length} slips`} large />
+          <button type="button" className="secondary" onClick={() => setPrintOffer(null)}>Not now</button>
+        </Sheet>
+      )}
       {summary && <SummarySheet group={summary} text={unpaidSummary(summary, data.items, labels)} onClose={() => setSummary(null)} />}
     </main>
   );

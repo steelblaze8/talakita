@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { PrintButton } from '../components/PrintButton.ts';
 import { PaymentSheet } from '../components/PaymentSheet.ts';
 import { VoidSheet } from '../components/VoidSheet.ts';
 
@@ -32,6 +33,10 @@ export class SlipPage {
   readonly changeCustomerButton: Locator;
   readonly backToUnpaidLink: Locator;
   readonly paymentSheet: PaymentSheet;
+  /** specs/v4 F8-06. */
+  readonly print: PrintButton;
+  /** "Ask" after Mark paid (F8-08). */
+  readonly paidPrintOffer: PrintButton;
   readonly customerSheet: Locator;
   readonly customerField: Locator;
 
@@ -57,6 +62,8 @@ export class SlipPage {
     this.changeCustomerButton = page.getByRole('button', { name: 'Change customer' });
     this.backToUnpaidLink = page.getByRole('link', { name: '‹ Back to unpaid' });
     this.paymentSheet = new PaymentSheet(page);
+    this.print = new PrintButton(page);
+    this.paidPrintOffer = new PrintButton(page.getByRole('region', { name: 'Print the paid slip' }));
     this.customerSheet = page.getByRole('dialog', { name: 'Change customer' });
     this.customerField = this.customerSheet.getByLabel('Customer', { exact: true });
   }

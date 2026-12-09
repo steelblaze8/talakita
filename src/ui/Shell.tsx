@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useUnpaidCount } from '../data/index.ts';
 import type { Settings } from '../domain/index.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
@@ -7,6 +8,10 @@ import { BusinessesSection } from './components/BusinessesSection.tsx';
 import { CloudSyncSection } from './components/CloudSyncSection.tsx';
 import { SyncChip } from './components/SyncChip.tsx';
 import { DataSections } from './components/DataSection.tsx';
+import { PrinterSection } from './components/PrinterSection.tsx';
+import { WaitingSlips } from './components/WaitingSlips.tsx';
+import { slipPrinter } from './print/printOrders.ts';
+import { printerService } from './print/usePrinter.ts';
 import { ROUTES, href, parseLocation, useRoute, type Location, type Route } from './router.ts';
 import { Review } from './screens/Review.tsx';
 import { CloseDay } from './screens/CloseDay.tsx';
@@ -52,6 +57,7 @@ function Screen({ location, settings }: { location: Location; settings: Settings
           extra={
             <>
               <BusinessesSection />
+              <PrinterSection />
               <CloudSyncSection businessName={settings.businessName} />
               <DataSections />
               <AdvancedSection />
@@ -68,11 +74,19 @@ function Screen({ location, settings }: { location: Location; settings: Settings
 export function Shell({ settings }: { settings: Settings }) {
   const location = parseLocation(useRoute());
   const unpaid = useUnpaidCount() ?? 0;
+  // specs/v4 F8-02: reconnect to the remembered printer without a tap, where Chrome allows it.
+  // F8-10: waiting slips print by themselves once the printer connects.
+  useEffect(() => {
+    const stop = slipPrinter().watch();
+    void printerService().start();
+    return stop;
+  }, []);
 
   return (
     <CartProvider>
       <div className="shell">
         <SyncChip deviceId={settings.deviceId} />
+        <WaitingSlips />
         <Screen location={location} settings={settings} />
         <nav className="bottom-nav" aria-label="Main">
           {NAV.map((n) => (

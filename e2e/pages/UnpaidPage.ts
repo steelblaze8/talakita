@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { PrintButton } from '../components/PrintButton.ts';
 import { BottomNav } from '../components/BottomNav.ts';
 import { PaymentSheet } from '../components/PaymentSheet.ts';
 
@@ -19,7 +20,13 @@ export class UnpaidPage {
   readonly summaryText: Locator;
   readonly copySummaryButton: Locator;
 
+  /** "Ask" after Pay all (specs/v4 F8-08). */
+  readonly printOffer: Locator;
+  readonly printOfferButton: PrintButton;
+
   constructor(page: Page) {
+    this.printOffer = page.getByRole('dialog', { name: /^Paid \d+ orders?$/ });
+    this.printOfferButton = new PrintButton(this.printOffer);
     this.page = page;
     this.nav = new BottomNav(page);
     this.heading = page.getByRole('heading', { level: 1, name: 'Unpaid' });

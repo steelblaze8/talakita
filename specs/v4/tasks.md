@@ -23,6 +23,19 @@ For each task:
 | T13 | ☑ | Simplification: remove templates/onboarding, hide multi-device UI, first-launch tips | F7-01..06 |
 | T14 | ◐ | Regression: full suite green (both projects), `npm run trace` green and added to CI, deploy (after owner approval to merge, Q7), update DECISIONS. **Done except the merge and deploy, which wait for the owner (D70).** | all |
 
+## F8 — Bluetooth order slip printing
+
+| # | Done | Task | Covers |
+|---|---|---|---|
+| T8.0 | ☑ | Hardware spike: dev-only `/#/dev/printer` page, findings in DECISIONS (D73). BLE works on `0x18F0`/`0x2AF1`, 100-byte writes, ASCII only (ñ → n), no `getDevices()`. | — |
+| T8.1 | ☑ | Spec files and traceability | — |
+| T8.2 | ☑ | Domain `renderSlipText` + character fallback + ESC/POS encoder + chunking, unit tests | F8-13..17 |
+| T8.3 | ☑ | PrinterAdapter, WebBluetoothPrinter, FakePrinter, Settings → Printer (removes the T8.0 page) | F8-01..04 |
+| T8.4 | ☑ | Print buttons, Off/Ask/Always, paid-slip offer (F8-07 withdrawn: no REPRINT line) | F8-05, 06, 08 |
+| T8.5 | ☑ | Queue, local print status, void removes from the queue (D77); slip logo in place of the name (owner, D78) | F8-09..12, F8-20 |
+| T8.6 | ☑ | E2E with FakePrinter, manual checklist `docs/F8_manual_test.md` (D79) | F8-18, 19 |
+| T8.7 | ☐ | Regression, trace check, deploy (after owner approval) | all |
+
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
 - **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
@@ -36,3 +49,8 @@ For each task:
 - v4.0 (2026-12-04): from SPEC_v4 §4. T0 ticked when the specs and trace script landed; T14 also adds trace to CI.
 - v4.1 (2026-12-04): sequencing note (temporary price mirror until T5; first-launch seeding in T3/T13).
 - v4.2 (2026-12-05): first-launch product seeding moved forward (owner request); Gate 2 on the normal build.
+- v4.3 (2026-12-09): F8 printing tasks (T8.0–T8.7). The spec landed with the spike, so `npm run trace` lists the F8 MUSTs as missing until T8.2–T8.6 add their tests.
+- v4.4 (2026-12-09): T8.0, T8.2 and T8.3 done. No PAID and no REPRINT line on printed slips; F8-07 withdrawn (owner).
+- v4.5 (2026-12-09): T8.4 done (D76).
+- v4.6 (2026-12-09): T8.5 done (D77), with the slip logo F8-20 added to it (owner, D78).
+- v4.7 (2026-12-09): T8.6 done (D79). Every F8 MUST has a test; the real-printer checklist waits for the owner.
