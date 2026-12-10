@@ -132,7 +132,9 @@ export function groupOrdersByDay(orders: readonly Order[]): DayGroup[] {
   return [...byDay.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([dateKey, list]) => {
-      const sorted = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      // Newest first; late entries at the same sale time by when they were entered (specs/v4 F9).
+      const entered = (o: Order) => o.enteredAt ?? o.createdAt;
+      const sorted = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || entered(b).localeCompare(entered(a)));
       const live = sorted.filter((o) => !o.voided);
       return {
         dateKey,

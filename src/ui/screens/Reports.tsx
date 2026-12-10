@@ -9,10 +9,14 @@ import {
   centavosToDisplay,
   closeIsStale,
   closeStatusText,
+  lateSinceClose,
+  lateSinceCloseText,
   closesForDate,
   estimateTax,
   manilaDateKey,
   manilaDateTime,
+  lateEntriesText,
+  lateEntryCount,
   moneyFlow,
   moneyFlowByBusiness,
   percentageTaxDeadline,
@@ -66,11 +70,13 @@ function ByBusiness({ rows, businesses }: { rows: (MoneyFlow & { businessId: str
   );
 }
 
-function SummaryCard({ title, summary, flow, byBusiness }: {
+function SummaryCard({ title, summary, flow, byBusiness, lateEntries = 0 }: {
   title: string;
   summary: SalesSummary;
   flow: MoneyFlow;
   byBusiness?: ReactNode | undefined;
+  /** Late entries sold in the period (specs/v4 F9-11). */
+  lateEntries?: number;
 }) {
   return (
     <section className="card stack" aria-label={title}>
@@ -93,6 +99,7 @@ function SummaryCard({ title, summary, flow, byBusiness }: {
           {summary.voidedCount} ({centavosToDisplay(summary.voidedNetCentavos)})
         </dd>
       </dl>
+      {lateEntries > 0 && <p className="muted small" data-testid="late-entries">{lateEntriesText(lateEntries)}</p>}
       {byBusiness}
       {summary.byStaff.length > 1 && (
         <table className="table" aria-label="By phone">
@@ -250,12 +257,20 @@ function CloseStatus({ date, orders, businesses }: { date: string; orders: reado
         return (
           <div key={b.id} className="stack">
             {current.length === 0 && <p className="muted">{prefix(b)}Not closed yet.</p>}
-            {current.map((c) => (
-              <p key={c.id}>
-                {prefix(b)}{closeStatusText(c)}
-                {closeIsStale(c, orders) && <span className="tag tag-warn">Sales changed</span>}
-              </p>
-            ))}
+            {current.map((c) => {
+              // specs/v4 F9-09: late entries saved after this close, until the day is closed again.
+              const late = lateSinceClose(c, orders);
+              return (
+                <p key={c.id}>
+                  {prefix(b)}{closeStatusText(c)}
+                  {late.count > 0 ? (
+                    <span className="tag tag-warn">{lateSinceCloseText(late.count)}</span>
+                  ) : (
+                    closeIsStale(c, orders) && <span className="tag tag-warn">Sales changed</span>
+                  )}
+                </p>
+              );
+            })}
             {current.length > 1 && (
               <p data-testid="combined-close">
                 <strong>{prefix(b)}All phones</strong> · Expected {centavosToDisplay(combined.expectedCashCentavos)} · Counted{' '}
@@ -294,6 +309,7 @@ function PeriodReport({ range, title, quarter, settings, businesses, businessId 
   return (
     <>
       <SummaryCard title={title} summary={summarizeSales(data.orders, range, businessId)} flow={moneyFlow(flowOrders, range, businessId)}
+        lateEntries={lateEntryCount(data.orders, range, businessId)}
         byBusiness={!businessId && businesses.length > 1
           ? <ByBusiness rows={moneyFlowByBusiness(flowOrders, range, businesses.map((b) => b.id))} businesses={businesses} />
           : undefined} />

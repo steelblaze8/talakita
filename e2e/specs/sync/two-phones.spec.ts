@@ -6,6 +6,7 @@
  */
 import { FAKE_CODE } from '../../../src/sync/fake.ts';
 import { DEVICE_B } from '../../data/builders.ts';
+import { manilaDateKey } from '../../utils/manila.ts';
 import { aLogoPng } from '../../data/logoPng.ts';
 import { expect, test } from '../../fixtures/index.ts';
 import type { App } from '../../pages/App.ts';
@@ -71,6 +72,27 @@ test.describe('two phones, one store', () => {
 
     await a.printerSettings.removeLogo("Grumpy's");
     await expect(b.printerSettings.logoPreview("Grumpy's")).toHaveCount(0);
+  });
+
+  test('[F9-07][F9-14] a late entry on the staff phone reaches the owner phone on its sale day, with when it was entered', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn, fakeCloud }) => {
+    await seedOn(a);
+    await seedOn(b, { menu: [], settings: { deviceId: DEVICE_B, staffName: "Ben's phone", menuOwner: false } });
+    await shareStore(a, b);
+    const yesterday = manilaDateKey(-1);
+
+    await b.order.open();
+    await b.order.tapProduct('Pancit');
+    await b.order.cart.review();
+    await b.review.recordFor(yesterday, '12:00');
+    await b.review.save();
+    await expect(b.order.savedNote).toContainText('Saved · Paid');
+
+    await a.history.open();
+    await expect(a.history.ordersOn(yesterday)).toHaveCount(1);
+    await expect(a.history.ordersOn(yesterday)).toContainText('Late entry');
+    await a.history.openOrderOnAnyDay(/late entry/);
+    await expect(a.slip.lateEntry).toContainText(/^Late entry Entered /);
+    expect(JSON.stringify(fakeCloud.pushed)).toContain('"enteredAt"');
   });
 
   test('a sale and a void on the staff phone reach the owner phone; reports say all phones synced', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn }) => {

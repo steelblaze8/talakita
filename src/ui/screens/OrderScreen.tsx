@@ -34,10 +34,11 @@ import { useCart, type EditTarget, type SavedNote } from '../cart/store.ts';
 import { BackupReminder } from '../components/BackupReminder.tsx';
 import { OptionSheet } from '../components/OptionSheet.tsx';
 import { QtyStepper } from '../components/QtyStepper.tsx';
+import { SaleTimeBanner } from '../components/SaleTime.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
-import { errorMessage, formatManilaDate } from '../format.ts';
-import { ROUTES, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
+import { dayKeyNoon, errorMessage, formatManilaDate, formatMonthDay } from '../format.ts';
+import { ROUTES, closeDayRoute, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
 import { PrintButton } from '../components/PrintButton.tsx';
 import { useAutoPrint } from '../print/autoPrint.ts';
 
@@ -222,6 +223,13 @@ function SavedToast({ note }: { note: SavedNote }) {
         <a className="undo-toast-button" href={href(slipRoute(note.orderId))} onClick={() => dispatch({ type: 'dismissSaved' })}>View slip</a>
         <button type="button" className="undo-toast-close" aria-label="Close" onClick={() => dispatch({ type: 'dismissSaved' })}>✕</button>
       </div>
+      {note.closeAgain && (
+        // specs/v4 F9-09: a late entry went into a closed day; re-close it from here.
+        <a className="button secondary saved-close-again" href={href(closeDayRoute(note.closeAgain.businessId, note.closeAgain.date))}
+          onClick={() => dispatch({ type: 'dismissSaved' })}>
+          Close {formatMonthDay(dayKeyNoon(note.closeAgain.date))} again
+        </a>
+      )}
       {ask && <div className="saved-print"><PrintButton orderIds={[note.orderId]} large /></div>}
     </>
   );
@@ -344,6 +352,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       )}
       {business && businesses.length > 1 && !editing && <Tip id="switcher" text="↑ Switch businesses here." shown={settings.tipsShown} />}
       {editing && <EditBanner editing={editing} netCentavos={cartTotals(state.cart).netCentavos} />}
+      {!editing && <SaleTimeBanner />}
       <header className="screen-header">
         <h1>{settings.businessName}</h1>
         <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>

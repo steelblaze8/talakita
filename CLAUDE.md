@@ -9,7 +9,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - Dexie access only through the `src/data/` repository layer (ESLint enforces).
 - Paid orders are append-only: after payment only void fields and `printStatus` change. Unpaid orders (specs/v4 F4) may also change items, totals, customer and payment fields; removed items are soft-removed (`removed: true`); an order never moves business, keeps `createdAt`, and never goes from paid back to unpaid. Every change bumps `updatedAt`. Rules: `isAllowedOrderChange` / `isAllowedItemChange` in `src/domain/order.ts`. Never hard-delete orders, items or products.
 - Timestamps stored as ISO UTC; day/quarter grouping in `Asia/Manila`.
-- Every schema change = new Dexie version + migration + backup-import migration + test.
+- Every schema change = new Dexie version + migration + backup-import migration + test. Exception (D80, D81): a new **optional, unindexed** field on a synced table (`Business.slipLogo`, `Order.enteredAt`) gets no Dexie version, since no stored data changes and bumping a synced table is advised against (D47); the backup import still checks it and a test covers an older backup without it.
 - Record any "[Claude Code: choose]" decision in `docs/DECISIONS.md`.
 
 ## Copy rules (legal)
@@ -43,3 +43,5 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 
 ## Workflow
 - Build in the milestone order of HANDOFF §12 (MVP, done), HANDOFF_v2 §5 (done), then HANDOFF_v3 §4; pause and summarize for the owner after each milestone.
+- **Run spec tasks continuously.** Once a feature's spec has passed Gate 1, work through its tasks in `specs/v4/tasks.md` (e.g. T9.2 → T9.3 → T9.4) without stopping between them. After each task: tests green, tick it, `npm run trace -- --write`, commit on the feature branch, then start the next task. At the end, push the branch and open the PR (never merge).
+- **Stop only when the owner is needed:** a task marked **Gate** (spec review, real-phone check); merging or deploying; a choice the spec leaves open that changes what the owner sees or that conflicts with the spec (anything smaller: pick a default and record it in `docs/DECISIONS.md` as "[Claude Code: choose]"); failures you can't fix without changing a spec requirement; anything destructive or outside the repo. When stopping, ask everything at once.

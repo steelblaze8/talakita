@@ -110,6 +110,8 @@ export const ORDERS_HEADER = [
   'customer',
   'payment_status',
   'paid_at',
+  /** Late entries only (specs/v4 F9-12): when the order was really saved. */
+  'entered_at',
   'payment_group_id',
 ] as const;
 
@@ -129,6 +131,7 @@ export function ordersCsv(orders: readonly Order[], range: DayRange, labels: Bus
       o.customerLabel ?? '',
       o.paymentStatus,
       o.paidAt ? manilaDateTime(o.paidAt) : '',
+      o.enteredAt ? manilaDateTime(o.enteredAt) : '',
       o.paymentGroupId ?? '',
     ]);
   return toCsv(ORDERS_HEADER, rows);

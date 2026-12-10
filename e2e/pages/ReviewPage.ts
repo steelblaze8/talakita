@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { CustomerPrompt } from '../components/CustomerPrompt.ts';
 import { PaymentSheet } from '../components/PaymentSheet.ts';
+import { ClosedDayWarning, SaleTimeBanner, SaleTimeSheet } from '../components/SaleTime.ts';
 
 export type Discount = 'None' | 'Senior' | 'PWD';
 
@@ -32,6 +33,11 @@ export class ReviewPage {
   /** "Nothing left on this order": void it instead (F4-07). */
   readonly nothingLeft: Locator;
   readonly voidInsteadButton: Locator;
+  /** Late entries (specs/v4 F9): "Sale time: Now" row, its sheet, the banner and the closed-day warning. */
+  readonly saleTimeButton: Locator;
+  readonly saleTimeSheet: SaleTimeSheet;
+  readonly saleTimeBanner: SaleTimeBanner;
+  readonly closedDayWarning: ClosedDayWarning;
 
   constructor(page: Page) {
     this.page = page;
@@ -53,6 +59,22 @@ export class ReviewPage {
     this.saveChangesButton = page.getByRole('button', { name: 'Save changes' });
     this.nothingLeft = page.getByText('Nothing left on this order.');
     this.voidInsteadButton = page.getByRole('button', { name: 'Void order…' });
+    this.saleTimeButton = page.getByRole('button', { name: /^Sale time: / });
+    this.saleTimeSheet = new SaleTimeSheet(page);
+    this.saleTimeBanner = new SaleTimeBanner(page);
+    this.closedDayWarning = new ClosedDayWarning(page);
+  }
+
+  async openSaleTime(): Promise<void> {
+    await this.saleTimeButton.click();
+  }
+
+  /** Sale time sheet → a day ('YYYY-MM-DD') and time ('HH:mm') → Use this sale time. */
+  async recordFor(dateKey: string, time: string): Promise<void> {
+    await this.openSaleTime();
+    await this.saleTimeSheet.pickDay(dateKey);
+    await this.saleTimeSheet.setTime(time);
+    await this.saleTimeSheet.use();
   }
 
   /** A line by its display name, e.g. "Pancit" or "Milktea – Okinawa, 700ml". */

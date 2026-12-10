@@ -36,7 +36,7 @@ export interface ExpectedSales {
 }
 
 type CloseOrder = Pick<Order, 'deviceId' | 'createdAt' | 'voided' | 'netCentavos'> &
-  Partial<Pick<Order, 'businessId' | 'paymentStatus' | 'paidAt' | 'voidedAt'>>;
+  Partial<Pick<Order, 'businessId' | 'paymentStatus' | 'paidAt' | 'voidedAt' | 'enteredAt'>>;
 
 const businessOf = (o: Pick<CloseOrder, 'businessId'>) => o.businessId ?? LEGACY_BUSINESS_ID;
 
@@ -208,6 +208,37 @@ export function closeIsStale(close: DayClose, orders: readonly CloseOrder[]): bo
     );
   });
 }
+
+export interface LateSinceClose {
+  count: number;
+  totalCentavos: number;
+}
+
+/**
+ * Late entries saved into a day after it was closed (specs/v4 F9-09): this
+ * phone's paid, non-voided orders of the close's business and day whose
+ * `enteredAt` is after the close. Reports show "Closed before 1 late sale"
+ * until the day is closed again (a new close is later than the entry).
+ */
+export function lateSinceClose(close: DayClose, orders: readonly CloseOrder[]): LateSinceClose {
+  const closedAt = Date.parse(close.createdAt);
+  const late = orders.filter((o) => {
+    const paid = paidTime(o);
+    return (
+      o.deviceId === close.deviceId &&
+      businessOf(o) === close.businessId &&
+      !o.voided &&
+      paid !== undefined &&
+      manilaDateKey(paid) === close.businessDate &&
+      o.enteredAt !== undefined &&
+      Date.parse(o.enteredAt) > closedAt
+    );
+  });
+  return { count: late.length, totalCentavos: sumCentavos(late.map((o) => o.netCentavos)) };
+}
+
+/** "Closed before 1 late sale" · "Closed before 2 late sales". */
+export const lateSinceCloseText = (n: number): string => `Closed before ${n} late ${n === 1 ? 'sale' : 'sales'}`;
 
 /** Starting cash to prefill: this device's most recent close of the business, else ₱0. */
 export function lastStartingCash(closes: readonly DayClose[], deviceId: string, businessId: string = LEGACY_BUSINESS_ID): number {

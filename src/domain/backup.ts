@@ -207,6 +207,8 @@ export function isOrder(v: unknown): v is Order {
     v.businessId.length > 0 &&
     oneOf('unpaid', 'paid')(v.paymentStatus) &&
     (v.paidAt === undefined || isIso(v.paidAt)) &&
+    // F9-14: a late entry's save time, never before its sale time.
+    (v.enteredAt === undefined || (isIso(v.enteredAt) && Date.parse(v.enteredAt) >= Date.parse(v.createdAt as string))) &&
     optStr(v.customerLabel) &&
     optStr(v.paymentGroupId) &&
     (v.changeCentavos === undefined || isNonNegInt(v.changeCentavos)) &&
@@ -502,6 +504,7 @@ export function parseBackup(text: string, appVersion: number = SCHEMA_VERSION): 
         ...normalizeTimes(o),
         ...(o.voidedAt !== undefined ? { voidedAt: normalizeIso(o.voidedAt) } : {}),
         ...(o.paidAt !== undefined ? { paidAt: normalizeIso(o.paidAt) } : {}),
+        ...(o.enteredAt !== undefined ? { enteredAt: normalizeIso(o.enteredAt) } : {}),
       })),
       orderItems: (orderItems as OrderItem[]).map(normalizeTimes),
       dayCloses: (dayCloses as DayClose[]).map(normalizeTimes),

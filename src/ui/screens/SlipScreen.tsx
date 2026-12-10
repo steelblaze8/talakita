@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { changeOrderCustomer, getDb, markOrderPaid, useBusinesses, useOrder, type OrderWithItems } from '../../data/index.ts';
-import { buildSlip, canEdit, cartFromItems, cleanCustomerLabel, type Settings } from '../../domain/index.ts';
+import { buildSlip, canEdit, cartFromItems, cleanCustomerLabel, type Order, type Settings } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart } from '../cart/store.ts';
 import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
@@ -9,13 +9,26 @@ import { PrintButton } from '../components/PrintButton.tsx';
 import { PaymentSheet } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { VoidSheet } from '../components/VoidSheet.tsx';
-import { errorMessage } from '../format.ts';
+import { errorMessage, formatManilaTime, formatMonthDay } from '../format.ts';
 import { getAutoPrint } from '../print/autoPrint.ts';
 import { printOrders } from '../print/printOrders.ts';
 import { ROUTES, href, navigate } from '../router.ts';
 
 type Action = 'void' | 'pay' | 'customer' | 'replaceCart';
 
+
+/**
+ * specs/v4 F9-10: "Late entry · Entered Dec 10, 9:14 AM" under the slip on
+ * screen. The slip itself, and the printed one, show the sale time only.
+ */
+function LateEntryNote({ order }: { order: Pick<Order, 'enteredAt'> }) {
+  if (!order.enteredAt) return null;
+  return (
+    <p className="late-entry-note" data-testid="late-entry">
+      <span className="tag tag-warn">Late entry</span> Entered {formatMonthDay(order.enteredAt)}, {formatManilaTime(order.enteredAt)}
+    </p>
+  );
+}
 /** Change customer on an unpaid order (specs/v4 F4-10). */
 function CustomerSheet({ data, onClose }: { data: OrderWithItems; onClose: () => void }) {
   const id = useId();
@@ -140,6 +153,7 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
           {justSaved && !data.order.voided && <p className="notice" role="status">Order saved.</p>}
           <OrderSlip business={business}
             slip={buildSlip(data.order, data.items.filter((i) => !i.removed), business?.fullName ?? settings.businessName, data.group)} />
+          <LateEntryNote order={data.order} />
           {paidOffer && !open && !data.order.voided && (
             <div className="stack" role="region" aria-label="Print the paid slip">
               <p className="notice">Paid. Print the updated slip?</p>

@@ -145,8 +145,10 @@ export interface LineSpec {
 
 export interface OrderSpec {
   lines: LineSpec[];
-  /** When the order was saved (default: now). */
+  /** When the order was saved (default: now); for a late entry, its sale time. */
   at?: Date;
+  /** Late entry (specs/v4 F9-03): when it was really entered; `at` is then the sale time. */
+  enteredAt?: Date;
   deviceId?: string;
   staffName?: string;
   /** Default: the first business that sells the first line's product. */
@@ -182,6 +184,7 @@ function cartLine({ product, qty = 1, discount = 'none', options = [] }: LineSpe
 /** A saved order (and its items), made by the app's createOrder. */
 export function anOrder(spec: OrderSpec): { order: Order; items: OrderItem[] } {
   const now = (spec.at ?? new Date()).toISOString();
+  const saved = spec.enteredAt ? spec.enteredAt.toISOString() : now;
   const built = createOrder(
     {
       lines: spec.lines.map(cartLine),
@@ -192,8 +195,9 @@ export function anOrder(spec: OrderSpec): { order: Order; items: OrderItem[] } {
       ...(spec.beneficiaries ? { beneficiaries: spec.beneficiaries } : {}),
       ...(spec.customer !== undefined ? { customerLabel: spec.customer } : {}),
       ...(spec.payLater ? { payLater: true } : {}),
+      ...(spec.enteredAt ? { saleTime: now } : {}),
     },
-    { now, newId: () => crypto.randomUUID() },
+    { now: saved, newId: () => crypto.randomUUID() },
   );
   return spec.voidReason ? { ...built, order: voidOrder(built.order, spec.voidReason, now) } : built;
 }

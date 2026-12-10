@@ -30,3 +30,6 @@ export const BACKUP_REMINDER_DAYS_SYNCED = 30;
 /** Philippine time. No DST since 1978, so UTC+8 year-round. */
 export const MANILA_TIME_ZONE = 'Asia/Manila';
 export const MANILA_UTC_OFFSET_HOURS = 8;
+
+/** A late entry's sale time may be at most this many Manila days before today (specs/v4 F9-02, owner). */
+export const LATE_ENTRY_MAX_DAYS = 14;
