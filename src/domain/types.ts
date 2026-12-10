@@ -95,8 +95,15 @@ export interface Order {
   changeCentavos?: number;
   deviceId: string;
   staffName: string;
+  /** When the sale happened (F9: a late entry's chosen sale time). Never changes. */
   createdAt: string;
   updatedAt: string;
+  /**
+   * When a late entry was really saved on the phone (specs/v4 F9-03, F9-14).
+   * Set only on late entries; missing means entered at `createdAt`. Not
+   * indexed, no Dexie version (D80's exception). Never changes.
+   */
+  enteredAt?: string;
   grossCentavos: number;
   discountCentavos: number;
   netCentavos: number;

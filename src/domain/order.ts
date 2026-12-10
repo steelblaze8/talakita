@@ -8,6 +8,7 @@
  */
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './money.ts';
+import { checkSaleTime } from './lateEntry.ts';
 import { LEGACY_BUSINESS_ID } from './product.ts';
 import { SCHEMA_VERSION } from './schema.ts';
 import type { Beneficiary, DiscountType, Order, OrderItem, SelectedOption } from './types.ts';
@@ -105,6 +106,11 @@ export interface NewOrderInput {
   customerLabel?: string;
   /** Pay later (F3-06): saved unpaid, no cash. Otherwise paid now (F3-05). */
   payLater?: boolean;
+  /**
+   * Late entry (specs/v4 F9-03): when the sale really happened, ISO UTC.
+   * Omit for a sale made now. Checked by `checkSaleTime` (F9-02).
+   */
+  saleTime?: string;
 }
 
 /** "  Ate  Joyce " → "Ate Joyce". */
@@ -140,17 +146,26 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     if (!change.ok) throw new OrderError('cash received is less than the amount due');
     changeCentavos = change.changeCentavos;
   }
+  // Late entry (F9-03): createdAt is the sale time, enteredAt the real save time.
+  let createdAt = ctx.now;
+  if (input.saleTime !== undefined) {
+    const check = checkSaleTime(input.saleTime, ctx.now);
+    if (!check.ok) throw new OrderError(check.message);
+    createdAt = new Date(input.saleTime).toISOString();
+  }
+  const late = input.saleTime !== undefined;
   const orderId = ctx.newId();
   const order: Order = {
     id: orderId,
     businessId: input.businessId ?? LEGACY_BUSINESS_ID,
     ...(customerLabel ? { customerLabel } : {}),
-    // Paid: paidAt = createdAt (F3-05). Pay later: unpaid, no paidAt (F3-06).
-    ...(input.payLater ? { paymentStatus: 'unpaid' as const } : { paymentStatus: 'paid' as const, paidAt: ctx.now }),
+    // Paid: paidAt = createdAt (F3-05, F9-04). Pay later: unpaid, no paidAt (F3-06).
+    ...(input.payLater ? { paymentStatus: 'unpaid' as const } : { paymentStatus: 'paid' as const, paidAt: createdAt }),
     deviceId: input.deviceId,
     staffName: input.staffName,
-    createdAt: ctx.now,
+    createdAt,
     updatedAt: ctx.now,
+    ...(late ? { enteredAt: ctx.now } : {}),
     grossCentavos: totals.grossCentavos,
     discountCentavos: totals.discountCentavos,
     netCentavos: totals.netCentavos,
@@ -174,7 +189,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
       discountCentavos: l.discountCentavos,
       selectedOptions: (l.selectedOptions ?? []).map((s) => ({ ...s })),
       displayName: l.displayName?.trim() || l.productName.trim(),
-      createdAt: ctx.now,
+      createdAt,
       updatedAt: ctx.now,
     }),
   );
@@ -236,7 +251,7 @@ function voidChangeOk(before: Order, after: Order): boolean {
  * `after` replace `before`? A paid or voided order only gets voided or
  * printed; a void can't be undone or rewritten. An unpaid order may also be
  * edited, renamed and paid, but never moves business, never gets a new
- * createdAt, and a paid order never goes back to unpaid. Used by the data
+ * createdAt or enteredAt (F9-06: a wrong sale time is voided and re-entered), and a paid order never goes back to unpaid. Used by the data
  * layer and by merge import.
  */
 export function isAllowedOrderChange(before: Order, after: Order): boolean {

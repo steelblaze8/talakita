@@ -9,6 +9,7 @@ export * from './product.ts';
 export * from './options.ts';
 export * from './menuCsv.ts';
 export * from './dayClose.ts';
+export * from './lateEntry.ts';
 export * from './settings.ts';
 export * from './cart.ts';
 export * from './slip.ts';
