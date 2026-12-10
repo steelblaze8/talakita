@@ -44,7 +44,7 @@ For each task:
 | T9.1 | ☑ | Domain: `checkSaleTime`, `createOrder` with a sale time and `enteredAt`, edit rules lock both, `lateSinceClose`, quarter note; backup check for `enteredAt` | F9-02..04, 06, 09, 13, 14 |
 | T9.2 | ☑ | Review: Sale time row and sheet, banner, Back to now; closed-day warning and Close again | F9-01, 05, 08, 09 |
 | T9.3 | ☑ | Late entry tag in History and slip view, Reports line, `entered_at` CSV column; sync two-context test | F9-07, 10..12, 14 |
-| T9.4 | ☐ | Regression, trace check, DECISIONS, CLAUDE.md note on the unindexed-field exception; PR | all |
+| T9.4 | ☑ | Regression, trace check, DECISIONS, CLAUDE.md note on the unindexed-field exception; PR | all |
 
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
@@ -70,3 +70,4 @@ For each task:
 - v4.11 (2026-12-10): T9.1 done: `checkSaleTime`, sale-time helpers, `createOrder` with `saleTime`/`enteredAt`, `lateSinceClose`, quarter note, backup check (`src/domain/lateEntry.ts`).
 - v4.12 (2026-12-10): T9.2 done: Sale time row and sheet on Review, "Recording for …" banner with Back to now, closed-day warning (paid late entries only) and Close again; Reports show "Closed before N late sales".
 - v4.13 (2026-12-10): T9.3 done: Late entry tag in History and under the slip view ("Entered Dec 10, 9:14 AM"), "Includes N late entries" in Reports, `entered_at` in the orders CSV, two-phone sync test. Trace 88/88.
+- v4.14 (2026-12-10): T9.4 done: full regression (unit 1099, E2E 271 on Pixel 7 + iPhone 14), trace 88/88, DECISIONS D81, CLAUDE.md note on the unindexed-field exception; PR to main.

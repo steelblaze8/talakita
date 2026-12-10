@@ -9,7 +9,7 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 - Dexie access only through the `src/data/` repository layer (ESLint enforces).
 - Paid orders are append-only: after payment only void fields and `printStatus` change. Unpaid orders (specs/v4 F4) may also change items, totals, customer and payment fields; removed items are soft-removed (`removed: true`); an order never moves business, keeps `createdAt`, and never goes from paid back to unpaid. Every change bumps `updatedAt`. Rules: `isAllowedOrderChange` / `isAllowedItemChange` in `src/domain/order.ts`. Never hard-delete orders, items or products.
 - Timestamps stored as ISO UTC; day/quarter grouping in `Asia/Manila`.
-- Every schema change = new Dexie version + migration + backup-import migration + test.
+- Every schema change = new Dexie version + migration + backup-import migration + test. Exception (D80, D81): a new **optional, unindexed** field on a synced table (`Business.slipLogo`, `Order.enteredAt`) gets no Dexie version, since no stored data changes and bumping a synced table is advised against (D47); the backup import still checks it and a test covers an older backup without it.
 - Record any "[Claude Code: choose]" decision in `docs/DECISIONS.md`.
 
 ## Copy rules (legal)

@@ -2,7 +2,7 @@
 
 Lets the seller record a sale on the day it really happened, when it was forgotten or written on paper and entered later. Today every order is stamped "now" (`createdAt = now`), so a sale from yesterday counts toward today's Sold, Collected, day close and maybe the wrong quarter.
 
-**Status: owner answered the open questions (2026-12-10). No code yet.**
+**Status: built (T9.1–T9.4, 2026-12-10); decisions in DECISIONS D81.**
 
 ## Definitions (domain)
 - **Sale time:** the moment the sale happened. Stored in `createdAt`, as today. Reports, History, slips and CSV already group by it, so a late entry lands on the right day with no change to their rules.
@@ -97,3 +97,4 @@ Scenario: [F9-08][F9-09] entering into a closed day
 *Changelog:*
 - v4.0 (2026-12-10): first draft (owner asked whether sales could be entered for the previous day).
 - v4.1 (2026-12-10): owner answers: 14 days back, sale time back to Now after every save, warn and allow on a closed day, proposed time default, every phone.
+- v4.2 (2026-12-10): built. The closed-day warning (F9-08) is for paid late entries only: a pay-later one brings no cash, so it doesn't change the close (D81).
