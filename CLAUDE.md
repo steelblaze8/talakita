@@ -43,3 +43,5 @@ Offline-first, mobile-first PWA: Sales Tracker for small PH food sellers. Full s
 
 ## Workflow
 - Build in the milestone order of HANDOFF §12 (MVP, done), HANDOFF_v2 §5 (done), then HANDOFF_v3 §4; pause and summarize for the owner after each milestone.
+- **Run spec tasks continuously.** Once a feature's spec has passed Gate 1, work through its tasks in `specs/v4/tasks.md` (e.g. T9.2 → T9.3 → T9.4) without stopping between them. After each task: tests green, tick it, `npm run trace -- --write`, commit on the feature branch, then start the next task. At the end, push the branch and open the PR (never merge).
+- **Stop only when the owner is needed:** a task marked **Gate** (spec review, real-phone check); merging or deploying; a choice the spec leaves open that changes what the owner sees or that conflicts with the spec (anything smaller: pick a default and record it in `docs/DECISIONS.md` as "[Claude Code: choose]"); failures you can't fix without changing a spec requirement; anything destructive or outside the repo. When stopping, ask everything at once.
