@@ -3,20 +3,25 @@
  * lines, Senior/PWD (unchanged rules; details optional and phone-only),
  * totals, an optional customer, and two ways to save: Paid (with the payment
  * sheet, F3-04) or Pay later (needs a customer, F3-06). In edit mode (F4-06)
- * it saves the changes to an unpaid order instead.
+ * it saves the changes to an unpaid order instead. A sale can be recorded for
+ * an earlier time (late entry, specs/v4 F9), with a warning when this phone
+ * already closed that day.
  */
 import { useId, useState, type FormEvent } from 'react';
-import { getDb, recordSale, saveOrderEdit, useOrder } from '../../data/index.ts';
+import { getDb, recordSale, saveOrderEdit, useDayCloses, useOrder, useSettings } from '../../data/index.ts';
 import { getAutoPrint } from '../print/autoPrint.ts';
 import { printOrders } from '../print/printOrders.ts';
 import {
   cartLines,
   cartTotals,
   centavosToDisplay,
+  checkSaleTime,
   cleanCustomerLabel,
+  currentClose,
   editLines,
   entryName,
   hasMarkedLines,
+  manilaDateKey,
   saveConfirmation,
   type Beneficiary,
   type BeneficiaryType,
@@ -29,9 +34,10 @@ import { useCart, type EditTarget } from '../cart/store.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
 import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
 import { PaymentSheet } from '../components/PaymentSheet.tsx';
+import { SaleTimeBanner, SaleTimeRow } from '../components/SaleTime.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { VoidSheet } from '../components/VoidSheet.tsx';
-import { errorMessage } from '../format.ts';
+import { dayKeyNoon, errorMessage, formatMonthDay } from '../format.ts';
 import { ROUTES, href, navigate, unpaidOrderRoute } from '../router.ts';
 
 const TYPE_LABEL: Record<DiscountType, string> = { none: 'None', senior: 'Senior', pwd: 'PWD' };
@@ -197,7 +203,11 @@ export function Review() {
   // or a fast tap saved it under the default business (caught by an E2E run, T4).
   const { business, loading: businessLoading } = useCurrentBusiness();
   const [marking, setMarking] = useState(() => hasMarkedLines(state.cart));
-  const [sheet, setSheet] = useState<'paid' | 'customer' | null>(null);
+  const [sheet, setSheet] = useState<'paid' | 'customer' | 'closed' | null>(null);
+  /** Cash from the payment sheet, held while the closed-day warning asks (F9-08). */
+  const [pendingCash, setPendingCash] = useState<number | undefined>(undefined);
+  const settings = useSettings();
+  const closes = useDayCloses();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editing = state.editing;
@@ -217,6 +227,14 @@ export function Review() {
   const marked = hasMarkedLines(state.cart);
   const firstMarked = state.cart.entries.find((e) => e.discountType !== 'none')?.discountType;
   const customer = cleanCustomerLabel(state.customerInput);
+  // Late entry (F9-02): a sale time that went stale (past the 14 days) blocks saving until changed.
+  const saleCheck = state.saleTime ? checkSaleTime(state.saleTime, new Date()) : null;
+  const saleTimeError = saleCheck && !saleCheck.ok ? saleCheck.message : null;
+  // F9-08: this phone already closed the sale's business and day. Only a late entry warns, and only
+  // a paid one: pay later brings no cash, so it doesn't change the close.
+  const saleDate = state.saleTime ? manilaDateKey(state.saleTime) : null;
+  const closedDay = saleDate && settings && closes && business ? currentClose(closes, settings.deviceId, saleDate, business.id) : undefined;
+  const saleDay = saleDate ? formatMonthDay(dayKeyNoon(saleDate)) : '';
 
   async function save(payment: { cashCentavos?: number | undefined } | { payLater: string }) {
     if (businessLoading) return;
@@ -231,8 +249,11 @@ export function Review() {
         beneficiaries: marked ? state.beneficiaries : [],
         ...(label ? { customerLabel: label } : {}),
         ...(later ? { payLater: true } : payment.cashCentavos !== undefined ? { cashReceivedCentavos: payment.cashCentavos } : {}),
+        ...(state.saleTime ? { saleTime: state.saleTime } : {}),
       });
-      dispatch({ type: 'saved', note: { orderId: order.id, message: saveConfirmation(order) } });
+      // F9-09: saved into a closed day: the confirmation offers to close it again.
+      const closeAgain = closedDay && saleDate && order.paymentStatus === 'paid' ? { businessId: closedDay.businessId, date: saleDate } : undefined;
+      dispatch({ type: 'saved', note: { orderId: order.id, message: saveConfirmation(order), ...(closeAgain ? { closeAgain } : {}) } });
       navigate(ROUTES.order, { replace: true });
       // specs/v4 F8-05 "Always": print after saving, never waiting for the printer (F8-09).
       if (getAutoPrint() === 'always') void printOrders([order.id], { tap: false });
@@ -255,6 +276,14 @@ export function Review() {
     }
   }
 
+  /** Paid → Done: when the day is already closed, warn first (F9-08). */
+  function paid(cashCentavos: number | undefined) {
+    if (closedDay) {
+      setPendingCash(cashCentavos);
+      setSheet('closed');
+    } else void save({ cashCentavos });
+  }
+
   function payLater() {
     if (customer) void save({ payLater: customer });
     else {
@@ -270,6 +299,7 @@ export function Review() {
         <a href={href(ROUTES.order)} className="link">‹ Add more</a>
       </header>
       {editing && <p className="muted">{editing.customer}’s order · unpaid</p>}
+      {!editing && <SaleTimeBanner />}
 
       <ul className="list checkout-lines" aria-label="Order items">
         {state.cart.entries.map((e, i) => (
@@ -291,6 +321,8 @@ export function Review() {
         <Totals totals={totals} />
         {!editing && (
           <>
+            <SaleTimeRow />
+            {saleTimeError && <p className="error" role="alert">{saleTimeError}</p>}
             <div className="field">
               <label htmlFor={customerId}>Customer (optional)</label>
               <input id={customerId} value={state.customerInput} autoComplete="off" placeholder="Ate Joy, Table 2"
@@ -312,10 +344,10 @@ export function Review() {
         </div>
       ) : (
         <div className="cart-bar review-actions">
-          <button type="button" className="cart-bar-button secondary center" disabled={saving || businessLoading} onClick={payLater}>
+          <button type="button" className="cart-bar-button secondary center" disabled={saving || businessLoading || !!saleTimeError} onClick={payLater}>
             Pay later
           </button>
-          <button type="button" className="cart-bar-button save" disabled={saving || businessLoading}
+          <button type="button" className="cart-bar-button save" disabled={saving || businessLoading || !!saleTimeError}
             onClick={() => { setError(null); setSheet('paid'); }}>
             <span>Paid</span>
             <strong>{centavosToDisplay(totals.netCentavos)}</strong>
@@ -326,7 +358,17 @@ export function Review() {
       {sheet === 'paid' && (
         <PaymentSheet dueCentavos={totals.netCentavos} cashInput={state.cashInput}
           onCashChange={(cashInput) => dispatch({ type: 'setCash', cashInput })} saving={saving} error={error}
-          onDone={(cashCentavos) => void save({ cashCentavos })} onClose={() => setSheet(null)} />
+          onDone={paid} onClose={() => setSheet(null)} />
+      )}
+      {sheet === 'closed' && (
+        <Sheet title={`${saleDay} is already closed for ${business?.label ?? 'this business'}.`} onClose={() => setSheet(null)}>
+          <p>This sale will change its expected cash.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="row">
+            <button type="button" className="secondary grow" onClick={() => setSheet(null)}>Cancel</button>
+            <button type="button" className="grow" disabled={saving} onClick={() => void save({ cashCentavos: pendingCash })}>Save anyway</button>
+          </div>
+        </Sheet>
       )}
       {sheet === 'customer' && (
         <CustomerPrompt saving={saving} error={error} onSave={(label) => void save({ payLater: label })} onClose={() => setSheet(null)} />

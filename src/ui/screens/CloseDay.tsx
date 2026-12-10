@@ -246,12 +246,16 @@ function HistoryList({ closes, today, businesses }: { closes: readonly DayClose[
   );
 }
 
-export function CloseDay({ settings }: { settings: Settings }) {
+export function CloseDay({ settings, initial }: {
+  settings: Settings;
+  /** Opened for a business and date, e.g. "Close Dec 9 again" after a late entry (specs/v4 F9-09). */
+  initial?: { date: string; businessId: string } | undefined;
+}) {
   const id = useId();
   const today = manilaDateKey(new Date());
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => (initial && initial.date <= today ? initial.date : today));
   const [reclosing, setReclosing] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initial?.businessId ?? null);
   const countRef = useRef<HTMLInputElement>(null);
   const orders = useFlowOrders({ fromKey: date, toKey: date });
   const closes = useDayCloses();

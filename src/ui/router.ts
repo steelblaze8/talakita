@@ -17,7 +17,11 @@ export const ROUTES = {
   /** End-of-day close (HANDOFF_v2 §4), reached from Reports. */
   close: '/close',
 } as const;
-export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}` | `/unpaid/${string}`;
+export type Route = (typeof ROUTES)[keyof typeof ROUTES] | `/slip/${string}` | `/order/${string}` | `/unpaid/${string}` | `/close/${string}`;
+
+/** Close day for a business and date (specs/v4 F9-09 "Close Dec 9 again"). */
+export const closeDayRoute = (businessId: string, date: string): Route =>
+  `/close/${encodeURIComponent(date)}/${encodeURIComponent(businessId)}`;
 
 /** Slip right after saving a sale. */
 export const slipRoute = (orderId: string): Route => `/slip/${encodeURIComponent(orderId)}`;
@@ -35,7 +39,7 @@ export type Location =
   | { name: 'reports' }
   | { name: 'products' }
   | { name: 'settings' }
-  | { name: 'close' }
+  | { name: 'close'; date?: string; businessId?: string }
   | { name: 'slip'; orderId: string }
   | { name: 'orderDetail'; orderId: string; from: 'history' | 'unpaid' };
 
@@ -52,6 +56,8 @@ const SIMPLE: Record<string, Location> = {
 export function parseLocation(path: string): Location {
   const simple = SIMPLE[path];
   if (simple) return simple;
+  const close = /^\/close\/(\d{4}-\d{2}-\d{2})\/([^/]+)$/.exec(path);
+  if (close?.[1] && close[2]) return { name: 'close', date: close[1], businessId: decodeURIComponent(close[2]) };
   const m = /^\/(slip|order|unpaid)\/([^/]+)$/.exec(path);
   if (m?.[2]) {
     const orderId = decodeURIComponent(m[2]);

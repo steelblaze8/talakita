@@ -49,7 +49,10 @@ function Screen({ location, settings }: { location: Location; settings: Settings
     case 'reports':
       return <Reports />;
     case 'close':
-      return <CloseDay settings={settings} />;
+      return (
+        <CloseDay key={`${location.date ?? ''}/${location.businessId ?? ''}`} settings={settings}
+          initial={location.date && location.businessId ? { date: location.date, businessId: location.businessId } : undefined} />
+      );
     case 'settings':
       return (
         <SettingsScreen

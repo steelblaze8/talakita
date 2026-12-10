@@ -1558,3 +1558,22 @@ button.chip {
   padding: 0.25rem;
   background: #fff;
 }
+
+/* ---------- Late entries (specs/v4 F9) ---------- */
+
+/* F9-05: the warning colour (price-banner), never a business colour. */
+.sale-time-banner {
+  margin-bottom: 0.5rem;
+}
+
+.sale-time-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.saved-close-again {
+  display: flex;
+  max-width: 38rem;
+  margin: 0 auto 0.5rem;
+}

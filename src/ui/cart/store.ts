@@ -36,6 +36,13 @@ export interface CartState {
   saved?: SavedNote;
   /** Edit mode (specs/v4 F4-06): the cart holds this unpaid order's lines. Stored, so a reload keeps it. */
   editing?: EditTarget;
+  /**
+   * Late entry (specs/v4 F9-01, F9-05): when this sale happened, ISO UTC;
+   * missing = Now. Back to Now after every save, on Back to now and when the
+   * cart empties. Stored like the cart, so a reload keeps it; session storage
+   * ends with the app, so reopening is back to Now.
+   */
+  saleTime?: string;
 }
 
 export interface EditTarget {
@@ -58,6 +65,8 @@ export interface SavedNote {
   orderId: string;
   /** "Saved · Paid · Change ₱62.00". */
   message: string;
+  /** Saved into a day this phone already closed (F9-09): offer "Close Dec 9 again". */
+  closeAgain?: { businessId: string; date: string };
 }
 
 export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '', customerInput: '' };
@@ -76,6 +85,8 @@ export type CartAction =
   | { type: 'setBeneficiaries'; beneficiaries: Beneficiary[] }
   | { type: 'setCash'; cashInput: string }
   | { type: 'setCustomer'; customerInput: string }
+  /** Sale time (F9-01); undefined = Now. */
+  | { type: 'setSaleTime'; saleTime?: string | undefined }
   /** The order was saved: empty the cart and show the confirmation. */
   | { type: 'saved'; note: SavedNote }
   | { type: 'dismissSaved' }
@@ -87,7 +98,12 @@ export type CartAction =
 const STARTS_NEXT_ORDER = new Set<CartAction['type']>(['add', 'addConfigured', 'addCustom', 'setProductQty', 'increaseLast']);
 
 export function cartReducer(state: CartState, action: CartAction): CartState {
-  const next = reduce(state, action);
+  let next = reduce(state, action);
+  // F9-05: an emptied cart is back to Now, so the next order is never backdated by accident.
+  if (next.saleTime !== undefined && next.cart.entries.length === 0) {
+    const { saleTime: _t, ...rest } = next;
+    next = rest;
+  }
   if (next.saved && STARTS_NEXT_ORDER.has(action.type) && next.cart !== state.cart) {
     const { saved: _saved, ...rest } = next;
     return rest;
@@ -138,6 +154,10 @@ function reduce(state: CartState, action: CartAction): CartState {
       return { ...state, cashInput: action.cashInput };
     case 'setCustomer':
       return { ...state, customerInput: action.customerInput };
+    case 'setSaleTime': {
+      const { saleTime: _t, ...rest } = state;
+      return action.saleTime === undefined ? rest : { ...rest, saleTime: action.saleTime };
+    }
     case 'saved':
       return { ...EMPTY_STATE, saved: action.note };
     case 'dismissSaved': {
@@ -165,6 +185,9 @@ export function loadCartState(): CartState {
       cashInput: typeof parsed.cashInput === 'string' ? parsed.cashInput : '',
       customerInput: typeof parsed.customerInput === 'string' ? parsed.customerInput : '',
       ...(isEditTarget(parsed.editing) ? { editing: parsed.editing } : {}),
+      ...(typeof parsed.saleTime === 'string' && !Number.isNaN(Date.parse(parsed.saleTime)) && parsed.cart.entries.length > 0
+        ? { saleTime: parsed.saleTime }
+        : {}),
     };
   } catch {
     return EMPTY_STATE;

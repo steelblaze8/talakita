@@ -5,6 +5,7 @@ import { BottomNav } from '../components/BottomNav.ts';
 import { BusinessSwitcher } from '../components/BusinessSwitcher.ts';
 import { CartBar } from '../components/CartBar.ts';
 import { OptionSheet } from '../components/OptionSheet.ts';
+import { SaleTimeBanner } from '../components/SaleTime.ts';
 
 export interface CustomItemInput {
   price: string;
@@ -47,6 +48,10 @@ export class OrderPage {
   readonly cancelEditButton: Locator;
   /** One-time first-launch tips (specs/v4 F7-06). */
   readonly tips: Locator;
+  /** "Recording for Wed, Dec 9 · 6:30 PM" (specs/v4 F9-05). */
+  readonly saleTimeBanner: SaleTimeBanner;
+  /** "Close Dec 9 again" after a late entry into a closed day (F9-09). */
+  readonly closeAgainLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -71,6 +76,13 @@ export class OrderPage {
     this.editBanner = page.getByRole('region', { name: 'Edit mode' });
     this.cancelEditButton = this.editBanner.getByRole('button', { name: 'Cancel' });
     this.tips = page.getByRole('note', { name: 'Tip' });
+    this.saleTimeBanner = new SaleTimeBanner(page);
+    this.closeAgainLink = page.getByRole('link', { name: /^Close .+ again$/ });
+  }
+
+  async closeAgain(): Promise<void> {
+    await this.closeAgainLink.click();
+    await this.page.getByRole('heading', { level: 1, name: 'Close day' }).waitFor();
   }
 
   tip(text: string): Locator {

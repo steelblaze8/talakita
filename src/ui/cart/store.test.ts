@@ -172,3 +172,34 @@ describe('cart persistence (sessionStorage)', () => {
     expect(loadCartState()).toBe(EMPTY_STATE);
   });
 });
+
+describe('sale time (specs/v4 F9-05)', () => {
+  const dec9 = '2026-12-09T10:30:00.000Z';
+  const withSaleTime = (): CartState =>
+    cartReducer(cartReducer(EMPTY_STATE, { type: 'add', product: pancit }), { type: 'setSaleTime', saleTime: dec9 });
+
+  beforeEach(() => vi.stubGlobal('sessionStorage', memoryStorage()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('[F9-05] is set by the sheet and back to Now on Back to now', () => {
+    const s = withSaleTime();
+    expect(s.saleTime).toBe(dec9);
+    expect(cartReducer(s, { type: 'setSaleTime' })).not.toHaveProperty('saleTime');
+  });
+
+  it('[F9-05] goes back to Now after every save and when the cart is cleared or emptied', () => {
+    const s = withSaleTime();
+    expect(cartReducer(s, { type: 'saved', note: { orderId: 'o1', message: 'Saved' } })).not.toHaveProperty('saleTime');
+    expect(cartReducer(s, { type: 'clear' })).not.toHaveProperty('saleTime');
+    expect(cartReducer(s, { type: 'setProductQty', product: pancit, qty: 0 })).not.toHaveProperty('saleTime');
+  });
+
+  it('[F9-05] survives a reload with the cart, never without it', () => {
+    saveCartState(withSaleTime());
+    expect(loadCartState().saleTime).toBe(dec9);
+    sessionStorage.setItem('talakita.cart', JSON.stringify({ ...EMPTY_STATE, customerInput: 'Ate Joy', saleTime: dec9 }));
+    expect(loadCartState()).not.toHaveProperty('saleTime');
+    sessionStorage.setItem('talakita.cart', JSON.stringify({ ...withSaleTime(), saleTime: 'yesterday' }));
+    expect(loadCartState()).not.toHaveProperty('saleTime');
+  });
+});

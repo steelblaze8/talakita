@@ -42,7 +42,7 @@ For each task:
 |---|---|---|---|
 | T9.0 | ☑ | Spec files. **Gate 1: owner review** (open questions answered 2026-12-10). | — |
 | T9.1 | ☑ | Domain: `checkSaleTime`, `createOrder` with a sale time and `enteredAt`, edit rules lock both, `lateSinceClose`, quarter note; backup check for `enteredAt` | F9-02..04, 06, 09, 13, 14 |
-| T9.2 | ☐ | Review: Sale time row and sheet, banner, Back to now; closed-day warning and Close again | F9-01, 05, 08, 09 |
+| T9.2 | ☑ | Review: Sale time row and sheet, banner, Back to now; closed-day warning and Close again | F9-01, 05, 08, 09 |
 | T9.3 | ☐ | Late entry tag in History and slip view, Reports line, `entered_at` CSV column; sync two-context test | F9-07, 10..12, 14 |
 | T9.4 | ☐ | Regression, trace check, DECISIONS, CLAUDE.md note on the unindexed-field exception; PR | all |
 
@@ -68,3 +68,4 @@ For each task:
 - v4.9 (2026-12-09): T8.7: logo size 28mm confirmed by the owner; full regression; PR to main.
 - v4.10 (2026-12-10): F9 late entries tasks (T9.0–T9.4). T9.0 done: owner answered the open questions (14 days, back to Now after each save).
 - v4.11 (2026-12-10): T9.1 done: `checkSaleTime`, sale-time helpers, `createOrder` with `saleTime`/`enteredAt`, `lateSinceClose`, quarter note, backup check (`src/domain/lateEntry.ts`).
+- v4.12 (2026-12-10): T9.2 done: Sale time row and sheet on Review, "Recording for …" banner with Back to now, closed-day warning (paid late entries only) and Close again; Reports show "Closed before N late sales".

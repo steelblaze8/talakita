@@ -25,6 +25,11 @@ export class HistoryPage {
     this.showMoreButton = page.getByRole('button', { name: 'Show 7 more days' });
   }
 
+  /** A day group by its Manila date key, e.g. '2026-12-09'. */
+  day(dateKey: string): Locator {
+    return this.page.getByRole('region', { name: dateKey, exact: true });
+  }
+
   /** An order's link, by its amount, e.g. /₱120\.00/, or /voided/. */
   orderLink(name: RegExp): Locator {
     return this.latestDay.getByRole('link', { name });

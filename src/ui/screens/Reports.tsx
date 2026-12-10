@@ -9,6 +9,8 @@ import {
   centavosToDisplay,
   closeIsStale,
   closeStatusText,
+  lateSinceClose,
+  lateSinceCloseText,
   closesForDate,
   estimateTax,
   manilaDateKey,
@@ -250,12 +252,20 @@ function CloseStatus({ date, orders, businesses }: { date: string; orders: reado
         return (
           <div key={b.id} className="stack">
             {current.length === 0 && <p className="muted">{prefix(b)}Not closed yet.</p>}
-            {current.map((c) => (
-              <p key={c.id}>
-                {prefix(b)}{closeStatusText(c)}
-                {closeIsStale(c, orders) && <span className="tag tag-warn">Sales changed</span>}
-              </p>
-            ))}
+            {current.map((c) => {
+              // specs/v4 F9-09: late entries saved after this close, until the day is closed again.
+              const late = lateSinceClose(c, orders);
+              return (
+                <p key={c.id}>
+                  {prefix(b)}{closeStatusText(c)}
+                  {late.count > 0 ? (
+                    <span className="tag tag-warn">{lateSinceCloseText(late.count)}</span>
+                  ) : (
+                    closeIsStale(c, orders) && <span className="tag tag-warn">Sales changed</span>
+                  )}
+                </p>
+              );
+            })}
             {current.length > 1 && (
               <p data-testid="combined-close">
                 <strong>{prefix(b)}All phones</strong> · Expected {centavosToDisplay(combined.expectedCashCentavos)} · Counted{' '}

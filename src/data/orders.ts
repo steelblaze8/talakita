@@ -38,6 +38,8 @@ export interface Sale {
   customerLabel?: string;
   /** Save unpaid (F3-06). */
   payLater?: boolean;
+  /** Late entry (specs/v4 F9-03): when the sale happened, ISO UTC. Omit for now. */
+  saleTime?: string;
 }
 
 export interface OrderWithItems {
