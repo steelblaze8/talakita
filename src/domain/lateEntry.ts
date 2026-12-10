@@ -4,7 +4,7 @@
  * day; `enteredAt` keeps when it was really saved (constitution rule 4).
  */
 import { LATE_ENTRY_MAX_DAYS } from './constants.ts';
-import { addDays, manilaDateKey, manilaDayStartUtc, manilaQuarter, quarterLabel } from './time.ts';
+import { addDays, isInRange, manilaDateKey, manilaDayStartUtc, manilaQuarter, quarterLabel, type DayRange } from './time.ts';
 import type { Order } from './types.ts';
 
 /** Default time when a past day is picked (F9-01, owner): 12:00 PM. */
@@ -71,3 +71,20 @@ export function saleQuarterNote(saleTime: string, now: string | Date): string | 
   const earlier = sale.year < current.year || (sale.year === current.year && sale.quarter < current.quarter);
   return earlier ? `This sale counts in ${quarterLabel(sale)}` : undefined;
 }
+
+/**
+ * F9-11: the non-voided late entries sold in a period (by sale time), for
+ * one business or all. Reports say "Includes 2 late entries".
+ */
+export function lateEntryCount(
+  orders: readonly Pick<Order, 'createdAt' | 'voided' | 'businessId' | 'enteredAt'>[],
+  range: DayRange,
+  businessId?: string,
+): number {
+  return orders.filter(
+    (o) => isLateEntry(o) && !o.voided && (businessId === undefined || o.businessId === businessId) && isInRange(manilaDateKey(o.createdAt), range),
+  ).length;
+}
+
+/** "Includes 1 late entry" · "Includes 2 late entries". */
+export const lateEntriesText = (n: number): string => `Includes ${n} late ${n === 1 ? 'entry' : 'entries'}`;

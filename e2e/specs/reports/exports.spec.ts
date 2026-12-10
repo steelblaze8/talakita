@@ -29,9 +29,9 @@ test('[F5-07][F5-08] the orders CSV has business, customer and payment columns, 
   await settings.open();
 
   const all = csvLines(await settings.exportFile('Orders CSV', browserName)).lines;
-  expect(all[0]).toBe('order_id,date,business,staff,gross,discount,net,voided,void_reason,customer,payment_status,paid_at,payment_group_id');
+  expect(all[0]).toBe('order_id,date,business,staff,gross,discount,net,voided,void_reason,customer,payment_status,paid_at,entered_at,payment_group_id');
   expect(all).toHaveLength(4);
-  expect(all.find((l) => l.includes('Ate Joy'))).toMatch(/,Grumpy's,.*,Ate Joy,unpaid,,$/);
+  expect(all.find((l) => l.includes('Ate Joy'))).toMatch(/,Grumpy's,.*,Ate Joy,unpaid,,,$/);
 
   await settings.chooseExportBusiness("Grumpy's");
   const file = await settings.exportFile('Sales CSV', browserName);

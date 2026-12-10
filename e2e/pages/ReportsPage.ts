@@ -27,6 +27,8 @@ export class ReportsPage {
   readonly byPhone: Locator;
   readonly byOption: Locator;
   readonly closeDayLink: Locator;
+  /** "Includes 2 late entries" under the summary (specs/v4 F9-11). */
+  readonly lateEntries: Locator;
   readonly dayCloseStatus: Locator;
   readonly combinedClose: Locator;
   /** "All phones synced" / "Phone B last synced …" (cloud sync only). */
@@ -52,6 +54,7 @@ export class ReportsPage {
     this.byPhone = page.getByRole('table', { name: 'By phone' });
     this.byOption = page.getByRole('region', { name: 'Sales by option' });
     this.closeDayLink = page.getByRole('link', { name: 'Close day' });
+    this.lateEntries = page.getByTestId('late-entries');
     this.dayCloseStatus = page.getByRole('region', { name: 'Day close' });
     this.combinedClose = page.getByTestId('combined-close');
   }

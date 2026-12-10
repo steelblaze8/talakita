@@ -30,6 +30,11 @@ export class HistoryPage {
     return this.page.getByRole('region', { name: dateKey, exact: true });
   }
 
+  /** The order rows of a day. */
+  ordersOn(dateKey: string): Locator {
+    return this.day(dateKey).getByRole('listitem');
+  }
+
   /** An order's link, by its amount, e.g. /₱120\.00/, or /voided/. */
   orderLink(name: RegExp): Locator {
     return this.latestDay.getByRole('link', { name });

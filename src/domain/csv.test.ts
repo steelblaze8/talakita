@@ -144,9 +144,9 @@ describe('export files', () => {
 
   it('orders: one row per order', () => {
     expect(body(ordersCsv([o1, o2, outside], range))).toEqual([
-      ['order_id', 'date', 'business', 'staff', 'gross', 'discount', 'net', 'voided', 'void_reason', 'customer', 'payment_status', 'paid_at', 'payment_group_id'],
-      ['o2', '2026-04-10 07:00', 'stall', "Ana's phone", '100.00', '0.00', '100.00', 'yes', 'Wrong, re-entered', '', 'paid', '2026-04-10 07:00', ''],
-      ['o1', '2026-04-10 12:05', 'stall', "Ana's phone", '190.00', '24.00', '166.00', 'no', '', '', 'paid', '2026-04-10 12:05', ''],
+      ['order_id', 'date', 'business', 'staff', 'gross', 'discount', 'net', 'voided', 'void_reason', 'customer', 'payment_status', 'paid_at', 'entered_at', 'payment_group_id'],
+      ['o2', '2026-04-10 07:00', 'stall', "Ana's phone", '100.00', '0.00', '100.00', 'yes', 'Wrong, re-entered', '', 'paid', '2026-04-10 07:00', '', ''],
+      ['o1', '2026-04-10 12:05', 'stall', "Ana's phone", '190.00', '24.00', '166.00', 'no', '', '', 'paid', '2026-04-10 12:05', '', ''],
     ]);
   });
 
@@ -209,11 +209,11 @@ describe('business, customer and payment columns (specs/v4 F5-07..09)', () => {
     const c = owe('Kuya Ben', 'stall', '2026-04-10T03:00:00.000Z', line('Hibiscus', 10_000));
     const paid = payGroup([a.order, b.order], { now, newId: () => 'grp-1' }).orders;
     const rows = body(ordersCsv([...paid, c.order], range, LABELS));
-    expect(rows[0]!.slice(-4)).toEqual(['customer', 'payment_status', 'paid_at', 'payment_group_id']);
-    expect(rows.slice(1).map((r) => [r[2], ...r.slice(-4)])).toEqual([
-      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', 'grp-1'],
-      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', 'grp-1'],
-      ['Food Stall', 'Kuya Ben', 'unpaid', '', ''],
+    expect(rows[0]!.slice(-5)).toEqual(['customer', 'payment_status', 'paid_at', 'entered_at', 'payment_group_id']);
+    expect(rows.slice(1).map((r) => [r[2], ...r.slice(-5)])).toEqual([
+      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', '', 'grp-1'],
+      ["Grumpy's", 'Ate Joy', 'paid', '2026-04-10 12:00', '', 'grp-1'],
+      ['Food Stall', 'Kuya Ben', 'unpaid', '', '', ''],
     ]);
   });
 

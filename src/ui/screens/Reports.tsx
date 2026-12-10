@@ -15,6 +15,8 @@ import {
   estimateTax,
   manilaDateKey,
   manilaDateTime,
+  lateEntriesText,
+  lateEntryCount,
   moneyFlow,
   moneyFlowByBusiness,
   percentageTaxDeadline,
@@ -68,11 +70,13 @@ function ByBusiness({ rows, businesses }: { rows: (MoneyFlow & { businessId: str
   );
 }
 
-function SummaryCard({ title, summary, flow, byBusiness }: {
+function SummaryCard({ title, summary, flow, byBusiness, lateEntries = 0 }: {
   title: string;
   summary: SalesSummary;
   flow: MoneyFlow;
   byBusiness?: ReactNode | undefined;
+  /** Late entries sold in the period (specs/v4 F9-11). */
+  lateEntries?: number;
 }) {
   return (
     <section className="card stack" aria-label={title}>
@@ -95,6 +99,7 @@ function SummaryCard({ title, summary, flow, byBusiness }: {
           {summary.voidedCount} ({centavosToDisplay(summary.voidedNetCentavos)})
         </dd>
       </dl>
+      {lateEntries > 0 && <p className="muted small" data-testid="late-entries">{lateEntriesText(lateEntries)}</p>}
       {byBusiness}
       {summary.byStaff.length > 1 && (
         <table className="table" aria-label="By phone">
@@ -304,6 +309,7 @@ function PeriodReport({ range, title, quarter, settings, businesses, businessId 
   return (
     <>
       <SummaryCard title={title} summary={summarizeSales(data.orders, range, businessId)} flow={moneyFlow(flowOrders, range, businessId)}
+        lateEntries={lateEntryCount(data.orders, range, businessId)}
         byBusiness={!businessId && businesses.length > 1
           ? <ByBusiness rows={moneyFlowByBusiness(flowOrders, range, businesses.map((b) => b.id))} businesses={businesses} />
           : undefined} />

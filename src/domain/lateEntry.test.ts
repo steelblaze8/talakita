@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildBackup, isOrder, parseBackup } from './backup.ts';
+import { ORDERS_HEADER, ordersCsv } from './csv.ts';
 import { LATE_ENTRY_MAX_DAYS } from './constants.ts';
 import { closeIsStale, createDayClose, currentClose, expectedSalesFor, lateSinceClose, lateSinceCloseText } from './dayClose.ts';
 import {
@@ -7,13 +8,16 @@ import {
   defaultSaleTime,
   earliestSaleDay,
   isLateEntry,
+  lateEntriesText,
+  lateEntryCount,
   saleDayKeys,
   saleQuarterNote,
   saleTimeOn,
 } from './lateEntry.ts';
 import { createOrder, isAllowedItemChange, isAllowedOrderChange, OrderError, voidOrder, type CartLine } from './order.ts';
 import { markPaid } from './payment.ts';
-import { moneyFlow } from './reports.ts';
+import { groupOrdersByDay, moneyFlow } from './reports.ts';
+import { renderSlipText, slipToText, buildSlip } from './slip.ts';
 import { makeDayClose, makeItem, makeOrder } from './testing/fixtures.ts';
 import { manilaDateTime } from './time.ts';
 import type { Order } from './types.ts';
@@ -252,5 +256,48 @@ describe('backup carries enteredAt (F9-14)', () => {
     expect(isOrder({ ...late, enteredAt: 42 })).toBe(false);
     expect(isOrder({ ...late, enteredAt: '2026-12-09T10:29:00.000Z' })).toBe(false);
     expect(parseBackup(backupWith([{ ...late, enteredAt: '2026-12-09T10:29:00.000Z' }]))).toMatchObject({ ok: false, error: expect.stringMatching(/orders #1/) });
+  });
+});
+
+describe('showing late entries (F9-10 – F9-12)', () => {
+  const late = makeOrder({ id: 'o-late', businessId: 'grumpys', createdAt: DEC9_630PM, enteredAt: NOW });
+  const now9 = makeOrder({ id: 'o-dec9', businessId: 'grumpys', createdAt: '2026-12-09T05:00:00.000Z' });
+
+  it('[F9-12] the orders CSV has entered_at after paid_at, empty unless a late entry', () => {
+    const rows = ordersCsv([late, now9], day('2026-12-09')).replace(/^\uFEFF/, '').trim().split('\r\n').map((r) => r.split(','));
+    const at = ORDERS_HEADER.indexOf('entered_at');
+    expect(at).toBe(ORDERS_HEADER.indexOf('paid_at') + 1);
+    expect(rows[0]![at]).toBe('entered_at');
+    expect(rows.find((r) => r[0] === 'o-late')![at]).toBe('2026-12-10 09:14');
+    expect(rows.find((r) => r[0] === 'o-late')![1]).toBe('2026-12-09 18:30'); // date is the sale time
+    expect(rows.find((r) => r[0] === 'o-dec9')![at]).toBe('');
+  });
+
+  it('[F9-11] counts the late entries sold in the period, not voided ones, by business', () => {
+    const voided = { ...late, id: 'o-void', voided: true };
+    const stall = { ...late, id: 'o-stall', businessId: 'stall' };
+    const orders = [late, now9, voided, stall];
+    expect(lateEntryCount(orders, day('2026-12-09'))).toBe(2);
+    expect(lateEntryCount(orders, day('2026-12-09'), 'grumpys')).toBe(1);
+    expect(lateEntryCount(orders, day('2026-12-10'))).toBe(0); // counts on the sale day, not the entry day
+    expect(lateEntriesText(1)).toBe('Includes 1 late entry');
+    expect(lateEntriesText(2)).toBe('Includes 2 late entries');
+  });
+
+  it('[F9-10] History lists late entries on their sale day; at the same sale time, by when they were entered', () => {
+    const first = { ...late, id: 'o-first', enteredAt: '2026-12-10T01:00:00.000Z' };
+    const groups = groupOrdersByDay([first, now9, late]);
+    expect(groups.map((g) => g.dateKey)).toEqual(['2026-12-09']);
+    expect(groups[0]!.orders.map((o) => o.id)).toEqual(['o-late', 'o-first', 'o-dec9']);
+  });
+
+  it('[F9-10] the printed slip and the slip text show the sale time, with no late-entry line', () => {
+    const { order, items } = createOrder({ ...base, lines: [line('Beef Tapa', 10_900)], saleTime: DEC9_630PM }, { now: NOW, newId: ids() });
+    const printed = renderSlipText(order, items, { fullName: "Grumpy's" }).map((l) => l.text).join('\n');
+    const text = slipToText(buildSlip(order, items, "Grumpy's"));
+    for (const out of [printed, text]) {
+      expect(out).toContain('2026-12-09 18:30');
+      expect(out).not.toMatch(/late|entered|2026-12-10/i);
+    }
   });
 });
