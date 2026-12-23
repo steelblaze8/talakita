@@ -13,6 +13,7 @@ import {
   type Order,
   type OrderItem,
   type PaymentGroup,
+  type PaymentMethod,
 } from '../domain/index.ts';
 import { systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 import { changedFields, changeOrder, listItemsForOrders, loadOrder, withBeneficiaries, writeOrderChange } from './orders.ts';
@@ -35,9 +36,15 @@ export async function listUnpaid(db: TalaKitaDB): Promise<{ orders: Order[]; ite
   });
 }
 
-/** Mark paid (F4-04): paid today, with cash and change if entered. */
-export function markOrderPaid(db: TalaKitaDB, id: string, cashCentavos: number | undefined, deps: Deps = systemDeps): Promise<Order> {
-  return changeOrder(db, id, (o) => markPaid(o, { ...(cashCentavos !== undefined ? { cashCentavos } : {}), now: deps.now() }));
+/** Mark paid (F4-04): paid today, with cash and change if entered, or by GCash or Maya (F10). */
+export function markOrderPaid(
+  db: TalaKitaDB,
+  id: string,
+  cashCentavos: number | undefined,
+  deps: Deps = systemDeps,
+  method: PaymentMethod = 'cash',
+): Promise<Order> {
+  return changeOrder(db, id, (o) => markPaid(o, { method, ...(cashCentavos !== undefined ? { cashCentavos } : {}), now: deps.now() }));
 }
 
 /** Pay all (F4-05, F4-12): one payment group per business; returns the groups. */
@@ -47,10 +54,11 @@ export async function payOrders(
   cash: number | undefined,
   deps: Deps = systemDeps,
   labels?: Readonly<Record<string, string>>,
+  method: PaymentMethod = 'cash',
 ): Promise<PaymentGroup[]> {
   return db.transaction('rw', [db.orders, db.beneficiaries, db.paymentGroups], async () => {
     const current = await Promise.all(orderIds.map((id) => loadOrder(db, id)));
-    const paid = payGroup(current, { ...(cash !== undefined ? { cash } : {}), now: deps.now(), newId: deps.newId, ...(labels ? { labels } : {}) });
+    const paid = payGroup(current, { method, ...(cash !== undefined ? { cash } : {}), now: deps.now(), newId: deps.newId, ...(labels ? { labels } : {}) });
     await db.paymentGroups.bulkAdd(paid.groups);
     for (const [i, next] of paid.orders.entries()) await writeOrderChange(db, current[i]!, next);
     return paid.groups;
@@ -73,11 +81,13 @@ export async function saveOrderEdit(
   lines: readonly EditLine[],
   beneficiaries: readonly Beneficiary[],
   deps: Deps = systemDeps,
+  /** The order's note (F11-05); omit to leave it. */
+  note?: string,
 ): Promise<{ order: Order; items: OrderItem[] }> {
   return db.transaction('rw', [db.orders, db.orderItems, db.beneficiaries], async () => {
     const current = await loadOrder(db, id);
     const items = await db.orderItems.where('orderId').equals(id).toArray();
-    const edit = applyEdit(current, items, lines, { now: deps.now(), newId: deps.newId });
+    const edit = applyEdit(current, items, lines, { now: deps.now(), newId: deps.newId, ...(note !== undefined ? { note } : {}) });
     const marked = edit.items.some((i) => !i.removed && i.discountType !== 'none');
     const details = marked ? beneficiaries.map((b) => ({ ...b })) : [];
     const next: Order = { ...edit.order, beneficiaries: details };

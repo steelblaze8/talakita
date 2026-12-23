@@ -21,6 +21,8 @@ export interface SeedBusiness {
 
 export interface SeedProduct {
   key: string;
+  /** For a product the owner added by hand first: the id it has on their phones (specs/v4 F15-02). */
+  id?: string;
   name: string;
   category: string;
   icon?: string;
@@ -117,12 +119,14 @@ export function parseSeedMenu(raw: unknown): SeedMenu {
       prices[biz] = price(v, key);
     }
     if (Object.keys(prices).length === 0) throw new SeedError(`${key}: no business sells it`);
+    // A preset's name, or the group itself (products added by hand, F15).
     const groups = (Array.isArray(p.optionGroups) ? p.optionGroups : []).map((g, i) => ({
-      ...preset(presets[String(g)], String(g), key),
+      ...(isObj(g) ? preset(g, slug(str(g.name, `${key} option group`)), key) : preset(presets[String(g)], String(g), key)),
       sortOrder: i,
     }));
     return {
       key,
+      ...(typeof p.id === 'string' && p.id ? { id: p.id } : {}),
       name,
       category,
       ...(typeof p.icon === 'string' && p.icon ? { icon: p.icon } : {}),
@@ -138,7 +142,7 @@ export function menuSeed(seed: SeedMenu, now: string): Product[] {
   return seed.products.map((p, i) => {
     const perBusiness = Object.fromEntries(Object.entries(p.prices).map(([b, c]) => [b, { available: true, priceCentavos: c }]));
     return {
-      id: seedProductId(p.key),
+      id: p.id ?? seedProductId(p.key),
       templateKey: p.key,
       name: p.name,
       category: p.category,
@@ -183,11 +187,12 @@ export const SEED_TIME = '2000-01-01T00:00:00.000Z';
 
 export function planSeed(seed: SeedMenu, have: { products: readonly Product[]; businesses: readonly Business[] }, now: string): SeedPlan {
   const byKey = new Map(have.products.filter((p) => p.templateKey).map((p) => [p.templateKey!, p]));
+  const byId = new Map(have.products.map((p) => [p.id, p]));
   const fresh = menuSeed(seed, SEED_TIME);
   const add: Product[] = [];
   const update: Product[] = [];
   for (const s of fresh) {
-    const mine = byKey.get(s.templateKey!);
+    const mine = byKey.get(s.templateKey!) ?? byId.get(s.id);
     if (!mine) {
       add.push(s);
       continue;

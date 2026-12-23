@@ -2,6 +2,7 @@
  * CSV export (HANDOFF §7.1): UTF-8 with BOM, comma-separated, RFC 4180
  * quoting, CRLF line endings, pesos with 2 decimals, Manila 'YYYY-MM-DD HH:mm'.
  */
+import { paymentMethodOf } from './paymentMethod.ts';
 import { centavosToPlain } from './money.ts';
 import { optionsText } from './options.ts';
 import { ordersInRange, type SeniorPwdLogRow } from './reports.ts';
@@ -68,6 +69,8 @@ export const SALES_HEADER = [
   'discount',
   'voided',
   'void_reason',
+  /** The item's note (specs/v4 F11-07). */
+  'note',
 ] as const;
 
 /** One row per line item, order columns repeated. Voided orders included and flagged. */
@@ -92,6 +95,7 @@ export function salesCsv(orders: readonly Order[], items: readonly OrderItem[], 
         centavosToPlain(it.discountCentavos),
         o.voided,
         o.voidReason ?? '',
+        it.note ?? '',
       ]),
     );
   return toCsv(SALES_HEADER, rows);
@@ -113,6 +117,10 @@ export const ORDERS_HEADER = [
   /** Late entries only (specs/v4 F9-12): when the order was really saved. */
   'entered_at',
   'payment_group_id',
+  /** cash, gcash or maya; empty while unpaid (specs/v4 F10-09). */
+  'payment_method',
+  /** The order's note (F11-07). */
+  'note',
 ] as const;
 
 export function ordersCsv(orders: readonly Order[], range: DayRange, labels: BusinessLabels = {}): string {
@@ -133,6 +141,8 @@ export function ordersCsv(orders: readonly Order[], range: DayRange, labels: Bus
       o.paidAt ? manilaDateTime(o.paidAt) : '',
       o.enteredAt ? manilaDateTime(o.enteredAt) : '',
       o.paymentGroupId ?? '',
+      paymentMethodOf(o) ?? '',
+      o.note ?? '',
     ]);
   return toCsv(ORDERS_HEADER, rows);
 }

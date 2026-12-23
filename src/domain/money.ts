@@ -104,3 +104,6 @@ export function centavosToPlain(centavos: number): string {
   const { sign, whole, frac } = splitCentavos(centavos);
   return `${sign}${whole}.${frac}`;
 }
+
+/** 10900 → "₱109", 3550 → "₱35.50": product tiles only (specs/v4 F14-07). Totals use centavosToDisplay. */
+export const centavosToShort = (centavos: number): string => centavosToDisplay(centavos).replace(/\.00$/, '');

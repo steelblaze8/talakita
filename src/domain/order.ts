@@ -11,7 +11,9 @@ import { sumCentavos, applyRate, assertCentavos, multiplyCentavos } from './mone
 import { checkSaleTime } from './lateEntry.ts';
 import { LEGACY_BUSINESS_ID } from './product.ts';
 import { SCHEMA_VERSION } from './schema.ts';
-import type { Beneficiary, DiscountType, Order, OrderItem, SelectedOption } from './types.ts';
+import { noteField } from './note.ts';
+import { methodField } from './paymentMethod.ts';
+import type { Beneficiary, DiscountType, Order, OrderItem, PaymentMethod, SelectedOption } from './types.ts';
 
 export class OrderError extends Error {
   override name = 'OrderError';
@@ -28,6 +30,8 @@ export interface CartLine {
   selectedOptions?: SelectedOption[];
   /** Defaults to productName. */
   displayName?: string;
+  /** "No egg" (specs/v4 F11). */
+  note?: string;
 }
 
 export interface PricedLine extends CartLine {
@@ -94,10 +98,19 @@ export function computeChange(cashReceivedCentavos: number, netCentavos: number)
   return diff >= 0 ? { ok: true, changeCentavos: diff } : { ok: false, shortByCentavos: -diff };
 }
 
+/** Cash received and change belong to cash payments only (specs/v4 F10-02). */
+export function assertCashAllowed(method: PaymentMethod | undefined, cash: unknown): void {
+  if (method !== undefined && method !== 'cash' && cash !== undefined) throw new OrderError('cash is only for cash payments');
+}
+
 export interface NewOrderInput {
   lines: readonly CartLine[];
   beneficiaries?: readonly Beneficiary[];
   cashReceivedCentavos?: number;
+  /** Cash unless given (specs/v4 F10). */
+  paymentMethod?: PaymentMethod;
+  /** "Deliver at 3" (specs/v4 F11-03). */
+  note?: string;
   deviceId: string;
   staffName: string;
   /** Which business the sale belongs to (F1-06). Default LEGACY_BUSINESS_ID. */
@@ -140,6 +153,8 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
   const customerLabel = cleanCustomerLabel(input.customerLabel ?? '');
   if (input.payLater && !customerLabel) throw new OrderError('Who will pay later? Enter a name, like “Ate Joy” or “Table 2”.');
   if (input.payLater && input.cashReceivedCentavos !== undefined) throw new OrderError('a pay-later order has no cash yet');
+  if (input.payLater && input.paymentMethod !== undefined) throw new OrderError('a pay-later order isn’t paid yet');
+  assertCashAllowed(input.paymentMethod, input.cashReceivedCentavos);
   let changeCentavos: number | undefined;
   if (input.cashReceivedCentavos !== undefined) {
     const change = computeChange(input.cashReceivedCentavos, totals.netCentavos);
@@ -159,6 +174,8 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
     id: orderId,
     businessId: input.businessId ?? LEGACY_BUSINESS_ID,
     ...(customerLabel ? { customerLabel } : {}),
+    ...noteField(input.note),
+    ...methodField(input.paymentMethod),
     // Paid: paidAt = createdAt (F3-05, F9-04). Pay later: unpaid, no paidAt (F3-06).
     ...(input.payLater ? { paymentStatus: 'unpaid' as const } : { paymentStatus: 'paid' as const, paidAt: createdAt }),
     deviceId: input.deviceId,
@@ -189,6 +206,7 @@ export function createOrder(input: NewOrderInput, ctx: NewOrderContext): { order
       discountCentavos: l.discountCentavos,
       selectedOptions: (l.selectedOptions ?? []).map((s) => ({ ...s })),
       displayName: l.displayName?.trim() || l.productName.trim(),
+      ...noteField(l.note),
       createdAt,
       updatedAt: ctx.now,
     }),
@@ -233,6 +251,8 @@ const UNPAID_MUTABLE = new Set<keyof Order>([
   'paymentGroupId',
   'cashReceivedCentavos',
   'changeCentavos',
+  'paymentMethod',
+  'note',
 ]);
 
 function withoutKeys<T extends object>(obj: T, keys: ReadonlySet<string>): Record<string, unknown> {

@@ -5,8 +5,8 @@
  * counts what was **collected** (paid) that day, not what was sold: a
  * pay-later sale brings no cash until it's paid, maybe another day.
  *
- * Payment types aren't tracked yet, so every payment counts as cash (DECISIONS
- * D40). When payment types arrive, expectedSales must sum cash payments only.
+ * Only cash payments count (specs/v4 F10-05): GCash and Maya never reach the
+ * cash box, so they are listed apart and never make a close stale.
  *
  * Closing never locks orders. A close is a snapshot; when this phone's sales
  * or voids for the date change afterwards it is "stale", and re-closing adds
@@ -15,7 +15,8 @@
 import { centavosToDisplay, sumCentavos } from './money.ts';
 import { isInRange, manilaDateKey, manilaParts, type DayRange } from './time.ts';
 import { LEGACY_BUSINESS_ID } from './product.ts';
-import type { DayClose, Order } from './types.ts';
+import { isCashless, paymentMethodOf } from './paymentMethod.ts';
+import type { DayClose, Order, PaymentMethod } from './types.ts';
 
 export class DayCloseError extends Error {
   override name = 'DayCloseError';
@@ -36,13 +37,13 @@ export interface ExpectedSales {
 }
 
 type CloseOrder = Pick<Order, 'deviceId' | 'createdAt' | 'voided' | 'netCentavos'> &
-  Partial<Pick<Order, 'businessId' | 'paymentStatus' | 'paidAt' | 'voidedAt' | 'enteredAt'>>;
+  Partial<Pick<Order, 'businessId' | 'paymentStatus' | 'paidAt' | 'voidedAt' | 'enteredAt' | 'paymentMethod'>>;
 
 const businessOf = (o: Pick<CloseOrder, 'businessId'>) => o.businessId ?? LEGACY_BUSINESS_ID;
 
-/** When it was paid: paidAt (orders before v5 were paid when created); undefined while unpaid. */
+/** When its cash came in: paidAt (orders before v5 were paid when created); undefined while unpaid or when paid by GCash or Maya. */
 function paidTime(o: CloseOrder): string | undefined {
-  if (o.paymentStatus === 'unpaid') return undefined;
+  if (o.paymentStatus === 'unpaid' || isCashless(o)) return undefined;
   return o.paidAt ?? o.createdAt;
 }
 
@@ -62,6 +63,22 @@ export function expectedSalesFor(
     return o.deviceId === deviceId && businessOf(o) === businessId && !o.voided && paid !== undefined && manilaDateKey(paid) === businessDate;
   });
   return { salesCentavos: sumCentavos(mine.map((o) => o.netCentavos)), orderCount: mine.length };
+}
+
+/** GCash and Maya payments this device took for a business that day: shown on Close day as "not in the cash box" (F10-05). */
+export function cashlessFor(
+  orders: readonly CloseOrder[],
+  deviceId: string,
+  businessDate: string,
+  businessId: string = LEGACY_BUSINESS_ID,
+): { method: PaymentMethod; totalCentavos: number; count: number }[] {
+  const mine = orders.filter(
+    (o) => o.deviceId === deviceId && businessOf(o) === businessId && !o.voided && isCashless(o) && manilaDateKey(o.paidAt ?? o.createdAt) === businessDate,
+  );
+  return (['gcash', 'maya'] as const).flatMap((method) => {
+    const list = mine.filter((o) => paymentMethodOf(o) === method);
+    return list.length ? [{ method, totalCentavos: sumCentavos(list.map((o) => o.netCentavos)), count: list.length }] : [];
+  });
 }
 
 export interface UnpaidOwed {

@@ -15,7 +15,7 @@ describe('seed menu (seed-menu-v4.json)', () => {
 
   it('[F1-01][F2-03] two businesses with label, full name, colour, order and categories; 37 + 5 products', () => {
     expect(seed.businesses).toEqual([
-      { id: 'grumpys', label: "Grumpy's", fullName: "Grumpy's All Day Breakfast", color: '#B45309', sortOrder: 1,
+      { id: 'grumpys', label: "Grumpy's", fullName: "Grumpy's All Day Breakfast", color: '#111111', sortOrder: 1,
         categories: ['Breakfast', 'Classic Coffee', 'Coffee Pro', 'Milk Tea', 'Non Coffee', 'Others'] },
       { id: 'stall', label: 'Food Stall', fullName: "Grumpy's Food Stall", color: '#0F766E', sortOrder: 2, categories: ['Drinks', 'Food'] },
     ]);

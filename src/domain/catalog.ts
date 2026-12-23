@@ -3,7 +3,7 @@
  * shared product table; each business has its own availability and base
  * price; option groups and their deltas are shared.
  */
-import { assertCentavos, centavosToDisplay } from './money.ts';
+import { assertCentavos, centavosToDisplay, centavosToShort } from './money.ts';
 import { displayNameFor, priceRange, unitPriceFor, type OptionSelection } from './options.ts';
 import { sortProducts } from './product.ts';
 import type { BusinessOffer, PricedProduct, Product, SelectedOption } from './types.ts';
@@ -108,7 +108,7 @@ export function pricedMenu<T extends Product>(products: readonly T[], businessId
 }
 
 /** Lowercase, no accents, single spaces: "  Piña " → "pina". */
-const searchKey = (s: string) =>
+export const searchKey = (s: string): string =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -123,12 +123,12 @@ export function searchMenu<T extends Pick<Product, 'name'>>(menu: readonly T[], 
 }
 
 /**
- * The price on a grid tile (F2-06), for a product from pricedMenu: "from ₱69.00"
+ * The price on a grid tile (F2-06, F14-07), for a product from pricedMenu: "from ₱69"
  * for a product with options (there's a choice to make), else its price.
  */
 export function tilePrice(p: Pick<PricedProduct, 'priceCentavos' | 'optionGroups'>): string {
   const { min } = priceRange(p);
-  return p.optionGroups.length > 0 ? `from ${centavosToDisplay(min)}` : centavosToDisplay(min);
+  return p.optionGroups.length > 0 ? `from ${centavosToShort(min)}` : centavosToShort(min);
 }
 
 /**

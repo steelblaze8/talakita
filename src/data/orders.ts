@@ -24,6 +24,7 @@ import {
   type Order,
   type OrderItem,
   type PaymentGroup,
+  type PaymentMethod,
   type PrintStatus,
 } from '../domain/index.ts';
 import { DEVICE_KEY, systemDeps, type Deps, type OrderBeneficiaries, type StoredOrder, type TalaKitaDB } from './db.ts';
@@ -34,6 +35,10 @@ export interface Sale {
   businessId?: string;
   beneficiaries?: readonly Beneficiary[];
   cashReceivedCentavos?: number;
+  /** Cash unless given (specs/v4 F10). */
+  paymentMethod?: PaymentMethod;
+  /** The order's note (specs/v4 F11). */
+  note?: string;
   /** "Ate Joy" (F3-02); required with payLater. */
   customerLabel?: string;
   /** Save unpaid (F3-06). */

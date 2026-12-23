@@ -24,7 +24,7 @@ describe('businesses on this phone', () => {
   it('[F1-01] a fresh install starts with both businesses, label, full name, colour and order', async () => {
     const businesses = await listBusinesses(freshDb());
     expect(businesses.map((b) => [b.id, b.label, b.fullName, b.color, b.sortOrder])).toEqual([
-      ['grumpys', "Grumpy's", "Grumpy's All Day Breakfast", '#B45309', 1],
+      ['grumpys', "Grumpy's", "Grumpy's All Day Breakfast", '#111111', 1],
       ['stall', 'Food Stall', "Grumpy's Food Stall", '#0F766E', 2],
     ]);
   });

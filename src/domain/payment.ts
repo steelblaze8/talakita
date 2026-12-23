@@ -5,9 +5,11 @@
  */
 import { cartLines, type Cart, type CartEntry } from './cart.ts';
 import { centavosToDisplay, sumCentavos } from './money.ts';
-import { cleanCustomerLabel, computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
+import { cleanNote, noteField } from './note.ts';
+import { PAYMENT_METHOD_LABEL, methodField } from './paymentMethod.ts';
+import { assertCashAllowed, cleanCustomerLabel, computeChange, computeOrder, OrderError, type CartLine, type PricingSettings } from './order.ts';
 import { addDays, manilaDateKey, manilaDateTime } from './time.ts';
-import type { Order, OrderItem, PaymentGroup } from './types.ts';
+import type { Order, OrderItem, PaymentGroup, PaymentMethod } from './types.ts';
 
 const PAID_LOCKED = 'Paid orders can’t be changed. Void it instead if it was a mistake.';
 const VOIDED_LOCKED = 'Voided orders can’t be changed.';
@@ -34,9 +36,10 @@ function cashShort(cash: number, due: number, who = ''): number {
 }
 
 /** Mark paid (F4-04): paidAt is now (today), even for an older order; cash and change if entered. */
-export function markPaid(order: Order, opts: { cashCentavos?: number; now: string }): Order {
+export function markPaid(order: Order, opts: { cashCentavos?: number; method?: PaymentMethod; now: string }): Order {
   assertPayable(order);
-  const paid: Order = { ...order, paymentStatus: 'paid', paidAt: opts.now, updatedAt: opts.now };
+  assertCashAllowed(opts.method, opts.cashCentavos);
+  const paid: Order = { ...order, ...methodField(opts.method), paymentStatus: 'paid', paidAt: opts.now, updatedAt: opts.now };
   if (opts.cashCentavos === undefined) return paid;
   const changeCentavos = cashShort(opts.cashCentavos, order.netCentavos);
   return { ...paid, cashReceivedCentavos: opts.cashCentavos, changeCentavos };
@@ -45,6 +48,8 @@ export function markPaid(order: Order, opts: { cashCentavos?: number; now: strin
 export interface PayGroupOptions {
   /** One amount for everything, or cash per business id. Omit when no cash was entered. */
   cash?: number | Readonly<Record<string, number>>;
+  /** Cash unless given (F10); GCash and Maya take no cash. */
+  method?: PaymentMethod;
   now: string;
   newId: () => string;
   /** Business names for messages ("Cash for Grumpy's is ₱8.00 short."); defaults to the id. */
@@ -60,6 +65,7 @@ export interface PayGroupOptions {
 export function payGroup(orders: readonly Order[], opts: PayGroupOptions): { groups: PaymentGroup[]; orders: Order[] } {
   if (orders.length === 0) throw new OrderError('No orders to pay.');
   orders.forEach(assertPayable);
+  assertCashAllowed(opts.method, opts.cash);
   const byBusiness = new Map<string, Order[]>();
   for (const o of orders) byBusiness.set(o.businessId, [...(byBusiness.get(o.businessId) ?? []), o]);
   const totals = [...byBusiness].map(([businessId, list]) => ({ businessId, list, total: sumCentavos(list.map((o) => o.netCentavos)) }));
@@ -91,13 +97,14 @@ export function payGroup(orders: readonly Order[], opts: PayGroupOptions): { gro
       businessId: t.businessId,
       orderIds: t.list.map((o) => o.id),
       totalCentavos: t.total,
+      ...methodField(opts.method),
       ...cashFields,
       paidAt: opts.now,
       createdAt: opts.now,
       updatedAt: opts.now,
     });
     for (const o of t.list) {
-      paidOrders.set(o.id, { ...o, paymentStatus: 'paid', paidAt: opts.now, paymentGroupId: id, updatedAt: opts.now });
+      paidOrders.set(o.id, { ...o, ...methodField(opts.method), paymentStatus: 'paid', paidAt: opts.now, paymentGroupId: id, updatedAt: opts.now });
     }
   }
   return { groups, orders: orders.map((o) => paidOrders.get(o.id)!) };
@@ -112,6 +119,8 @@ export interface EditContext {
   now: string;
   newId: () => string;
   pricing?: PricingSettings;
+  /** The order's note (F11-05); omit to leave it, '' to remove it. */
+  note?: string;
 }
 
 export interface EditResult {
@@ -144,6 +153,7 @@ export function applyEdit(order: Order, items: readonly OrderItem[], lines: read
       discountType: line.discountType,
       selectedOptions: item.selectedOptions,
       displayName: item.displayName,
+      ...noteField(line.note),
     };
     return { item, cart };
   });
@@ -158,9 +168,12 @@ export function applyEdit(order: Order, items: readonly OrderItem[], lines: read
   plan.forEach(({ item }, idx) => {
     const l = totals.lines[idx]!;
     if (item) {
-      if (item.qty === l.qty && item.discountType === l.discountType) return;
+      const note = cleanNote(l.note);
+      if (item.qty === l.qty && item.discountType === l.discountType && item.note === note) return;
+      const { note: _old, ...rest } = item;
       const next: OrderItem = {
-        ...item,
+        ...rest,
+        ...noteField(note),
         qty: l.qty,
         discountType: l.discountType,
         lineTotalCentavos: l.lineTotalCentavos,
@@ -184,6 +197,7 @@ export function applyEdit(order: Order, items: readonly OrderItem[], lines: read
       discountCentavos: l.discountCentavos,
       selectedOptions: (l.selectedOptions ?? []).map((s) => ({ ...s })),
       displayName: l.displayName?.trim() || l.productName.trim(),
+      ...noteField(l.note),
       createdAt: ctx.now,
       updatedAt: ctx.now,
     };
@@ -198,10 +212,13 @@ export function applyEdit(order: Order, items: readonly OrderItem[], lines: read
   }
 
   const all = [...result.values()].sort((a, b) => a.lineNo - b.lineNo);
-  if (changed.length === 0) return { order, items: all, changed };
+  const orderNote = ctx.note === undefined ? order.note : cleanNote(ctx.note);
+  if (changed.length === 0 && orderNote === order.note) return { order, items: all, changed };
+  const { note: _oldNote, ...unnoted } = order;
   return {
     order: {
-      ...order,
+      ...unnoted,
+      ...noteField(orderNote),
       grossCentavos: totals.grossCentavos,
       discountCentavos: totals.discountCentavos,
       netCentavos: totals.netCentavos,
@@ -301,6 +318,9 @@ export function saveConfirmation(order: Order): string {
   if (order.paymentStatus === 'unpaid') {
     return `Saved · Unpaid · ${order.customerLabel ?? ''} · ${centavosToDisplay(order.netCentavos)}`;
   }
+  if (order.paymentMethod !== undefined && order.paymentMethod !== 'cash') {
+    return `Saved · Paid · ${PAYMENT_METHOD_LABEL[order.paymentMethod]} · ${centavosToDisplay(order.netCentavos)}`;
+  }
   return order.changeCentavos !== undefined
     ? `Saved · Paid · Change ${centavosToDisplay(order.changeCentavos)}`
     : `Saved · Paid · ${centavosToDisplay(order.netCentavos)}`;
@@ -324,6 +344,7 @@ export function cartFromItems(items: readonly OrderItem[]): Cart {
         discountType: i.discountType,
         ...(i.selectedOptions.length ? { selectedOptions: i.selectedOptions.map((s) => ({ ...s })) } : {}),
         ...(i.displayName && i.displayName !== i.productName ? { displayName: i.displayName } : {}),
+        ...noteField(i.note),
       }),
     );
   return { entries, recent: entries.map((e) => e.key) };

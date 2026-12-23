@@ -199,6 +199,9 @@ function isBeneficiary(v: unknown): v is Beneficiary {
   return isObj(v) && oneOf('senior', 'pwd')(v.type) && optStr(v.name) && optStr(v.idNumber);
 }
 
+/** F10-03: missing (cash) or a known payment method. */
+const isMethod = (v: unknown): boolean => v === undefined || oneOf('cash', 'gcash', 'maya')(v);
+
 export function isOrder(v: unknown): v is Order {
   return (
     isObj(v) &&
@@ -211,6 +214,8 @@ export function isOrder(v: unknown): v is Order {
     (v.enteredAt === undefined || (isIso(v.enteredAt) && Date.parse(v.enteredAt) >= Date.parse(v.createdAt as string))) &&
     optStr(v.customerLabel) &&
     optStr(v.paymentGroupId) &&
+    isMethod(v.paymentMethod) &&
+    optStr(v.note) &&
     (v.changeCentavos === undefined || isNonNegInt(v.changeCentavos)) &&
     isStr(v.deviceId) &&
     isStr(v.staffName) &&
@@ -246,6 +251,7 @@ export function isOrderItem(v: unknown): v is OrderItem {
     Array.isArray(v.selectedOptions) &&
     v.selectedOptions.every(isSelectedOption) &&
     isStr(v.displayName) &&
+    optStr(v.note) &&
     (v.removed === undefined || isBool(v.removed))
   );
 }
@@ -272,6 +278,7 @@ export function isPaymentGroup(v: unknown): v is PaymentGroup {
     Array.isArray(v.orderIds) &&
     v.orderIds.every(isStr) &&
     isNonNegInt(v.totalCentavos) &&
+    isMethod(v.paymentMethod) &&
     (v.cashReceivedCentavos === undefined || isNonNegInt(v.cashReceivedCentavos)) &&
     (v.changeCentavos === undefined || isNonNegInt(v.changeCentavos)) &&
     isIso(v.paidAt)

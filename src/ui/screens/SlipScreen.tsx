@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { changeOrderCustomer, getDb, markOrderPaid, useBusinesses, useOrder, type OrderWithItems } from '../../data/index.ts';
-import { buildSlip, canEdit, cartFromItems, cleanCustomerLabel, type Order, type Settings } from '../../domain/index.ts';
+import { buildSlip, canEdit, cartFromItems, cleanCustomerLabel, type Order, type PaymentMethod, type Settings } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart } from '../cart/store.ts';
 import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
@@ -63,10 +63,10 @@ function MarkPaidSheet({ data, onClose, onPaid }: { data: OrderWithItems; onClos
   const [cash, setCash] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  async function done(cashCentavos: number | undefined) {
+  async function done(cashCentavos: number | undefined, method: PaymentMethod) {
     setSaving(true);
     try {
-      await markOrderPaid(getDb(), data.order.id, cashCentavos);
+      await markOrderPaid(getDb(), data.order.id, cashCentavos, undefined, method);
       onClose();
       onPaid();
     } catch (err) {
@@ -76,7 +76,7 @@ function MarkPaidSheet({ data, onClose, onPaid }: { data: OrderWithItems; onClos
   }
   return (
     <PaymentSheet dueCentavos={data.order.netCentavos} cashInput={cash} onCashChange={setCash} saving={saving} error={error}
-      onDone={(c) => void done(c)} onClose={onClose} />
+      onDone={(c, m) => void done(c, m)} onClose={onClose} />
   );
 }
 
@@ -122,6 +122,7 @@ export function SlipScreen({ orderId, settings, justSaved, from = 'history' }: {
       type: 'startEdit',
       cart: cartFromItems(d.items),
       beneficiaries: d.order.beneficiaries,
+      note: d.order.note,
       editing: {
         orderId: d.order.id,
         customer: d.order.customerLabel ?? '',

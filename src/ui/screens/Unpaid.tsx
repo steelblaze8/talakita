@@ -14,6 +14,7 @@ import {
   unpaidSummary,
   type Business,
   type OrderItem,
+  type PaymentMethod,
   type UnpaidGroup,
 } from '../../domain/index.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
@@ -49,11 +50,11 @@ function PayAllSheet({ group, businesses, onClose, onPaid }: {
     totalCentavos: sumCentavos(group.orders.filter((o) => o.businessId === id).map((o) => o.netCentavos)),
   }));
   const labels = Object.fromEntries(parts.map((p) => [p.business.id, p.business.label]));
-  async function done(cashCentavos: number | undefined) {
+  async function done(cashCentavos: number | undefined, method: PaymentMethod) {
     setSaving(true);
     try {
       const ids = group.orders.map((o) => o.id);
-      await payOrders(getDb(), ids, cashCentavos, undefined, labels);
+      await payOrders(getDb(), ids, cashCentavos, undefined, labels, method);
       onClose();
       onPaid(ids);
     } catch (e) {
@@ -63,7 +64,7 @@ function PayAllSheet({ group, businesses, onClose, onPaid }: {
   }
   return (
     <PaymentSheet dueCentavos={group.totalCentavos} parts={parts} cashInput={cash} onCashChange={setCash} saving={saving} error={error}
-      onDone={(c) => void done(c)} onClose={onClose} />
+      onDone={(c, m) => void done(c, m)} onClose={onClose} />
   );
 }
 

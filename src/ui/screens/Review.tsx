@@ -20,7 +20,9 @@ import {
   currentClose,
   editLines,
   entryName,
+  MAX_NOTE,
   hasMarkedLines,
+  isCashless,
   manilaDateKey,
   saveConfirmation,
   type Beneficiary,
@@ -28,11 +30,13 @@ import {
   type CartEntry,
   type DiscountType,
   type OrderTotals,
+  type PaymentMethod,
 } from '../../domain/index.ts';
 import { useCurrentBusiness } from '../business/useCurrentBusiness.ts';
 import { useCart, type EditTarget } from '../cart/store.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
 import { CustomerSuggestions } from '../components/CustomerSuggestions.tsx';
+import { NoteSheet } from '../components/NoteSheet.tsx';
 import { PaymentSheet } from '../components/PaymentSheet.tsx';
 import { SaleTimeBanner, SaleTimeRow } from '../components/SaleTime.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -44,6 +48,7 @@ const TYPE_LABEL: Record<DiscountType, string> = { none: 'None', senior: 'Senior
 
 function Line({ entry, discount, marking }: { entry: CartEntry; discount: number; marking: boolean }) {
   const { dispatch } = useCart();
+  const [noting, setNoting] = useState(false);
   // Full "Milktea – Okinawa, 700ml" in labels so two lines of one product stay distinguishable.
   const name = entryName(entry);
   const options = entry.selectedOptions ?? [];
@@ -67,11 +72,14 @@ function Line({ entry, discount, marking }: { entry: CartEntry; discount: number
         </div>
         <span className="amount">{centavosToDisplay(entry.unitPriceCentavos * entry.qty)}</span>
       </div>
-      <div className="row">
+      <div className="row line-actions">
+        <button type="button" className="line-note" aria-label={`${entry.note ? 'Change' : 'Add'} note for ${name}`} onClick={() => setNoting(true)}>
+          {entry.note ? `“${entry.note}”` : '+ Add note'}
+        </button>
         <button type="button" className="secondary" aria-label={`Less ${name}`} onClick={() => setQty(entry.qty - 1)}>−</button>
         <span className="qty" aria-label={`Quantity of ${name}`}>{entry.qty}</span>
         <button type="button" className="secondary" aria-label={`More ${name}`} onClick={() => setQty(entry.qty + 1)}>+</button>
-        <button type="button" className="secondary push-right" aria-label={`Remove ${name}`} onClick={() => setQty(0)}>✕</button>
+        <button type="button" className="line-remove" aria-label={`Remove ${name}`} onClick={() => setQty(0)}>✕</button>
       </div>
       {marking && (
         <div className="segmented" role="radiogroup" aria-label={`Discount for ${name}`}>
@@ -83,7 +91,26 @@ function Line({ entry, discount, marking }: { entry: CartEntry; discount: number
           ))}
         </div>
       )}
+      {noting && (
+        <NoteSheet name={name} initial={entry.note ?? ''} onClose={() => setNoting(false)}
+          onSave={(note) => dispatch({ type: 'setLineNote', key: entry.key, note })} />
+      )}
     </li>
+  );
+}
+
+/** "Deliver at 3" (specs/v4 F11-03): folded away until it's wanted. */
+function OrderNote() {
+  const id = useId();
+  const { state, dispatch } = useCart();
+  const [open, setOpen] = useState(state.noteInput !== '');
+  if (!open) return <button type="button" className="link-button" onClick={() => setOpen(true)}>+ Add order note</button>;
+  return (
+    <div className="field">
+      <label htmlFor={id}>Order note</label>
+      <input id={id} value={state.noteInput} maxLength={MAX_NOTE} autoComplete="off" placeholder="Deliver at 3"
+        onChange={(e) => dispatch({ type: 'setNote', noteInput: e.target.value })} />
+    </div>
   );
 }
 
@@ -236,7 +263,7 @@ export function Review() {
   const closedDay = saleDate && settings && closes && business ? currentClose(closes, settings.deviceId, saleDate, business.id) : undefined;
   const saleDay = saleDate ? formatMonthDay(dayKeyNoon(saleDate)) : '';
 
-  async function save(payment: { cashCentavos?: number | undefined } | { payLater: string }) {
+  async function save(payment: { cashCentavos?: number | undefined; method?: PaymentMethod } | { payLater: string }) {
     if (businessLoading) return;
     setSaving(true);
     setError(null);
@@ -249,10 +276,12 @@ export function Review() {
         beneficiaries: marked ? state.beneficiaries : [],
         ...(label ? { customerLabel: label } : {}),
         ...(later ? { payLater: true } : payment.cashCentavos !== undefined ? { cashReceivedCentavos: payment.cashCentavos } : {}),
+        ...(!later && payment.method ? { paymentMethod: payment.method } : {}),
+        ...(state.noteInput ? { note: state.noteInput } : {}),
         ...(state.saleTime ? { saleTime: state.saleTime } : {}),
       });
       // F9-09: saved into a closed day: the confirmation offers to close it again.
-      const closeAgain = closedDay && saleDate && order.paymentStatus === 'paid' ? { businessId: closedDay.businessId, date: saleDate } : undefined;
+      const closeAgain = closedDay && saleDate && order.paymentStatus === 'paid' && !isCashless(order) ? { businessId: closedDay.businessId, date: saleDate } : undefined;
       dispatch({ type: 'saved', note: { orderId: order.id, message: saveConfirmation(order), ...(closeAgain ? { closeAgain } : {}) } });
       navigate(ROUTES.order, { replace: true });
       // specs/v4 F8-05 "Always": print after saving, never waiting for the printer (F8-09).
@@ -267,7 +296,7 @@ export function Review() {
     setSaving(true);
     setError(null);
     try {
-      await saveOrderEdit(getDb(), target.orderId, editLines(state.cart, target.itemIds.map((id) => ({ id }))), marked ? state.beneficiaries : []);
+      await saveOrderEdit(getDb(), target.orderId, editLines(state.cart, target.itemIds.map((id) => ({ id }))), marked ? state.beneficiaries : [], undefined, state.noteInput);
       dispatch({ type: 'clear' });
       navigate(unpaidOrderRoute(target.orderId), { replace: true });
     } catch (e) {
@@ -276,12 +305,12 @@ export function Review() {
     }
   }
 
-  /** Paid → Done: when the day is already closed, warn first (F9-08). */
-  function paid(cashCentavos: number | undefined) {
-    if (closedDay) {
+  /** Paid → Done: when the day is already closed, warn first (F9-08); GCash and Maya don't change its cash (F10-06). */
+  function paid(cashCentavos: number | undefined, method: PaymentMethod) {
+    if (closedDay && method === 'cash') {
       setPendingCash(cashCentavos);
       setSheet('closed');
-    } else void save({ cashCentavos });
+    } else void save({ cashCentavos, method });
   }
 
   function payLater() {
@@ -331,6 +360,7 @@ export function Review() {
             <CustomerSuggestions query={state.customerInput} onPick={(customerInput) => dispatch({ type: 'setCustomer', customerInput })} />
           </>
         )}
+        <OrderNote />
       </section>
 
       {error && sheet === null && <p className="error" role="alert">{error}</p>}
