@@ -446,6 +446,11 @@ fieldset {
   border-radius: 999px;
 }
 
+.tab[aria-selected='false'] {
+  border: 1px solid var(--color-line);
+  color: var(--color-text);
+}
+
 .tab[aria-selected='true'] {
   background: var(--color-brand);
   color: var(--color-brand-text);

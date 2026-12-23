@@ -39,7 +39,7 @@ import { QtyStepper } from '../components/QtyStepper.tsx';
 import { SaleTimeBanner } from '../components/SaleTime.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
-import { dayKeyNoon, errorMessage, formatManilaDate, formatMonthDay } from '../format.ts';
+import { dayKeyNoon, errorMessage, formatMonthDay, formatSaleDay } from '../format.ts';
 import { ROUTES, closeDayRoute, href, navigate, unpaidOrderRoute, slipRoute } from '../router.ts';
 import { PrintButton } from '../components/PrintButton.tsx';
 import { useAutoPrint } from '../print/autoPrint.ts';
@@ -363,7 +363,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       {/* F14-04: the switcher already names the business; the title stays for screen readers. */}
       <h1 className={businesses.length > 1 ? 'visually-hidden' : undefined}>{settings.businessName}</h1>
       <div className="order-top">
-        <p className="muted small" data-testid="today">Today: {formatManilaDate(new Date())}</p>
+        <p className="muted small" data-testid="today">{formatSaleDay(new Date())}</p>
         {list.length > 0 && (
           <div className="menu-search grow">
             <label htmlFor={searchId} className="visually-hidden">Search menu</label>

@@ -13,6 +13,11 @@ export class HistoryPage {
   readonly phoneFilter: Locator;
   readonly emptyHint: Locator;
   readonly showMoreButton: Locator;
+  /** Search and filters (specs/v4 F13). */
+  readonly searchBox: Locator;
+  /** Every order row shown, any day. */
+  readonly allOrders: Locator;
+  readonly takeOrderLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -23,6 +28,9 @@ export class HistoryPage {
     this.phoneFilter = page.getByLabel('Phone');
     this.emptyHint = page.getByText('No orders in the last 7 days.');
     this.showMoreButton = page.getByRole('button', { name: 'Show 7 more days' });
+    this.searchBox = page.getByRole('searchbox', { name: 'Search orders' });
+    this.allOrders = page.getByRole('region', { name: /^\d{4}-\d{2}-\d{2}$/ }).getByRole('listitem');
+    this.takeOrderLink = page.getByRole('link', { name: 'Take an order' });
   }
 
   /** A day group by its Manila date key, e.g. '2026-12-09'. */
@@ -58,6 +66,20 @@ export class HistoryPage {
   /** "Last 14 days" after Show more. */
   rangeLabel(days: number): Locator {
     return this.page.getByText(`Last ${days} days`, { exact: true });
+  }
+
+  /** "Nothing found in the last 90 days." */
+  nothingFound(days: number): Locator {
+    return this.page.getByText(`Nothing found in the last ${days} days.`);
+  }
+
+  async search(text: string): Promise<void> {
+    await this.searchBox.fill(text);
+  }
+
+  /** Taps a filter chip on or off: a business, "Unpaid", "Voided" or "GCash/Maya". */
+  async toggleFilter(label: string): Promise<void> {
+    await this.page.getByRole('group', { name: 'Filter orders' }).getByRole('button', { name: label, exact: true }).click();
   }
 
   async open(): Promise<void> {

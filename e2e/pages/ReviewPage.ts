@@ -22,6 +22,10 @@ export class ReviewPage {
   /** The business this order is for, in its colour. */
   readonly businessTag: Locator;
   readonly customer: Locator;
+  /** Notes (specs/v4 F11): the sheet for one line, and the order's own. */
+  readonly noteSheet: Locator;
+  readonly addOrderNoteButton: Locator;
+  readonly orderNote: Locator;
   readonly customerSuggestions: Locator;
   readonly payLaterButton: Locator;
   /** "Paid ₱138.00". */
@@ -51,6 +55,9 @@ export class ReviewPage {
     this.beneficiaryId = page.getByLabel('ID number');
     this.businessTag = page.getByRole('main').getByTestId('business-tag');
     this.customer = page.getByLabel('Customer (optional)');
+    this.noteSheet = page.getByRole('dialog', { name: /^Note for / });
+    this.addOrderNoteButton = page.getByRole('button', { name: '+ Add order note' });
+    this.orderNote = page.getByLabel('Order note');
     this.customerSuggestions = page.getByRole('group', { name: 'Recent customers' }).getByRole('button');
     this.payLaterButton = page.getByRole('button', { name: 'Pay later' });
     this.paidButton = page.getByRole('button', { name: /^Paid/ });
@@ -134,6 +141,24 @@ export class ReviewPage {
 
   customerSuggestion(name: string): Locator {
     return this.page.getByRole('group', { name: 'Recent customers' }).getByRole('button', { name, exact: true });
+  }
+
+  /** "+ Add note", or the line's note itself. */
+  noteButton(lineName: string): Locator {
+    return this.line(lineName).getByRole('button', { name: /^(Add|Change) note for / });
+  }
+
+  /** Writes a line's note; an empty one removes it. */
+  async writeNote(lineName: string, note: string): Promise<void> {
+    await this.noteButton(lineName).click();
+    await this.noteSheet.getByLabel('Note', { exact: true }).fill(note);
+    await this.noteSheet.getByRole('button', { name: 'Save note' }).click();
+    await this.noteSheet.waitFor({ state: 'hidden' });
+  }
+
+  async addOrderNote(note: string): Promise<void> {
+    await this.addOrderNoteButton.click();
+    await this.orderNote.fill(note);
   }
 
   async enterCustomer(name: string): Promise<void> {

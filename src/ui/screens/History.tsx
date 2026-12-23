@@ -96,7 +96,7 @@ export function History() {
 
       {groups.length === 0 && (filtering
         ? <p className="muted center">Nothing found in the last {days} days.</p>
-        : <EmptyState icon="🧾" title={`No orders in the last ${days} days.`}>Every sale you save is listed here, newest first.</EmptyState>)}
+        : <EmptyState icon="🗒️" title={`No orders in the last ${days} days.`}>Every sale you save is listed here, newest first.</EmptyState>)}
 
       {groups.map((g) => (
         <section key={g.dateKey} className="stack" aria-label={g.dateKey}>

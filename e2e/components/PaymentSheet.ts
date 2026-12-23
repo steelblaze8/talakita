@@ -27,6 +27,15 @@ export class PaymentSheet {
     return this.root.getByRole('button', { name: label, exact: true });
   }
 
+  /** Cash | GCash | Maya (specs/v4 F10-01). */
+  method(label: 'Cash' | 'GCash' | 'Maya'): Locator {
+    return this.root.getByRole('radio', { name: label, exact: true });
+  }
+
+  async payBy(label: 'Cash' | 'GCash' | 'Maya'): Promise<void> {
+    await this.method(label).click();
+  }
+
   async enterCash(pesos: string): Promise<void> {
     await this.cashReceived.fill(pesos);
   }

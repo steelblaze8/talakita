@@ -20,6 +20,10 @@ export class ProductsPage {
   readonly menuFileInput: Locator;
   readonly shareMenuButton: Locator;
   readonly error: Locator;
+  /** specs/v4 F13-04. */
+  readonly searchBox: Locator;
+  readonly noMatches: Locator;
+  readonly categories: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -34,6 +38,9 @@ export class ProductsPage {
     this.menuFileInput = page.getByTestId('file-input');
     this.shareMenuButton = page.getByRole('button', { name: 'Share menu' });
     this.error = page.getByRole('alert');
+    this.searchBox = page.getByRole('searchbox', { name: 'Search products' });
+    this.noMatches = page.getByText('No products match.');
+    this.categories = page.getByRole('heading', { level: 2 });
   }
 
   /** The list of products in one category. */
@@ -57,6 +64,15 @@ export class ProductsPage {
 
   async open(): Promise<void> {
     await this.nav.open('Products');
+  }
+
+  async search(text: string): Promise<void> {
+    await this.searchBox.fill(text);
+  }
+
+  /** All | Grumpy's | Food Stall. */
+  async filterBy(label: string): Promise<void> {
+    await this.page.getByRole('group', { name: 'Business filter' }).getByRole('button', { name: label, exact: true }).click();
   }
 
   async edit(name: string): Promise<void> {

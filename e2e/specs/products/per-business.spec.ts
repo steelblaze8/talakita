@@ -21,10 +21,10 @@ test.describe('products per business', () => {
     await expect(app.products.productRow('Iced Tea')).toContainText("Grumpy's ₱45.00 · Food Stall ₱50.00");
 
     await app.order.open();
-    await expect(app.order.productTile('Iced Tea')).toHaveAccessibleName('Iced Tea, ₱45.00');
+    await expect(app.order.productTile('Iced Tea')).toHaveAccessibleName('Iced Tea, ₱45');
     await expect(app.order.productTile('Iced Tea')).toContainText('🧊');
     await app.order.business.switchTo('Food Stall');
-    await expect(app.order.productTile('Iced Tea')).toHaveAccessibleName('Iced Tea, ₱50.00');
+    await expect(app.order.productTile('Iced Tea')).toHaveAccessibleName('Iced Tea, ₱50');
   });
 
   test('[F2-09][F2-08] the add form opens with the current business ticked; at least one business is required', { tag: '@regression' }, async ({ seedApp, app }) => {
@@ -67,7 +67,7 @@ test.describe('products per business', () => {
     await app.order.open();
     await expect(app.order.productTile('Bottled Water')).toHaveCount(0);
     await app.order.business.switchTo('Food Stall');
-    await expect(app.order.productTile('Bottled Water')).toHaveAccessibleName('Bottled Water, ₱25.00');
+    await expect(app.order.productTile('Bottled Water')).toHaveAccessibleName('Bottled Water, ₱25');
   });
 });
 

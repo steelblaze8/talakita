@@ -16,6 +16,7 @@ import {
   type Order,
   type OrderItem,
   type OptionGroup,
+  type PaymentMethod,
   type Product,
   type ProductOption,
   type SelectedOption,
@@ -141,6 +142,8 @@ export interface LineSpec {
   discount?: DiscountType;
   /** Option names to choose, in the product's group order. */
   options?: string[];
+  /** "no egg" (specs/v4 F11-01). */
+  note?: string;
 }
 
 export interface OrderSpec {
@@ -160,9 +163,13 @@ export interface OrderSpec {
   customer?: string;
   /** Saved unpaid (F3-06); needs `customer`. */
   payLater?: boolean;
+  /** Default: cash (F10-03). */
+  paymentMethod?: PaymentMethod;
+  /** The order's own note (F11-03). */
+  note?: string;
 }
 
-function cartLine({ product, qty = 1, discount = 'none', options = [] }: LineSpec): CartLine {
+function cartLine({ product, qty = 1, discount = 'none', options = [], note }: LineSpec): CartLine {
   const chosen: SelectedOption[] = [];
   for (const g of product.optionGroups) {
     for (const o of g.options) {
@@ -178,6 +185,7 @@ function cartLine({ product, qty = 1, discount = 'none', options = [] }: LineSpe
     discountType: discount,
     selectedOptions: chosen,
     displayName: displayNameFor(product.name, chosen),
+    ...(note ? { note } : {}),
   };
 }
 
@@ -195,6 +203,8 @@ export function anOrder(spec: OrderSpec): { order: Order; items: OrderItem[] } {
       ...(spec.beneficiaries ? { beneficiaries: spec.beneficiaries } : {}),
       ...(spec.customer !== undefined ? { customerLabel: spec.customer } : {}),
       ...(spec.payLater ? { payLater: true } : {}),
+      ...(spec.paymentMethod ? { paymentMethod: spec.paymentMethod } : {}),
+      ...(spec.note ? { note: spec.note } : {}),
       ...(spec.enteredAt ? { saleTime: now } : {}),
     },
     { now: saved, newId: () => crypto.randomUUID() },

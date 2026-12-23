@@ -1209,3 +1209,17 @@ The owner and a second owner were both in the live store, but their menus didn't
 - **[Claude Code: choose] Showing (T9.3):** the "Late entry · Entered Dec 10, 9:14 AM" line sits under the slip on screen, not inside it, so the slip on screen still matches the printed one (F9-10). History's row also says "late entry" in its accessible name. "Includes N late entries" counts non-voided late entries by their sale day, for the business filter in use, under the summary of a day or a quarter. In History, orders at the same sale time are listed newest entry first.
 - **Known limit (F9 notes):** a close counts only this phone's orders, so the closed-day warning and "Closed before N late sales" only see late entries made on the phone that closed. A late entry on another phone of the store reaches that day by sync, and the E9 coverage line can't tell, because that phone may have synced after the day ended.
 - **Schema:** `Order.enteredAt` follows D80's exception (optional, unindexed, no Dexie version). CLAUDE.md now says so next to the schema rule.
+
+## D82 — F10–F15 improvements (owner's list, 2026-12-23)
+
+- **Payment method and notes** (`Order.paymentMethod`, `Order.note`, `OrderItem.note`, `PaymentGroup.paymentMethod`) follow D80's exception: optional, unindexed, no Dexie version. Backup import checks them.
+- **[Claude Code: choose] Cash is stored as nothing.** A missing method means cash, so every sale before F10 and every cash sale look the same, and an older copy of the app never meets a value it doesn't know for them.
+- **[Claude Code: choose] Close day counts cash only.** GCash and Maya are listed as "not in the cash box". They never make a close stale and never show the closed-day warning.
+- **[Claude Code: choose] A phone still on the older version** counts GCash and Maya as cash in its own Close day until it updates. Update every phone before using them.
+- **Black for Grumpy's without rewriting stored data (F14-01).** The old default `#B45309` on `grumpys` is read as `#111111` in `listBusinesses`. Businesses sync and only the owner's phone may write them, and a restored older backup would bring amber back; reading it as black covers all of these. The one side effect: that exact amber can't be picked for Grumpy's any more.
+- **[Claude Code: choose] TalaKita's own green stays** on the wordmark, the app icon and the installed app's colour. Success messages and "Balanced" stay green too, so black never has to mean "good".
+- **[Claude Code: choose] Category colours** go by the business's category order, eight at most, then grey. The category name is always beside the dot.
+- **[Claude Code: choose] Review hides "₱109.00 × 1"** for a single item with no discount, because the line's amount already says it (F14-08: about 87px a line).
+- **[Claude Code: choose] Today is compared with last week's full day, with no percentage:** at 10 AM a percentage would always look like a bad day.
+- **[Claude Code: choose] Searching History by number:** "109" is an amount. An order number needs `#`, or at least 4 of its characters.
+- **Products added by hand (F15)** are built in from a file the owner shares (Products → Share menu) with `npm run menu:builtin -- <file>`. They keep their original id, so phones that already have them get no second copy.

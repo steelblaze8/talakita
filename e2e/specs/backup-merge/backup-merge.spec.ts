@@ -76,9 +76,9 @@ test.describe('exports and imports', () => {
     expect(sales.name).toMatch(/^talakita-sales-\d{4}-Q[1-4]\.csv$/);
     const { bom, lines } = csvLines(sales);
     expect(bom).toBe(true);
-    expect(lines[0]).toBe('order_id,date,business,staff,product,options,unit_price,qty,line_total,discount_type,discount,voided,void_reason');
+    expect(lines[0]).toBe('order_id,date,business,staff,product,options,unit_price,qty,line_total,discount_type,discount,voided,void_reason,note');
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Food Stall,Ana's phone,Pancit,,120\.00,2,240\.00,none,0\.00,no,$/);
+    expect(lines[1]).toMatch(/,\d{4}-\d{2}-\d{2} \d{2}:\d{2},Food Stall,Ana's phone,Pancit,,120\.00,2,240\.00,none,0\.00,no,,$/);
     await expect(settings.exportStatus).toContainText('(2 rows)');
 
     const orders = await settings.exportFile('Orders CSV', browserName);

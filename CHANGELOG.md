@@ -3,6 +3,19 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **GCash and Maya**: choose how an order was paid. Cash is still the default. Close day counts only the cash, and Reports shows how much came in each way.
+- **Notes** on an item ("no egg") or on the whole order ("deliver at 3"). They show on the order slip and when printed.
+- **Reports by week, month or your own dates**, with a comparison to the period before, a small chart, and **Best sellers**.
+- **Search in History** by customer, item, note, amount or order number, with filters for business, Unpaid, Voided and GCash/Maya.
+- **Search in Products**, and a filter by business.
+
+### Changed
+- **Grumpy's is now black**, and the whole app takes the colour of the business you're in.
+- A shorter top on the order screen, icons in the bottom bar, category colours, simpler prices on the tiles, and more items on screen in Review.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
