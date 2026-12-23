@@ -58,6 +58,8 @@ For each task:
 | T10.6 | ☑ | Built-in menu tool; the products wait for the owner's menu file | F15-01, 02 |
 | T10.7 | ☑ | Regression, trace check, DECISIONS; PR | all |
 
+**Backlog (owner, 2026-12-23):** hard-code the products added by hand in the app. The tool is ready (T10.6). It needs a menu file from the phone that has them (Products → Share menu), then `npm run menu:builtin -- <file>`.
+
 ## Notes (Claude Code)
 - **Real-phone checks:** T9 (Gate 2) runs on the same kind of temporary HTTPS preview as the E9 phone test (a local build + tunnel), so it never touches the live site. Gate 2 uses the normal build (sync off): it checks T7–T8, which don't need sync, and the tunnel address then needs no Dexie Cloud whitelisting.
 - **Deploying (T14)** means merging to `main`, which also brings E9 (sync off in the normal build). It needs the owner's explicit approval.
@@ -85,3 +87,4 @@ For each task:
 - v4.14 (2026-12-10): T9.4 done: full regression (unit 1099, E2E 271 on Pixel 7 + iPhone 14), trace 88/88, DECISIONS D81, CLAUDE.md note on the unindexed-field exception; PR to main.
 - v4.15 (2026-12-23): F10–F15 improvement tasks. The owner chose the list and asked to build it, so there was no separate Gate 1; the specs are reviewed with the PR.
 - v4.16 (2026-12-23): T10.1–T10.7 done. Unit 1178, trace 125/125, E2E 159 on Pixel 7 (installed Chrome). The iPhone project was not run locally (WebKit not installed): the PR runs its `@smoke` tests, main runs all. The products added by hand wait for the owner's menu file (F15).
+- v4.17 (2026-12-23): hard-coding the products added by hand moved to the backlog (owner).
