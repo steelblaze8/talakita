@@ -5,6 +5,7 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { getDb, payOrders, useBusinesses, useUnpaidOrders } from '../../data/index.ts';
 import {
+  readableColor,
   centavosToDisplay,
   groupUnpaid,
   itemsSummary,
@@ -18,6 +19,7 @@ import {
   type UnpaidGroup,
 } from '../../domain/index.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
+import { EmptyState } from '../components/EmptyState.tsx';
 import { PaymentSheet, type PaymentPart } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
@@ -168,13 +170,13 @@ export function Unpaid() {
         <button type="button" className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>All</button>
         {businessList.map((b) => (
           <button key={b.id} type="button" className="chip" aria-pressed={filter === b.id}
-            style={{ '--business-color': b.color } as CSSProperties} onClick={() => setFilter(b.id)}>
+            style={{ '--business-color': readableColor(b.color) } as CSSProperties} onClick={() => setFilter(b.id)}>
             {b.label}
           </button>
         ))}
       </div>
 
-      {groups.length === 0 && <p className="muted center">No unpaid orders.</p>}
+      {groups.length === 0 && <EmptyState icon="👍" title="No unpaid orders.">Orders saved with Pay later wait here until they’re paid.</EmptyState>}
 
       {groups.map((g) => (
         <GroupCard key={g.key} group={g} businesses={businesses} items={items} today={today}

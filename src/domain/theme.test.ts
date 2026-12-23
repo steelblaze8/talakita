@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GRUMPYS_COLOR, contrastWithWhite, readableColor, withCurrentColor } from './theme.ts';
+import { GRUMPYS_COLOR, categoryColor, contrastWithWhite, readableColor, withCurrentColor } from './theme.ts';
 
 describe('business colours', () => {
+  it('[F14-06] each category has its own colour, by its place in the business; the ninth and later are grey', () => {
+    const list = Array.from({ length: 10 }, (_, i) => `c${i}`);
+    const colors = list.map((c) => categoryColor(list, c));
+    expect(new Set(colors.slice(0, 8)).size).toBe(8);
+    expect(colors[8]).toBe(colors[9]);
+    expect(categoryColor(list, 'unknown')).toBe(colors[9]);
+  });
+
   it('[F14-01] the old amber of Grumpy\'s reads as black; a picked colour and other businesses are kept', () => {
     expect(withCurrentColor({ id: 'grumpys', color: '#b45309' }).color).toBe('#111111');
     expect(withCurrentColor({ id: 'grumpys', color: '#7C3AED' }).color).toBe('#7C3AED');

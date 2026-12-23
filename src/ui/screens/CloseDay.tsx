@@ -9,6 +9,7 @@
 import { useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { getDb, saveDayClose, useBusinesses, useDayCloses, useFlowOrders, useProducts } from '../../data/index.ts';
 import {
+  readableColor,
   BILL_DENOMINATIONS,
   COINS_KEY,
   PAYMENT_METHOD_LABEL,
@@ -303,7 +304,7 @@ export function CloseDay({ settings, initial }: {
         <div className="chips" role="group" aria-label="Cash box">
           {boxes.map((b) => (
             <button key={b.id} type="button" className="chip" aria-pressed={b.id === businessId}
-              style={{ '--business-color': b.color } as CSSProperties}
+              style={{ '--business-color': readableColor(b.color) } as CSSProperties}
               onClick={() => { setPicked(b.id); setReclosing(false); }}>
               {b.label}
             </button>

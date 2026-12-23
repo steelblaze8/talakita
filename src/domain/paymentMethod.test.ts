@@ -4,6 +4,7 @@ import { cashlessFor, closeIsStale, createDayClose, expectedSalesFor, lateSinceC
 import { createOrder, isAllowedOrderChange } from './order.ts';
 import { markPaid, payGroup, saveConfirmation } from './payment.ts';
 import { paymentMethodOf } from './paymentMethod.ts';
+import { collectedByMethod } from './reports.ts';
 import { buildSlip, renderSlipText, slipToText } from './slip.ts';
 import { isOrder, isPaymentGroup } from './backup.ts';
 import { makeOrder } from './testing/fixtures.ts';
@@ -89,6 +90,13 @@ describe('the cash box', () => {
 });
 
 describe('showing the method', () => {
+  it('[F10-07] collected per method, for one business or all', () => {
+    const range = { fromKey: '2026-04-10', toKey: '2026-04-10' };
+    const orders = [sale(), sale('gcash'), { ...sale('gcash'), businessId: 'stall' }, { ...sale('maya'), voided: true }, owed()];
+    expect(collectedByMethod(orders, range)).toEqual([{ method: 'cash', totalCentavos: 10_900 }, { method: 'gcash', totalCentavos: 21_800 }]);
+    expect(collectedByMethod(orders, range, 'stall')).toEqual([{ method: 'gcash', totalCentavos: 10_900 }]);
+  });
+
   it('[F10-08] confirmation and slips name GCash; a cash slip says nothing new', () => {
     const o = sale('gcash');
     expect(saveConfirmation(o)).toBe('Saved · Paid · GCash · ₱109.00');

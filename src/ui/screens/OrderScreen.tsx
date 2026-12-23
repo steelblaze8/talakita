@@ -10,6 +10,7 @@ import {
   cartGross,
   cartUnits,
   cartTotals,
+  categoryColor,
   centavosToDisplay,
   closeReminderDue,
   hasOptions,
@@ -18,6 +19,7 @@ import {
   parsePesos,
   pricedMenu,
   quickAddSelection,
+  readableColor,
   searchMenu,
   tilePrice,
   stepperName,
@@ -42,17 +44,19 @@ import { ROUTES, closeDayRoute, href, navigate, unpaidOrderRoute, slipRoute } fr
 import { PrintButton } from '../components/PrintButton.tsx';
 import { useAutoPrint } from '../print/autoPrint.ts';
 
-function ProductButton({ product, inCart, onTap, onLongPress }: {
+function ProductButton({ product, color, inCart, onTap, onLongPress }: {
   product: PricedProduct;
+  /** Its category's colour (F14-06). */
+  color: string;
   inCart: number;
   onTap: () => void;
   onLongPress: () => void;
 }) {
   const press = usePress(onTap, onLongPress);
   const withOptions = hasOptions(product);
-  const price = tilePrice(product); // "from ₱69.00" for a product with options (F2-06)
+  const price = tilePrice(product); // "from ₱69" for a product with options (F2-06, F14-07)
   return (
-    <button type="button" className="product-tile" data-testid="product-tile" {...press}
+    <button type="button" className="product-tile" data-testid="product-tile" style={{ '--category-color': color } as CSSProperties} {...press}
       aria-label={`${product.name}, ${price}${inCart ? `, ${inCart} in order` : ''}`}
       aria-description={withOptions
         ? 'Tap to choose options. Long-press to add one with the usual options.'
@@ -248,7 +252,7 @@ function BusinessSwitcher({ businesses, current, onPick, locked }: {
       {businesses.map((b) => (
         <button key={b.id} type="button" className="business-option" aria-pressed={b.id === current.id}
           disabled={locked && b.id !== current.id}
-          style={{ '--business-color': b.color } as CSSProperties} onClick={() => onPick(b)}>
+          style={{ '--business-color': readableColor(b.color) } as CSSProperties} onClick={() => onPick(b)}>
           {b.label}
         </button>
       ))}
@@ -312,6 +316,9 @@ export function OrderScreen({ settings }: { settings: Settings }) {
   // The current business's menu, priced and named for it (F1-03). Every product belongs to a business (v4 T5).
   const list = business ? pricedMenu(all, business.id, business.categories) : [];
   const categories = business ? menuCategories(list, business.categories) : [];
+  // Colours go by the business's own category list, so hiding a product never recolours the rest.
+  const colorOrder = [...new Set([...(business?.categories ?? []), ...categories])];
+  const colorOf = (c: string) => categoryColor(colorOrder, c);
   // Tabs: All first, then the business's categories that have products (F2-05). One category needs no tabs.
   const tabs = categories.length > 1 ? [ALL, ...categories] : [];
   const current = category && tabs.includes(category) ? category : ALL;
@@ -353,27 +360,28 @@ export function OrderScreen({ settings }: { settings: Settings }) {
       {business && businesses.length > 1 && !editing && <Tip id="switcher" text="↑ Switch businesses here." shown={settings.tipsShown} />}
       {editing && <EditBanner editing={editing} netCentavos={cartTotals(state.cart).netCentavos} />}
       {!editing && <SaleTimeBanner />}
-      <header className="screen-header">
-        <h1>{settings.businessName}</h1>
-        <p className="muted" data-testid="today">Today: {formatManilaDate(new Date())}</p>
-      </header>
+      {/* F14-04: the switcher already names the business; the title stays for screen readers. */}
+      <h1 className={businesses.length > 1 ? 'visually-hidden' : undefined}>{settings.businessName}</h1>
+      <div className="order-top">
+        <p className="muted small" data-testid="today">Today: {formatManilaDate(new Date())}</p>
+        {list.length > 0 && (
+          <div className="menu-search grow">
+            <label htmlFor={searchId} className="visually-hidden">Search menu</label>
+            <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search" autoComplete="off" enterKeyHint="search" />
+          </div>
+        )}
+      </div>
 
       <BackupReminder />
       <CloseReminder deviceId={settings.deviceId} businessId={business?.id} />
-
-      {list.length > 0 && (
-        <div className="menu-search">
-          <label htmlFor={searchId} className="visually-hidden">Search menu</label>
-          <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search" autoComplete="off" enterKeyHint="search" />
-        </div>
-      )}
 
       {tabs.length > 0 && !searching && (
         <div className="tabs" role="tablist" aria-label="Categories">
           {tabs.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={c === current} className="tab"
               onClick={() => setCategory(c)}>
+              {c !== ALL && <span className="category-dot" aria-hidden="true" style={{ background: colorOf(c) }} />}
               {c}
             </button>
           ))}
@@ -385,7 +393,7 @@ export function OrderScreen({ settings }: { settings: Settings }) {
         onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={onSwipeEnd}>
         {visible.map((p) => (
-          <ProductButton key={p.id} product={p} inCart={inCart(p)}
+          <ProductButton key={p.id} product={p} color={colorOf(p.category)} inCart={inCart(p)}
             onTap={() => (hasOptions(p) ? setOptionsFor(p) : dispatch({ type: 'add', product: p }))}
             onLongPress={() => {
               if (!hasOptions(p)) return setQtyFor(p);

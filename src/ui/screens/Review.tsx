@@ -65,10 +65,11 @@ function Line({ entry, discount, marking }: { entry: CartEntry; discount: number
           {options.length > 0 && (
             <div className="small line-options">{options.map((o) => o.optionName).join(', ')}</div>
           )}
-          <div className="muted small">
+          {/* One at its own price says nothing the amount doesn't (F14-08). */}
+          {(entry.qty > 1 || discount > 0) && <div className="muted small">
             {centavosToDisplay(entry.unitPriceCentavos)} × {entry.qty}
             {discount > 0 && <> · <span className="discount">−{centavosToDisplay(discount)}</span></>}
-          </div>
+          </div>}
         </div>
         <span className="amount">{centavosToDisplay(entry.unitPriceCentavos * entry.qty)}</span>
       </div>

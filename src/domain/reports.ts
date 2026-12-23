@@ -4,7 +4,8 @@
  */
 import { sumCentavos } from './money.ts';
 import { isInRange, manilaDateKey, type DayRange } from './time.ts';
-import type { BeneficiaryType, Order, OrderItem } from './types.ts';
+import { PAYMENT_METHODS, paymentMethodOf } from './paymentMethod.ts';
+import type { BeneficiaryType, Order, OrderItem, PaymentMethod } from './types.ts';
 
 export interface Totals {
   orderCount: number;
@@ -106,6 +107,22 @@ export function moneyFlowByBusiness(
   businessIds: readonly string[],
 ): (MoneyFlow & { businessId: string | null })[] {
   return [...businessIds.map((id) => ({ businessId: id, ...moneyFlow(orders, range, id) })), { businessId: null, ...moneyFlow(orders, range) }];
+}
+
+/** Collected in a period per payment method, cash first; methods with nothing are left out (specs/v4 F10-07). */
+export function collectedByMethod(
+  orders: readonly (FlowOrder & Partial<Pick<Order, 'paymentMethod'>>)[],
+  range: DayRange,
+  businessId?: string,
+): { method: PaymentMethod; totalCentavos: number }[] {
+  const paid = orders.filter(
+    (o) =>
+      !o.voided && o.paymentStatus === 'paid' && (businessId === undefined || o.businessId === businessId) && isInRange(manilaDateKey(o.paidAt ?? o.createdAt), range),
+  );
+  return PAYMENT_METHODS.flatMap((method) => {
+    const list = paid.filter((o) => paymentMethodOf(o) === method);
+    return list.length ? [{ method, totalCentavos: sumCentavos(list.map((o) => o.netCentavos)) }] : [];
+  });
 }
 
 export function dailySummary(orders: readonly Order[], dateKey: string): SalesSummary {

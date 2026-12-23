@@ -35,3 +35,12 @@ export function readableColor(hex: string): string {
   }
   return color;
 }
+
+/** One colour per category, in the business's category order (F14-06). The label always sits beside it. */
+const CATEGORY_COLORS = ['#257DE0', '#F47230', '#00B894', '#F2A600', '#EE7FAC', '#008A17', '#6A4CE2', '#EC4647'];
+const OTHER_CATEGORY_COLOR = '#8A8F98';
+
+/** The colour of a category; past the eighth they share a neutral grey rather than repeat. */
+export function categoryColor(categories: readonly string[], category: string): string {
+  return CATEGORY_COLORS[categories.indexOf(category)] ?? OTHER_CATEGORY_COLOR;
+}

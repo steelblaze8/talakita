@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { useUnpaidCount } from '../data/index.ts';
 import type { Settings } from '../domain/index.ts';
+import { useBusinessTheme } from './business/useBusinessTheme.ts';
 import { CartProvider } from './cart/CartProvider.tsx';
 import { AdvancedSection } from './components/AdvancedSection.tsx';
 import { AppSections } from './components/AppSection.tsx';
 import { BusinessesSection } from './components/BusinessesSection.tsx';
 import { CloudSyncSection } from './components/CloudSyncSection.tsx';
+import { NavIcon } from './components/NavIcon.tsx';
 import { SyncChip } from './components/SyncChip.tsx';
 import { DataSections } from './components/DataSection.tsx';
 import { PrinterSection } from './components/PrinterSection.tsx';
@@ -77,6 +79,7 @@ function Screen({ location, settings }: { location: Location; settings: Settings
 export function Shell({ settings }: { settings: Settings }) {
   const location = parseLocation(useRoute());
   const unpaid = useUnpaidCount() ?? 0;
+  useBusinessTheme();
   // specs/v4 F8-02: reconnect to the remembered printer without a tap, where Chrome allows it.
   // F8-10: waiting slips print by themselves once the printer connects.
   useEffect(() => {
@@ -95,6 +98,7 @@ export function Shell({ settings }: { settings: Settings }) {
           {NAV.map((n) => (
             <a key={n.route} href={href(n.route)} aria-current={n.matches.includes(location.name) || (location.name === 'orderDetail' && n.matches.includes(location.from)) ? 'page' : undefined}
               aria-describedby={n.route === ROUTES.unpaid && unpaid > 0 ? 'unpaid-count' : undefined}>
+              <NavIcon route={n.route} />
               {n.label}
               {n.route === ROUTES.unpaid && unpaid > 0 && (
                 <>

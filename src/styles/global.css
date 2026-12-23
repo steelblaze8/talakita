@@ -8,6 +8,9 @@
   --color-brand-text: #ffffff;
   --color-accent: #f2b705;
   --color-danger: #b00020;
+  --color-brand-soft: #0b5d3b1a; /* selected things; follows the business (specs/v4 F14-02) */
+  --color-app: #0b5d3b; /* the TalaKita wordmark */
+  --color-ok: #0b5d3b;
   --color-ok-bg: #e3f3ea;
   --color-border: #1f1f1f;
   --color-line: #c9ccc5;
@@ -145,7 +148,7 @@ fieldset {
 
 .choice:has(input:checked) {
   border-color: var(--color-brand);
-  background: var(--color-ok-bg);
+  background: var(--color-brand-soft);
 }
 
 .choice input {
@@ -321,7 +324,7 @@ fieldset {
 
 .brand-name {
   font-size: 2.25rem;
-  color: var(--color-brand);
+  color: var(--color-app);
 }
 
 .brand-kita {
@@ -354,7 +357,7 @@ fieldset {
 .about-wordmark {
   font-size: 1.75rem;
   font-weight: 800;
-  color: var(--color-brand);
+  color: var(--color-app);
 }
 
 .onboarding {
@@ -390,12 +393,14 @@ fieldset {
   min-height: var(--nav-height);
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-surface);
-  border-top: 2px solid var(--color-border);
+  border-top: 1px solid var(--color-line);
 }
 
 .bottom-nav a {
   flex: 1;
   display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
   align-items: center;
   justify-content: center;
   min-height: var(--nav-height);
@@ -464,12 +469,13 @@ fieldset {
   text-align: left;
   background: var(--color-surface);
   color: var(--color-text);
-  border: 2px solid var(--color-border);
+  border: 1px solid var(--color-line);
+  border-left: 5px solid var(--category-color, var(--color-line));
   -webkit-touch-callout: none;
 }
 
 .product-tile:active {
-  background: var(--color-ok-bg);
+  background: var(--color-brand-soft);
 }
 
 .product-tile-name {
@@ -503,7 +509,7 @@ fieldset {
   align-items: center;
   justify-content: center;
   color: var(--color-brand);
-  border-style: dashed;
+  border: 2px dashed;
   border-color: var(--color-brand);
 }
 
@@ -640,7 +646,7 @@ fieldset {
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--color-ok-bg);
+  background: var(--color-brand-soft);
   border-color: var(--color-brand);
   color: var(--color-brand);
   font-weight: 700;
@@ -1189,7 +1195,7 @@ button.chip {
 }
 
 .variance-balanced {
-  color: var(--color-brand);
+  color: var(--color-ok);
 }
 
 .variance-line {
@@ -1576,4 +1582,197 @@ button.chip {
   display: flex;
   max-width: 38rem;
   margin: 0 auto 0.5rem;
+}
+
+/* ---------- Look and feel (specs/v4 F14) ---------- */
+
+/* F14-04: date and search on one row. */
+.order-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.order-top p {
+  white-space: nowrap;
+}
+
+.category-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 1px solid #fff;
+}
+
+/* F14-08: a compact line, still with 44px buttons. */
+.checkout-line {
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.line-actions {
+  gap: 0.35rem;
+}
+
+.line-actions button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.line-actions .qty {
+  min-width: 2rem;
+}
+
+.line-actions .line-note {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-start;
+  background: none;
+  border: 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.line-actions .line-remove {
+  background: none;
+  border: 0;
+  color: var(--color-danger);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem var(--space);
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.empty-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.empty-state .button {
+  margin-top: 0.5rem;
+}
+
+.chips.scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips.scroll .chip {
+  flex: none;
+  min-width: 0;
+}
+
+/* ---------- Reports (specs/v4 F12) ---------- */
+
+.periods button {
+  min-width: 0;
+  padding: 0 0.15rem;
+  font-size: 0.85rem;
+}
+
+.hero-amount {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.totals .sub {
+  padding-left: 1rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.chart-bars {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--color-line);
+  margin: 0.25rem 0 1.4rem;
+}
+
+/* The whole column is the tap target, not only the bar. */
+.chart-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: 7rem;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-muted);
+}
+
+.chart-plot {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.chart-bar {
+  width: 100%;
+  max-width: 1.5rem;
+  border-radius: 4px 4px 0 0;
+  background: var(--color-brand);
+}
+
+.chart-column[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+}
+
+.chart-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-top: 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.best-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.best-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.best-track {
+  display: block;
+  height: 0.4rem;
+  margin-top: 0.25rem;
+}
+
+.best-track span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-brand);
 }
