@@ -1223,3 +1223,9 @@ The owner and a second owner were both in the live store, but their menus didn't
 - **[Claude Code: choose] Today is compared with last week's full day, with no percentage:** at 10 AM a percentage would always look like a bad day.
 - **[Claude Code: choose] Searching History by number:** "109" is an amount. An order number needs `#`, or at least 4 of its characters.
 - **Products added by hand (F15)** are built in from a file the owner shares (Products → Share menu) with `npm run menu:builtin -- <file>`. They keep their original id, so phones that already have them get no second copy.
+
+## D83 — Release 0.5.0: staff permissions for the new fields (2026-12-23)
+
+- **Found while preparing the release:** Dexie Cloud lets staff change only listed order fields, and F10/F11's `paymentMethod` and `note` weren't listed. A staff phone taking GCash for an unpaid order, or changing a note, would have had it refused. They are now in `permissions.ts`, and a test fails if a field an unpaid order can change is ever missing there.
+- **[Claude Code: choose] The owner's phone updates existing staff.** Permissions are saved on the member when invited, so staff invited before 0.5.0 keep the old list. When the owner's phone runs the new version, it gives outdated staff today's staff permissions: once per member and app start, never for owners, declined invites or other stores. Until then those two changes from a staff phone are refused.
+- **Not run:** `npm run e2e:live` (the real Dexie Cloud test store).

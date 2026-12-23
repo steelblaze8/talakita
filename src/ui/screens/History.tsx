@@ -112,7 +112,7 @@ export function History() {
             {g.orders.map((o) => (
               <li key={o.id} className={`list-row history-row ${o.voided ? 'is-voided' : ''}`}>
                 <a href={href(orderRoute(o.id))} className="row-button"
-                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : o.paymentStatus === 'unpaid' ? ', unpaid' : ''}${isLateEntry(o) ? ', late entry' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
+                  aria-label={`Order ${orderRef(o.id)}${o.voided ? ', voided' : o.paymentStatus === 'unpaid' ? ', unpaid' : ''}${isCashless(o) && o.paymentMethod ? `, ${PAYMENT_METHOD_LABEL[o.paymentMethod]}` : ''}${isLateEntry(o) ? ', late entry' : ''}, ${centavosToDisplay(o.netCentavos)}`}>
                   <span className="grow">
                     <span className="history-line">
                       <BusinessTag business={businessById.get(o.businessId)} />{' '}

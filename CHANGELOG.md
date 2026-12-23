@@ -3,7 +3,9 @@
 What changes for sellers in each version. The version shows in Settings → App.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-23
+
+Also new since 0.4.0 and already live: two businesses with their own menus, Pay later and the Unpaid tab, slip printing, cloud sync, and late entries.
 
 ### Added
 - **GCash and Maya**: choose how an order was paid. Cash is still the default. Close day counts only the cash, and Reports shows how much came in each way.

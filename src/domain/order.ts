@@ -239,7 +239,7 @@ function canonical(value: unknown): string {
 /** What void and print may change on any order. */
 const ORDER_MUTABLE = new Set<keyof Order>(['voided', 'voidReason', 'voidedAt', 'printStatus', 'updatedAt']);
 /** What may also change while an order is unpaid (specs/v4 F4-04 – F4-10). */
-const UNPAID_MUTABLE = new Set<keyof Order>([
+export const UNPAID_MUTABLE: ReadonlySet<keyof Order> = new Set<keyof Order>([
   ...ORDER_MUTABLE,
   'grossCentavos',
   'discountCentavos',

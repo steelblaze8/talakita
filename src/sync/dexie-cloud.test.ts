@@ -14,6 +14,7 @@ import {
   type CloudInvite,
   type PhoneHooks,
 } from './dexie-cloud.ts';
+import { UNPAID_MUTABLE } from '../domain/index.ts';
 import { SyncError } from './types.ts';
 
 class Subject<T> {
@@ -418,6 +419,41 @@ describe('DexieCloudAdapter: store, invites, members', () => {
     expect(update.orderItems).toEqual(expect.arrayContaining(['qty', 'discountType', 'removed', 'updatedAt']));
     expect(update.orderItems).not.toContain('orderId');
     expect(staff.manage).toBeUndefined();
+  });
+
+  it('[F10-03][F11-05] staff may sync every field an unpaid order can change (Senior/PWD details never leave the phone)', () => {
+    const update = ROLE_PERMISSIONS.staff.update as Record<string, string[]>;
+    expect([...UNPAID_MUTABLE].filter((f) => f !== 'beneficiaries' && !update.orders!.includes(f))).toEqual([]);
+    expect(update.orderItems).toContain('note');
+  });
+
+  it('the owner’s phone updates staff invited by an older version, and nobody else', async () => {
+    const t = await ownerWithData();
+    const old = { ...ROLE_PERMISSIONS.staff, update: { orders: ['voided'], orderItems: ['qty'], phoneSyncs: '*' as const } };
+    await t.db.table('members').bulkAdd([
+      { id: 'old', realmId: 'rlm-store', email: 'staff@example.com', accepted: new Date(), permissions: old },
+      { id: 'co', realmId: 'rlm-store', email: 'co@example.com', accepted: new Date(), permissions: { manage: '*' } },
+      { id: 'gone', realmId: 'rlm-store', email: 'gone@example.com', rejected: new Date(), permissions: old },
+      { id: 'other', realmId: 'rlm-other', email: 'x@example.com', accepted: new Date(), permissions: old },
+    ]);
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-owner' });
+    await settle();
+    const permissions = async (id: string) => (await t.db.table('members').get(id)).permissions;
+    expect(await permissions('old')).toEqual(ROLE_PERMISSIONS.staff);
+    expect(await permissions('co')).toEqual({ manage: '*' });
+    expect(await permissions('gone')).toEqual(old);
+    expect(await permissions('other')).toEqual(old);
+  });
+
+  it('a staff phone never changes permissions', async () => {
+    const t = setup();
+    t.signInAs('usr-me', 'me@example.com');
+    const old = { add: ['orders'], update: { orders: ['voided'] } };
+    await t.db.table('members').add({ id: 'me', realmId: 'rlm-store', userId: 'usr-me', accepted: new Date(), permissions: old });
+    await t.db.table('realms').add({ realmId: 'rlm-store', name: 'Store', owner: 'usr-boss' });
+    await settle();
+    expect(t.adapter.store.get()?.role).toBe('staff');
+    expect((await t.db.table('members').get('me')).permissions).toEqual(old);
   });
 
   it('accepting an invite pulls the store first, then moves only this phone’s own sales into it', async () => {
