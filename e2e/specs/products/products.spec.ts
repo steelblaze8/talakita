@@ -64,7 +64,7 @@ test('option groups built in the editor show the price range and work on the ord
   await editor.saveOptions();
 
   await app.order.open();
-  await expect(app.order.productTile('Milktea')).toContainText('from ₱89.00');
+  await expect(app.order.productTile('Milktea')).toContainText('from ₱89');
   await app.order.tapProduct('Milktea');
   await app.order.optionSheet.add(['Okinawa', '700ml', 'Pearls']);
   await expect(app.order.cart.reviewButton).toContainText('1 item · ₱119.00');

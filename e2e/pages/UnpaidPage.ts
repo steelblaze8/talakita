@@ -13,6 +13,7 @@ export class UnpaidPage {
   /** The customer names, in list order. */
   readonly customers: Locator;
   readonly emptyHint: Locator;
+  readonly takeOrderLink: Locator;
   readonly paymentSheet: PaymentSheet;
   /** "Grumpy's ₱178.00" rows on the Pay all sheet (F4-12). */
   readonly paymentBusinesses: Locator;
@@ -33,6 +34,7 @@ export class UnpaidPage {
     this.groups = page.getByRole('region', { name: /^Customer / });
     this.customers = this.groups.getByTestId('group-customer');
     this.emptyHint = page.getByText('No unpaid orders.');
+    this.takeOrderLink = page.getByRole('link', { name: 'Take an order' });
     this.paymentSheet = new PaymentSheet(page);
     this.paymentBusinesses = this.paymentSheet.root.getByTestId('payment-business');
     this.summarySheet = page.getByRole('dialog', { name: /^Summary for / });

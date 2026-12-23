@@ -9,7 +9,7 @@ test.describe('product options', () => {
 
   test('choosing options adds the right line, price and slip; a simple product is still one tap', { tag: '@smoke' }, async ({ orderPage: order, app, page }) => {
     const sheet = order.optionSheet;
-    await expect(order.productTile('Milktea')).toContainText('from ₱89.00');
+    await expect(order.productTile('Milktea')).toContainText('from ₱89');
     await order.tapProduct('Milktea');
     await expect(sheet.root).toBeVisible();
     // Defaults preselected: 500ml; required Flavor still missing.
@@ -31,7 +31,7 @@ test.describe('product options', () => {
     await order.cart.review();
     const line = app.review.line('Milktea – Okinawa, 700ml, Pearls');
     await expect(line).toContainText('Okinawa, 700ml, Pearls');
-    await expect(line).toContainText('₱119.00 × 1');
+    await expect(line).toContainText('₱119.00');
     await app.review.save();
     await order.viewSlip();
     await expect(app.slip.slip).toContainText('1 × Milktea – Okinawa, 700ml, Pearls');

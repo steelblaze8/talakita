@@ -25,7 +25,9 @@ export const ORDER_UNPAID_FIELDS = [
   'paymentGroupId',
   'cashReceivedCentavos',
   'changeCentavos',
+  'paymentMethod', // F10
+  'note', // F11
 ] as const;
 
-/** Item fields staff may change while its order is unpaid: quantity, Senior/PWD, soft-remove (F4-07). */
-export const ITEM_EDIT_FIELDS = ['qty', 'discountType', 'lineTotalCentavos', 'discountCentavos', 'removed', 'updatedAt'] as const;
+/** Item fields staff may change while its order is unpaid: quantity, Senior/PWD, soft-remove (F4-07), note (F11-05). */
+export const ITEM_EDIT_FIELDS = ['qty', 'discountType', 'lineTotalCentavos', 'discountCentavos', 'removed', 'note', 'updatedAt'] as const;

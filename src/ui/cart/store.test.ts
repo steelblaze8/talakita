@@ -155,7 +155,7 @@ describe('cart persistence (sessionStorage)', () => {
   it('fills in missing optional fields', () => {
     const { cart } = cartReducer(EMPTY_STATE, { type: 'add', product: pancit });
     sessionStorage.setItem('talakita.cart', JSON.stringify({ cart, beneficiaries: 'x', cashInput: 5 }));
-    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '', customerInput: '' });
+    expect(loadCartState()).toEqual({ cart, beneficiaries: [], cashInput: '', customerInput: '', noteInput: '' });
   });
 
   it('keeps working when storage throws (full or blocked)', () => {

@@ -1,6 +1,6 @@
 {
   "name": "talakita",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "TalaKita: Sales Tracker for small food sellers.",
   "license": "UNLICENSED",
@@ -21,6 +21,7 @@
     "spike:build": "tsc -b && vite build --mode spike --outDir dist-spike",
     "spike:serve": "vite preview --mode spike --outDir dist-spike --port 4174 --strictPort",
     "trace": "node scripts/trace.ts",
+    "menu:builtin": "node scripts/menu-builtin.ts",
     "e2e:live": "playwright test --config playwright.live.config.ts",
     "e2e:install": "playwright install --with-deps chromium webkit"
   },

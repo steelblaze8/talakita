@@ -2,7 +2,7 @@
   "seedVersion": 4,
   "note": "Seller's real menus. Prices in pesos (strings). Converted to integer centavos on load. Option price deltas are shared across businesses.",
   "businesses": [
-    { "id": "grumpys", "label": "Grumpy's", "fullName": "Grumpy's All Day Breakfast", "color": "#B45309", "sortOrder": 1 },
+    { "id": "grumpys", "label": "Grumpy's", "fullName": "Grumpy's All Day Breakfast", "color": "#111111", "sortOrder": 1 },
     { "id": "stall",   "label": "Food Stall", "fullName": "Grumpy's Food Stall",     "color": "#0F766E", "sortOrder": 2 }
   ],
   "categories": {

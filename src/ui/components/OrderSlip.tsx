@@ -31,6 +31,7 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
               <span className="amount">{centavosToDisplay(l.lineTotalCentavos)}</span>
             </div>
             {l.qty > 1 && <div className="slip-sub">@ {centavosToDisplay(l.unitPriceCentavos)}</div>}
+            {l.note && <div className="slip-sub">Note: {l.note}</div>}
             {l.discount && (
               <div className="slip-row slip-sub">
                 <span>{l.discount.label}</span>
@@ -40,6 +41,8 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
           </li>
         ))}
       </ul>
+
+      {slip.note && <p data-testid="slip-note">Note: {slip.note}</p>}
 
       <dl className="slip-totals">
         {slip.discountCentavos > 0 && (
@@ -63,6 +66,7 @@ export function OrderSlip({ slip, business }: { slip: SlipModel; business?: Pick
       </dl>
 
       <p className={`slip-status ${slip.status === 'UNPAID' ? 'is-unpaid' : 'is-paid'}`} data-testid="slip-status">{slip.status}</p>
+      {slip.paidBy && <p className="slip-together" data-testid="slip-paid-by">{slip.paidBy}</p>}
       {slip.paidTogether && <p className="slip-together" data-testid="slip-paid-together">{slip.paidTogether}</p>}
 
       <p className="slip-powered-by" data-testid="slip-powered-by">{slip.poweredBy}</p>

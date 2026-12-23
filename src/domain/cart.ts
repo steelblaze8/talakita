@@ -18,6 +18,7 @@ import {
   unitPriceFor,
   type OptionSelection,
 } from './options.ts';
+import { cleanNote, noteField } from './note.ts';
 import type { DiscountType, PricedProduct } from './types.ts';
 
 export interface CartEntry extends CartLine {
@@ -63,7 +64,8 @@ function sameItem(a: CartEntry, b: Omit<CartEntry, 'key'>): boolean {
     a.productId === b.productId &&
     a.productName === b.productName &&
     a.unitPriceCentavos === b.unitPriceCentavos &&
-    optionKey(a) === optionKey(b)
+    optionKey(a) === optionKey(b) &&
+    a.note === b.note // specs/v4 F11-02: "no egg" stays its own line
   );
 }
 
@@ -157,7 +159,8 @@ export function increaseLast(cart: Cart): Cart {
 
 /**
  * Stepper −: one fewer of the last line. At ×1 the line is removed (and drops
- * off the stack, so the stepper moves to the previous line); emoved lets
+ * off the stack, so the stepper moves to the previous line); 
+emoved lets
  * Undo restore it.
  */
 export function decreaseLast(cart: Cart): { cart: Cart; removed?: RemovedLine } {
@@ -228,7 +231,7 @@ export function removeEntry(cart: Cart, key: string): Cart {
  * (Marked units belong to a beneficiary and are edited in checkout.)
  */
 export function unmarkedQtyOf(cart: Cart, productId: string): number {
-  return cart.entries.filter((e) => e.productId === productId && e.discountType === 'none').reduce((n, e) => n + e.qty, 0);
+  return cart.entries.filter((e) => e.productId === productId && e.discountType === 'none' && !e.note).reduce((n, e) => n + e.qty, 0);
 }
 
 /**
@@ -236,7 +239,7 @@ export function unmarkedQtyOf(cart: Cart, productId: string): number {
  * quantity"). Products with options use addConfiguredToCart instead.
  */
 export function setProductQty(cart: Cart, product: PricedProduct, qty: number, newKey: () => string): Cart {
-  const entry = cart.entries.find((e) => e.productId === product.id && e.discountType === 'none' && !e.optionIds?.length);
+  const entry = cart.entries.find((e) => e.productId === product.id && e.discountType === 'none' && !e.optionIds?.length && !e.note);
   if (entry) return setQty(cart, entry.key, qty);
   return addProductToCart(cart, product, qty, newKey);
 }
@@ -269,6 +272,24 @@ export function markEntry(cart: Cart, key: string, type: DiscountType, newKey: (
   ]);
 }
 
+/**
+ * Sets a line's note, or removes it with an empty one (specs/v4 F11-01). A
+ * line that then matches another (same item, marking and note) merges into it.
+ */
+export function setEntryNote(cart: Cart, key: string, note: string): Cart {
+  const entry = cart.entries.find((e) => e.key === key);
+  const text = cleanNote(note);
+  if (!entry || entry.note === text) return cart;
+  const { note: _old, ...rest } = entry;
+  const next: CartEntry = { ...rest, ...noteField(text) };
+  const twin = cart.entries.find((e) => e.key !== key && e.discountType === next.discountType && sameItem(e, next));
+  // Custom items are always their own line, and marked lines are counted one person at a time.
+  if (twin && next.discountType === 'none' && next.productId !== undefined) {
+    return removeEntry(setQty(cart, twin.key, twin.qty + entry.qty), key);
+  }
+  return replace(cart, key, [next]);
+}
+
 export function cartUnits(cart: Cart): number {
   return cart.entries.reduce((n, e) => n + e.qty, 0);
 }
@@ -282,6 +303,7 @@ export function cartLines(cart: Cart): CartLine[] {
     discountType: e.discountType,
     ...(e.selectedOptions?.length ? { selectedOptions: e.selectedOptions } : {}),
     ...(e.displayName ? { displayName: e.displayName } : {}),
+    ...noteField(e.note),
   }));
 }
 
@@ -316,6 +338,7 @@ export function isCart(v: unknown): v is Cart {
       (e.discountType === 'none' || e.discountType === 'senior' || e.discountType === 'pwd') &&
       (e.optionIds === undefined || (Array.isArray(e.optionIds) && e.optionIds.every((id) => typeof id === 'string'))) &&
       (e.selectedOptions === undefined || Array.isArray(e.selectedOptions)) &&
-      (e.displayName === undefined || typeof e.displayName === 'string'),
+      (e.displayName === undefined || typeof e.displayName === 'string') &&
+      (e.note === undefined || typeof e.note === 'string'),
   );
 }

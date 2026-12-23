@@ -18,6 +18,15 @@ export class ReportsPage {
   /** "1 (₱10.03)". */
   readonly voided: Locator;
   readonly date: Locator;
+  /** specs/v4 F12. */
+  readonly comparison: Locator;
+  readonly chart: Locator;
+  readonly chartBars: Locator;
+  readonly chartReadout: Locator;
+  readonly bestSellers: Locator;
+  readonly bestSellerRows: Locator;
+  readonly from: Locator;
+  readonly to: Locator;
   readonly seniorPwdLog: Locator;
   readonly taxEstimate: Locator;
   readonly taxEstimateAmount: Locator;
@@ -45,6 +54,14 @@ export class ReportsPage {
     this.byBusiness = page.getByRole('table', { name: 'By business' });
     this.voided = page.getByTestId('voided');
     this.date = page.getByLabel('Date');
+    this.comparison = page.getByTestId('comparison');
+    this.chart = page.getByRole('group', { name: 'Sold over time' });
+    this.chartBars = this.chart.getByRole('button');
+    this.chartReadout = page.getByTestId('chart-readout');
+    this.bestSellers = page.getByRole('region', { name: 'Best sellers' });
+    this.bestSellerRows = this.bestSellers.getByRole('listitem');
+    this.from = page.getByLabel('From', { exact: true });
+    this.to = page.getByLabel('To', { exact: true });
     this.seniorPwdLog = page.getByRole('region', { name: 'Senior/PWD log' });
     this.taxEstimate = page.getByRole('region', { name: 'Tax estimate' });
     this.taxEstimateAmount = page.getByTestId('tax-estimate');
@@ -87,8 +104,33 @@ export class ReportsPage {
     await this.nav.open('Reports');
   }
 
+  async showPeriod(period: 'Day' | 'Week' | 'Month' | 'Quarter' | 'Custom'): Promise<void> {
+    await this.page.getByRole('radio', { name: period, exact: true }).click();
+  }
+
   async showQuarter(): Promise<void> {
-    await this.page.getByRole('radio', { name: 'Quarter' }).click();
+    await this.showPeriod('Quarter');
+  }
+
+  /** Collected by GCash, Maya or cash (F10-07). */
+  collectedBy(method: 'cash' | 'gcash' | 'maya'): Locator {
+    return this.page.getByTestId(`collected-${method}`);
+  }
+
+  async rankBy(rank: 'Quantity' | 'Sales'): Promise<void> {
+    await this.bestSellers.getByRole('radio', { name: rank }).click();
+  }
+
+  async showAllBestSellers(): Promise<void> {
+    await this.bestSellers.getByRole('button', { name: /^Show all / }).click();
+  }
+
+  async pickWeek(index: number): Promise<void> {
+    await this.page.getByRole('combobox', { name: 'Week' }).selectOption({ index });
+  }
+
+  async tapBar(name: RegExp): Promise<void> {
+    await this.chart.getByRole('button', { name }).click();
   }
 
   async pickDate(isoDate: string): Promise<void> {

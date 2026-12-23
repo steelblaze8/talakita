@@ -8,6 +8,7 @@ import { SLIP_FOOTER, SLIP_NAME } from '../copy.ts';
 import { SENIOR_PWD_RATE } from './constants.ts';
 import { centavosToDisplay } from './money.ts';
 import { manilaDateTime } from './time.ts';
+import { PAYMENT_METHOD_LABEL, isCashless, paymentMethodOf } from './paymentMethod.ts';
 import type { Beneficiary, Business, DiscountType, Order, OrderItem, PaymentGroup } from './types.ts';
 
 /** Copy rule (§1): every slip carries the footer from src/copy.ts. */
@@ -21,6 +22,8 @@ export interface SlipLine {
   lineTotalCentavos: number;
   /** Present on senior/PWD lines. */
   discount?: { label: string; amountCentavos: number };
+  /** "No egg" (specs/v4 F11-04). */
+  note?: string;
 }
 
 export interface SlipModel {
@@ -40,6 +43,10 @@ export interface SlipModel {
   customer?: string;
   /** PAID or UNPAID (F3-09). */
   status: 'PAID' | 'UNPAID';
+  /** "Paid by GCash" (F10-08); nothing for cash. */
+  paidBy?: string;
+  /** The order's note (F11-04). */
+  note?: string;
   /** "Paid together with 2 other orders" (F4-05). */
   paidTogether?: string;
   voided: boolean;
@@ -80,6 +87,7 @@ function cashOf(order: Order, group: PaymentGroup | undefined): { cashCentavos: 
 
 export function buildSlip(order: Order, items: readonly OrderItem[], businessName: string, group?: PaymentGroup): SlipModel {
   const together = paidTogetherText(group);
+  const method = paymentMethodOf(order);
   return {
     title: SLIP_TITLE,
     businessName,
@@ -96,12 +104,15 @@ export function buildSlip(order: Order, items: readonly OrderItem[], businessNam
         ...(it.discountType !== 'none'
           ? { discount: { label: discountLabel(it.discountType), amountCentavos: it.discountCentavos } }
           : {}),
+        ...(it.note ? { note: it.note } : {}),
       }),
     ),
     grossCentavos: order.grossCentavos,
     discountCentavos: order.discountCentavos,
     netCentavos: order.netCentavos,
     ...cashOf(order, group),
+    ...(method && isCashless(order) ? { paidBy: `Paid by ${PAYMENT_METHOD_LABEL[method]}` } : {}),
+    ...(order.note ? { note: order.note } : {}),
     ...(together ? { paidTogether: together } : {}),
     beneficiaries: order.beneficiaries,
     ...(order.customerLabel ? { customer: order.customerLabel } : {}),
@@ -162,8 +173,10 @@ export function slipToText(slip: SlipModel, width = 32): string {
   for (const l of slip.lines) {
     out.push(...leftRight(`${l.qty} x ${l.name}`, centavosToDisplay(l.lineTotalCentavos), width));
     if (l.qty > 1) out.push(`  @ ${centavosToDisplay(l.unitPriceCentavos)}`);
+    if (l.note) out.push(...wrap(`Note: ${l.note}`, width - 2).map((t) => `  ${t}`));
     if (l.discount) out.push(...leftRight(`  ${l.discount.label}`, `-${centavosToDisplay(l.discount.amountCentavos)}`, width));
   }
+  if (slip.note) out.push(rule, ...wrap(`Note: ${slip.note}`, width));
   out.push(rule);
   if (slip.discountCentavos > 0) {
     out.push(...leftRight('Gross', centavosToDisplay(slip.grossCentavos), width));
@@ -175,6 +188,7 @@ export function slipToText(slip: SlipModel, width = 32): string {
     out.push(...leftRight('Change', centavosToDisplay(slip.changeCentavos), width));
   }
   out.push(...center(slip.status, width));
+  if (slip.paidBy) out.push(...center(slip.paidBy, width));
   if (slip.paidTogether) out.push(...center(slip.paidTogether, width));
   out.push(rule, ...wrap(slip.poweredBy, width), ...wrap(slip.footer, width));
   return out.join('\n');
@@ -290,7 +304,9 @@ export function renderSlipText(
     const name = options ? it.productName : it.displayName || it.productName;
     out.push(...plain(itemLines(`${it.qty} x `, toPrintable(name), money(it.lineTotalCentavos), W)));
     if (options) out.push(...plain(wrap(toPrintable(options), W - 2).map((l) => `  ${l}`)));
+    if (it.note) out.push(...plain(wrap(toPrintable(`Note: ${it.note}`), W - 2).map((l) => `  ${l}`)));
   }
+  if (slip.note) out.push(rule, ...plain(wrap(toPrintable(`Note: ${slip.note}`), W)));
 
   out.push(rule, ...plain(leftRight('Subtotal', money(slip.grossCentavos), W)));
   if (slip.discountCentavos > 0) out.push(...plain(leftRight(discountText(kept), `-${money(slip.discountCentavos)}`, W)));
@@ -303,6 +319,7 @@ export function renderSlipText(
     if (slip.cashCentavos !== undefined && slip.changeCentavos !== undefined) {
       out.push(...plain(leftRight('Cash', money(slip.cashCentavos), W)), ...plain(leftRight('Change', money(slip.changeCentavos), W)));
     }
+    if (slip.paidBy) out.push(...plain([slip.paidBy]));
     if (slip.paidTogether) out.push(...plain(wrap(slip.paidTogether, W)));
   }
 

@@ -9,8 +9,11 @@
 import { useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { getDb, saveDayClose, useBusinesses, useDayCloses, useFlowOrders, useProducts } from '../../data/index.ts';
 import {
+  readableColor,
   BILL_DENOMINATIONS,
   COINS_KEY,
+  PAYMENT_METHOD_LABEL,
+  cashlessFor,
   MAX_CLOSE_NOTE,
   centavosToDisplay,
   centavosToPlain,
@@ -101,6 +104,7 @@ function CloseForm(props: {
   const { businessId, date, orders, closes, settings, current, countRef } = props;
   const id = useId();
   const expected = expectedSalesFor(orders, settings.deviceId, date, businessId);
+  const cashless = cashlessFor(orders, settings.deviceId, date, businessId);
   const [starting, setStarting] = useState(() =>
     centavosToPlain(current?.startingCashCentavos ?? lastStartingCash(closes, settings.deviceId, businessId)),
   );
@@ -146,18 +150,23 @@ function CloseForm(props: {
   return (
     <section className="card stack" aria-label={current ? 'Re-close this day' : 'Close this day'}>
       <h2 className="section-title">{current ? 'Re-close this day' : 'Count the cash'}</h2>
-      <p className="muted small">Every payment is counted as cash. Pay-later orders count on the day they’re paid.</p>
+      <p className="muted small">Only cash payments count here. Pay-later orders count on the day they’re paid.</p>
       <div className="field">
         <label htmlFor={`${id}-start`}>Starting cash (₱)</label>
         <input id={`${id}-start`} value={starting} inputMode="decimal" autoComplete="off"
           onChange={(e) => setStarting(e.target.value)} />
       </div>
       <dl className="totals">
-        <dt>Collected <span className="muted small">({countText(expected.orderCount)} paid on this phone)</span></dt>
+        <dt>Cash collected <span className="muted small">({countText(expected.orderCount)} paid on this phone)</span></dt>
         <dd data-testid="expected-sales">{centavosToDisplay(expected.salesCentavos)}</dd>
         <dt>Expected cash</dt>
         <dd data-testid="expected-cash">{expectedCash === null ? '—' : centavosToDisplay(expectedCash)}</dd>
       </dl>
+      {cashless.length > 0 && (
+        <p className="muted small" data-testid="cashless">
+          Not in the cash box: {cashless.map((c) => `${PAYMENT_METHOD_LABEL[c.method]} ${centavosToDisplay(c.totalCentavos)}`).join(' · ')}
+        </p>
+      )}
 
       <div className="segmented" role="radiogroup" aria-label="How to enter counted cash">
         <button type="button" role="radio" aria-checked={!useCounter} onClick={() => setUseCounter(false)}>Enter total</button>
@@ -295,7 +304,7 @@ export function CloseDay({ settings, initial }: {
         <div className="chips" role="group" aria-label="Cash box">
           {boxes.map((b) => (
             <button key={b.id} type="button" className="chip" aria-pressed={b.id === businessId}
-              style={{ '--business-color': b.color } as CSSProperties}
+              style={{ '--business-color': readableColor(b.color) } as CSSProperties}
               onClick={() => { setPicked(b.id); setReclosing(false); }}>
               {b.label}
             </button>

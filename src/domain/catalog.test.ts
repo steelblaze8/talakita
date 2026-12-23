@@ -167,14 +167,14 @@ describe('order screen helpers (v4 T4)', () => {
     expect(searchMenu(stall, '   ')).toEqual(stall);
   });
 
-  it('[F2-06] a tile shows "from" the starting price for a product with options, the price otherwise', () => {
+  it('[F2-06][F14-07] a tile shows "from" the starting price for a product with options, the price otherwise', () => {
     const menu = pricedMenu(products, 'grumpys', categoriesOf('grumpys'));
     const tile = (key: string) => tilePrice(menu.find((p) => p.templateKey === key)!);
-    expect(tile('grumpys/beef-tapa')).toBe('₱109.00');
-    expect(tile('grumpys/spanish-latte')).toBe('from ₱69.00');
-    expect(tile('grumpys/strawberry-milk-latte')).toBe('from ₱79.00');
-    expect(tile('grumpys/chicken-poppers')).toBe('from ₱79.00'); // flavors cost the same: still a choice to make
-    expect(tile('grumpys/lemonade')).toBe('₱70.00');
+    expect(tile('grumpys/beef-tapa')).toBe('₱109');
+    expect(tile('grumpys/spanish-latte')).toBe('from ₱69');
+    expect(tile('grumpys/strawberry-milk-latte')).toBe('from ₱79');
+    expect(tile('grumpys/chicken-poppers')).toBe('from ₱79'); // flavors cost the same: still a choice to make
+    expect(tile('grumpys/lemonade')).toBe('₱70');
   });
 });
 

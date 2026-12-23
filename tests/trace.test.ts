@@ -68,7 +68,7 @@ describe('npm run trace', () => {
     expect(ids).toContain('F7-06');
     expect(ids).toContain('F8-20');
     expect(ids).toContain('F9-14');
-    expect(report.requirements.filter((r) => r.level === 'MUST')).toHaveLength(88); // F1–F7: 56, F8 printing: 18 (F8-07 withdrawn, F8-20 slip logo), F9 late entries: 14
+    expect(report.requirements.filter((r) => r.level === 'MUST')).toHaveLength(125); // F1–F7: 56, F8 printing: 18 (F8-07 withdrawn, F8-20 slip logo), F9 late entries: 14, F10–F15: 37
     expect(report.duplicates).toEqual([]);
     expect(report.unknown).toEqual([]);
   });

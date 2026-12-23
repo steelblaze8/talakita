@@ -28,6 +28,8 @@ export class SlipPage {
   /** "Late entry · Entered Dec 10, 9:14 AM" under the slip (specs/v4 F9-10). */
   readonly lateEntry: Locator;
   readonly customer: Locator;
+  /** "Paid by GCash" (F10-08); nothing for cash. */
+  readonly paidBy: Locator;
   /** "Paid together with 2 other orders" (F4-05). */
   readonly paidTogether: Locator;
   readonly markPaidButton: Locator;
@@ -59,6 +61,7 @@ export class SlipPage {
     this.status = this.slip.getByTestId('slip-status');
     this.lateEntry = page.getByTestId('late-entry');
     this.customer = this.slip.getByTestId('slip-customer');
+    this.paidBy = this.slip.getByTestId('slip-paid-by');
     this.paidTogether = this.slip.getByTestId('slip-paid-together');
     this.markPaidButton = page.getByRole('button', { name: 'Mark paid' });
     this.editButton = page.getByRole('button', { name: 'Edit order' });

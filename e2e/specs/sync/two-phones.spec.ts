@@ -133,6 +133,33 @@ test.describe('two phones, one store', () => {
 
     await expect(b.nav.unpaidBadge).toHaveCount(0);
   });
+
+  test('[F10-03][F11-05] a staff phone can change a note and take GCash for an unpaid order; the owner sees both', { tag: '@regression' }, async ({ phoneA: a, phoneB: b, seedOn }) => {
+    await seedOn(a);
+    await seedOn(b, { menu: [], settings: { deviceId: DEVICE_B, staffName: "Ben's phone", menuOwner: false } });
+    await shareStore(a, b);
+
+    await b.order.open();
+    await b.order.tapProduct('Pancit');
+    await b.order.cart.review();
+    await b.review.enterCustomer('Ate Joy');
+    await b.review.payLater();
+    await b.unpaid.open();
+    await b.unpaid.openOrder('Ate Joy');
+    await b.slip.edit();
+    await b.order.cart.review();
+    await b.review.writeNote('Pancit', 'no egg');
+    await b.review.saveChanges();
+    await b.slip.markPaidButton.click();
+    await b.slip.paymentSheet.payBy('GCash');
+    await b.slip.paymentSheet.done();
+    await expect(b.slip.paidBy).toHaveText('Paid by GCash');
+
+    await a.history.open();
+    await a.history.openOrder(/GCash/);
+    await expect(a.slip.paidBy).toHaveText('Paid by GCash');
+    await expect(a.slip.slip).toContainText('no egg');
+  });
 });
 
 test('the status chip follows the connection, and an offline sale never waits for it', { tag: '@regression' }, async ({ seededMenu: _menu, app, fakeSync }) => {

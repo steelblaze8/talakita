@@ -51,7 +51,7 @@ test('[F9-11] Reports for a day with late entries say how many', { tag: '@regres
 test('[F9-12] the orders CSV has entered_at after paid_at', { tag: '@regression' }, async ({ app, browserName }) => {
   await app.settings.open();
   const lines = csvLines(await app.settings.exportFile('Orders CSV', browserName)).lines;
-  expect(lines[0]).toContain(',paid_at,entered_at,payment_group_id');
+  expect(lines[0]).toContain(',paid_at,entered_at,payment_group_id,payment_method,note');
   expect(lines.find((l) => l.includes(',109.00,'))).toContain(',2026-12-09 18:30,2026-12-10 09:14,');
-  expect(lines.find((l) => l.includes(',79.00,'))).toMatch(/,2026-12-09 08:00,,$/);
+  expect(lines.find((l) => l.includes(',79.00,'))).toMatch(/,2026-12-09 08:00,,,cash,$/);
 });

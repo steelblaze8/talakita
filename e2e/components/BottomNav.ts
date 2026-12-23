@@ -19,6 +19,11 @@ export class BottomNav {
     return this.root.getByRole('link', { name, exact: true });
   }
 
+  /** The drawing above a tab's label (specs/v4 F14-05). */
+  icon(name: Tab): Locator {
+    return this.tab(name).getByTestId('nav-icon');
+  }
+
   /** Taps a tab. Screens other than Order are titled after their tab; wait for that title. */
   async open(name: Tab): Promise<void> {
     await this.tab(name).click();

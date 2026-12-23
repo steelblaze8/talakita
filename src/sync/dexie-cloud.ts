@@ -138,6 +138,19 @@ export const ROLE_PERMISSIONS: Record<MemberRole, NonNullable<MemberRow['permiss
   },
 };
 
+/**
+ * Staff invited by an older version, whose saved permissions lack something
+ * staff may do today (D83): a new order field would be refused from their phone.
+ */
+function isOutdatedStaff(m: MemberRow): boolean {
+  if (m.rejected || !m.permissions || m.permissions.manage) return false;
+  const lacks = (have: '*' | readonly string[] | undefined, want: readonly string[]) => have !== '*' && !want.every((w) => have?.includes(w));
+  const { add, update } = m.permissions;
+  if (lacks(add, STAFF_TABLES)) return true;
+  if (update === '*') return false;
+  return lacks(update?.orders, ORDER_UNPAID_FIELDS) || lacks(update?.orderItems, ITEM_EDIT_FIELDS) || update?.phoneSyncs !== '*';
+}
+
 const roleOf = (m: MemberRow): MemberRole => (m.permissions?.manage === '*' ? 'owner' : 'staff');
 
 // ── Plain-words messages ────────────────────────────────────────────────────
@@ -357,6 +370,16 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
     refreshInvites();
   });
 
+  // The owner's phone brings staff permissions up to date after an app update (D83). Once per
+  // member and app start, so a refused change can't loop.
+  const refreshed = new Set<string>();
+  async function refreshStaff(outdated: readonly MemberRow[]): Promise<void> {
+    for (const m of outdated) {
+      refreshed.add(m.id);
+      await db.table('members').update(m.id, { permissions: ROLE_PERMISSIONS.staff }).catch(() => {});
+    }
+  }
+
   // The store: the first realm, other than the private one, that this user owns or is a member of.
   liveQuery(async () => {
     const [realms, members] = await Promise.all([
@@ -381,6 +404,10 @@ export function createDexieCloudAdapter(deps: DexieCloudAdapterDeps): SyncAdapte
           })
           .find((s) => s !== null);
         next = mine ?? null;
+      }
+      if (next?.role === 'owner') {
+        const storeId = next.id;
+        void refreshStaff(members.filter((m) => m.realmId === storeId && !refreshed.has(m.id) && isOutdatedStaff(m)));
       }
       const cur = store.get();
       if (next?.id !== cur?.id || next?.name !== cur?.name || next?.role !== cur?.role) {

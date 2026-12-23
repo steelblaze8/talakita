@@ -25,11 +25,11 @@ test.describe('menu on the order screen', () => {
 
   test('[F2-06][F2-07] tiles show the icon, the name and the price here; "from" for products with options', { tag: '@regression' }, async ({ seedApp, orderPage: order }) => {
     await seedApp({ products: REAL_MENU, business: 'grumpys' });
-    await expect(order.productTile('Beef Tapa')).toHaveAccessibleName('Beef Tapa, ₱109.00');
+    await expect(order.productTile('Beef Tapa')).toHaveAccessibleName('Beef Tapa, ₱109');
     await expect(order.productTile('Beef Tapa')).toContainText('🥩');
-    await expect(order.productTile('Spanish Latte')).toHaveAccessibleName('Spanish Latte, from ₱69.00');
+    await expect(order.productTile('Spanish Latte')).toHaveAccessibleName('Spanish Latte, from ₱69');
     await expect(order.productTile('Spanish Latte')).toContainText('☕');
-    await expect(order.productTile('Dark Choco (Milk Tea)')).toHaveAccessibleName('Dark Choco (Milk Tea), from ₱69.00');
+    await expect(order.productTile('Dark Choco (Milk Tea)')).toHaveAccessibleName('Dark Choco (Milk Tea), from ₱69');
     await expect(order.productTile('Dark Choco (Classic Coffee)')).toBeVisible();
   });
 

@@ -6,6 +6,8 @@
 export type DiscountType = 'none' | 'senior' | 'pwd';
 export type BeneficiaryType = 'senior' | 'pwd';
 export type PrintStatus = 'none' | 'queued' | 'printed';
+/** How a sale was paid (specs/v4 F10). */
+export type PaymentMethod = 'cash' | 'gcash' | 'maya';
 export type TaxRegime = 'percentage3' | 'eight' | 'unset';
 export type TaxBase = 'gross' | 'net';
 
@@ -89,6 +91,10 @@ export interface Order {
   paymentStatus: PaymentStatus;
   /** When it was paid (schema v5); "Collected" counts by this date (F5). */
   paidAt?: string;
+  /** GCash or Maya (F10-03); missing on a paid order means cash. Not indexed, no Dexie version (D80's exception). */
+  paymentMethod?: PaymentMethod;
+  /** "Deliver at 3" (F11). Optional, unindexed. */
+  note?: string;
   /** Set when paid together with other orders (schema v5, F4-05). */
   paymentGroupId?: string;
   /** Change given for a single-order payment (schema v5, F3-04). */
@@ -132,6 +138,8 @@ export interface OrderItem {
   selectedOptions: SelectedOption[];
   /** "Milktea – Okinawa, 700ml, Pearls"; equals productName when no options (schema v3). */
   displayName: string;
+  /** "No egg" (F11). Optional, unindexed. */
+  note?: string;
   /** Soft-removed while the order was unpaid (schema v5, F4-07). Never counts in totals. */
   removed?: boolean;
   createdAt: string;
@@ -226,6 +234,8 @@ export interface PaymentGroup {
   businessId: string;
   orderIds: string[];
   totalCentavos: number;
+  /** GCash or Maya (F10-03); missing means cash. */
+  paymentMethod?: PaymentMethod;
   cashReceivedCentavos?: number;
   changeCentavos?: number;
   paidAt: string;

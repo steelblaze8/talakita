@@ -14,6 +14,7 @@ import {
   addProductToCart,
   isCart,
   markEntry,
+  setEntryNote,
   setProductQty,
   setQty,
   type Beneficiary,
@@ -30,6 +31,8 @@ export interface CartState {
   cashInput: string;
   /** The Customer field on Review (specs/v4 F3-02). */
   customerInput: string;
+  /** The order's note on Review (specs/v4 F11-03). */
+  noteInput: string;
   /** The line the stepper's − just removed, while its Undo toast shows (HANDOFF_v3 E6). Not stored. */
   undo?: RemovedLine;
   /** The order just saved, for the confirmation on the order screen (F3-07). Not stored. */
@@ -69,7 +72,7 @@ export interface SavedNote {
   closeAgain?: { businessId: string; date: string };
 }
 
-export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '', customerInput: '' };
+export const EMPTY_STATE: CartState = { cart: EMPTY_CART, beneficiaries: [], cashInput: '', customerInput: '', noteInput: '' };
 
 export type CartAction =
   | { type: 'add'; product: PricedProduct; qty?: number }
@@ -85,13 +88,16 @@ export type CartAction =
   | { type: 'setBeneficiaries'; beneficiaries: Beneficiary[] }
   | { type: 'setCash'; cashInput: string }
   | { type: 'setCustomer'; customerInput: string }
+  /** A line's note (F11-01) and the order's (F11-03). */
+  | { type: 'setLineNote'; key: string; note: string }
+  | { type: 'setNote'; noteInput: string }
   /** Sale time (F9-01); undefined = Now. */
   | { type: 'setSaleTime'; saleTime?: string | undefined }
   /** The order was saved: empty the cart and show the confirmation. */
   | { type: 'saved'; note: SavedNote }
   | { type: 'dismissSaved' }
   /** Edit mode: replaces the cart with the order's lines. */
-  | { type: 'startEdit'; editing: EditTarget; cart: Cart; beneficiaries: Beneficiary[] }
+  | { type: 'startEdit'; editing: EditTarget; cart: Cart; beneficiaries: Beneficiary[]; note?: string | undefined }
   | { type: 'clear' };
 
 /** Adding to the next order hides the last confirmation (F3-07). */
@@ -154,6 +160,10 @@ function reduce(state: CartState, action: CartAction): CartState {
       return { ...state, cashInput: action.cashInput };
     case 'setCustomer':
       return { ...state, customerInput: action.customerInput };
+    case 'setLineNote':
+      return { ...state, cart: setEntryNote(state.cart, action.key, action.note) };
+    case 'setNote':
+      return { ...state, noteInput: action.noteInput };
     case 'setSaleTime': {
       const { saleTime: _t, ...rest } = state;
       return action.saleTime === undefined ? rest : { ...rest, saleTime: action.saleTime };
@@ -165,7 +175,7 @@ function reduce(state: CartState, action: CartAction): CartState {
       return rest;
     }
     case 'startEdit':
-      return { ...EMPTY_STATE, cart: action.cart, beneficiaries: action.beneficiaries, editing: action.editing };
+      return { ...EMPTY_STATE, cart: action.cart, beneficiaries: action.beneficiaries, noteInput: action.note ?? '', editing: action.editing };
     case 'clear':
       return EMPTY_STATE;
   }
@@ -184,6 +194,7 @@ export function loadCartState(): CartState {
       beneficiaries: Array.isArray(parsed.beneficiaries) ? parsed.beneficiaries : [],
       cashInput: typeof parsed.cashInput === 'string' ? parsed.cashInput : '',
       customerInput: typeof parsed.customerInput === 'string' ? parsed.customerInput : '',
+      noteInput: typeof parsed.noteInput === 'string' ? parsed.noteInput : '',
       ...(isEditTarget(parsed.editing) ? { editing: parsed.editing } : {}),
       ...(typeof parsed.saleTime === 'string' && !Number.isNaN(Date.parse(parsed.saleTime)) && parsed.cart.entries.length > 0
         ? { saleTime: parsed.saleTime }
@@ -196,7 +207,7 @@ export function loadCartState(): CartState {
 
 export function saveCartState(state: CartState): void {
   try {
-    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput && !state.customerInput && !state.editing) {
+    if (state.cart.entries.length === 0 && state.beneficiaries.length === 0 && !state.cashInput && !state.customerInput && !state.noteInput && !state.editing) {
       sessionStorage.removeItem(STORAGE_KEY);
     } else {
       const { undo: _undo, saved: _saved, ...kept } = state;

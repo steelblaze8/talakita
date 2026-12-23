@@ -4,7 +4,7 @@
  * edited or hid is never overwritten. Runs inside the v5 upgrade (db.ts); a
  * fresh install seeds at first launch (T3 businesses, T13 products).
  */
-import { planSeed, sortProducts, type Business, type Product } from '../domain/index.ts';
+import { planSeed, sortProducts, withCurrentColor, type Business, type Product } from '../domain/index.ts';
 import { SEED_MENU, systemDeps, type Deps, type TalaKitaDB } from './db.ts';
 
 export interface SeedResult {
@@ -23,9 +23,9 @@ export async function seedMenus(db: TalaKitaDB, deps: Deps = systemDeps): Promis
   });
 }
 
-/** Businesses in switcher order. */
+/** Businesses in switcher order, in today's colours (F14-01). */
 export async function listBusinesses(db: TalaKitaDB): Promise<Business[]> {
-  return (await db.businesses.toArray()).sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label));
+  return (await db.businesses.toArray()).map(withCurrentColor).sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label));
 }
 
 /** Active products sold at a business, in menu order (the per-business menu rules come in T2). */

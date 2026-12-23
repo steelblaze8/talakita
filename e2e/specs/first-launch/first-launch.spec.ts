@@ -11,10 +11,10 @@ test.describe('first launch', () => {
   test('[F7-01][F2-03][F7-05] a new phone opens straight on Grumpy’s with both menus and the default settings', { tag: '@smoke' }, async ({ app, page }) => {
     await app.shell.open();
     await expect(app.order.business.active).toHaveText("Grumpy's");
-    await expect(app.order.productTile('Beef Tapa')).toContainText('₱109.00');
+    await expect(app.order.productTile('Beef Tapa')).toContainText('₱109');
     await expect(app.shell.setupStep).toHaveCount(0); // no setup screens
     await app.order.business.switchTo('Food Stall');
-    await expect(app.order.productTile('Piña Colada')).toContainText('₱130.00');
+    await expect(app.order.productTile('Piña Colada')).toContainText('₱130');
 
     await app.products.open();
     await expect(app.products.pricesToCheck).toHaveCount(0);

@@ -1,5 +1,5 @@
 /** Products management (HANDOFF §6.7): add, edit, hide/show, reorder, share/import menu. */
-import { useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import {
   addProduct,
   confirmPrice,
@@ -11,9 +11,11 @@ import {
   useSettings,
 } from '../../data/index.ts';
 import {
+  readableColor,
   countPricesToCheck,
   listCategories,
   priceSummary,
+  searchMenu,
   type Business,
   type Product,
 } from '../../domain/index.ts';
@@ -112,9 +114,15 @@ export function Products() {
   const { business: current, businesses } = useCurrentBusiness();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const searchId = useId();
+  const [query, setQuery] = useState('');
+  const [soldAt, setSoldAt] = useState<string | null>(null);
 
   if (!products || !settings) return <main className="screen" aria-busy="true" />;
   const categories = listCategories(products);
+  // F13-04. The product being edited stays, even if its new name no longer matches.
+  const found = new Set(searchMenu(products, query).map((p) => p.id));
+  const shown = products.filter((p) => p.id === editingId || (found.has(p.id) && (soldAt === null || p.perBusiness[soldAt]?.available)));
   const toCheck = countPricesToCheck(products);
 
   return (
@@ -154,11 +162,31 @@ export function Products() {
 
       {products.length === 0 && <p className="muted center">No products yet. Add one, or import the menu.</p>}
 
-      {categories.map((category) => (
+      {products.length > 0 && (
+        <div className="menu-search">
+          <label htmlFor={searchId} className="visually-hidden">Search products</label>
+          <input id={searchId} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search products" autoComplete="off" enterKeyHint="search" />
+        </div>
+      )}
+      {products.length > 0 && businesses.length > 1 && (
+        <div className="chips" role="group" aria-label="Business filter">
+          <button type="button" className="chip" aria-pressed={soldAt === null} onClick={() => setSoldAt(null)}>All</button>
+          {businesses.map((b) => (
+            <button key={b.id} type="button" className="chip" aria-pressed={soldAt === b.id} style={{ '--business-color': readableColor(b.color) } as CSSProperties}
+              onClick={() => setSoldAt(b.id)}>
+              {b.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {products.length > 0 && shown.length === 0 && <p className="muted center">No products match.</p>}
+
+      {categories.filter((c) => shown.some((p) => p.category === c)).map((category) => (
         <section key={category} className="stack" aria-label={category}>
           <h2 className="section-title">{category}</h2>
           <ul className="list">
-            {products
+            {shown
               .filter((p) => p.category === category)
               .map((p) => (
                 <ProductRow key={p.id} product={p} products={products} categories={categories} businesses={businesses}

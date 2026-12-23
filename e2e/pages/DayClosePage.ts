@@ -28,6 +28,8 @@ export class DayClosePage {
   readonly reminderCloseLink: Locator;
   /** "1 unpaid order · ₱89.00 still owed" for the business (specs/v4 F5-05). */
   readonly unpaidOwed: Locator;
+  /** "Not in the cash box: GCash ₱79.00" (F10-05). */
+  readonly cashless: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -51,6 +53,7 @@ export class DayClosePage {
     this.reminder = page.getByRole('region', { name: 'Close day reminder' });
     this.reminderCloseLink = this.reminder.getByRole('link', { name: 'Close day' });
     this.unpaidOwed = page.getByTestId('unpaid-owed');
+    this.cashless = page.getByTestId('cashless');
   }
 
   /** "₱500 bills". */

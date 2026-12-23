@@ -5,6 +5,7 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { getDb, payOrders, useBusinesses, useUnpaidOrders } from '../../data/index.ts';
 import {
+  readableColor,
   centavosToDisplay,
   groupUnpaid,
   itemsSummary,
@@ -14,9 +15,11 @@ import {
   unpaidSummary,
   type Business,
   type OrderItem,
+  type PaymentMethod,
   type UnpaidGroup,
 } from '../../domain/index.ts';
 import { BusinessTag } from '../components/BusinessTag.tsx';
+import { EmptyState } from '../components/EmptyState.tsx';
 import { PaymentSheet, type PaymentPart } from '../components/PaymentSheet.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { usePress } from '../components/usePress.ts';
@@ -49,11 +52,11 @@ function PayAllSheet({ group, businesses, onClose, onPaid }: {
     totalCentavos: sumCentavos(group.orders.filter((o) => o.businessId === id).map((o) => o.netCentavos)),
   }));
   const labels = Object.fromEntries(parts.map((p) => [p.business.id, p.business.label]));
-  async function done(cashCentavos: number | undefined) {
+  async function done(cashCentavos: number | undefined, method: PaymentMethod) {
     setSaving(true);
     try {
       const ids = group.orders.map((o) => o.id);
-      await payOrders(getDb(), ids, cashCentavos, undefined, labels);
+      await payOrders(getDb(), ids, cashCentavos, undefined, labels, method);
       onClose();
       onPaid(ids);
     } catch (e) {
@@ -63,7 +66,7 @@ function PayAllSheet({ group, businesses, onClose, onPaid }: {
   }
   return (
     <PaymentSheet dueCentavos={group.totalCentavos} parts={parts} cashInput={cash} onCashChange={setCash} saving={saving} error={error}
-      onDone={(c) => void done(c)} onClose={onClose} />
+      onDone={(c, m) => void done(c, m)} onClose={onClose} />
   );
 }
 
@@ -167,13 +170,13 @@ export function Unpaid() {
         <button type="button" className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>All</button>
         {businessList.map((b) => (
           <button key={b.id} type="button" className="chip" aria-pressed={filter === b.id}
-            style={{ '--business-color': b.color } as CSSProperties} onClick={() => setFilter(b.id)}>
+            style={{ '--business-color': readableColor(b.color) } as CSSProperties} onClick={() => setFilter(b.id)}>
             {b.label}
           </button>
         ))}
       </div>
 
-      {groups.length === 0 && <p className="muted center">No unpaid orders.</p>}
+      {groups.length === 0 && <EmptyState icon="👍" title="No unpaid orders.">Orders saved with Pay later wait here until they’re paid.</EmptyState>}
 
       {groups.map((g) => (
         <GroupCard key={g.key} group={g} businesses={businesses} items={items} today={today}
